@@ -40,8 +40,8 @@ def isolated_scripts(monkeypatch):
 
     class Hardware(arm.ArmMixin, timed.TimedCmdMixin):
         def __init__(self):
-            self._low_level_sdk_manager = Mock()
-            self._low_level_sdk_manager.set_arm_control_mode.side_effect = self.set_mode
+            self._arm_ros_manager = Mock()
+            self._arm_ros_manager.set_arm_control_mode.side_effect = self.set_mode
             self._timed_ros_manager = Mock()
             self._timed_ros_manager.send_multi_commands.side_effect = self.submit
 

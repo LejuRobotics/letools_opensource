@@ -52,21 +52,22 @@ def runtime(monkeypatch):
 
 
 @pytest.mark.parametrize("options,enabled", [
-    ({}, {"timed", "torso", "mpc"}),
-    ({"ros_managers_whitelist": None}, {"timed", "torso", "mpc"}),
+    ({}, {"timed", "torso", "mpc", "arm"}),
+    ({"ros_managers_whitelist": None}, {"timed", "torso", "mpc", "arm"}),
     ({"ros_managers_whitelist": ["mpc"]}, {"mpc"}),
+    ({"ros_managers_whitelist": ["arm"]}, {"arm"}),
     ({"ros_managers_whitelist": ["timed", "torso"]}, {"timed", "torso"}),
     ({"ros_managers_whitelist": []}, set()),
     ({"ros_managers_whitelist": ["unknown"]}, set()),
     ({"skip_ros_managers": True, "ros_managers_whitelist": ["mpc"]}, set()),
-    ({"skip_sdk_managers": False, "sdk_managers_whitelist": []}, {"timed", "torso", "mpc"}),
+    ({"skip_sdk_managers": False, "sdk_managers_whitelist": []}, {"timed", "torso", "mpc", "arm"}),
 ])
 def test_independent_ros_whitelist_and_shutdown(runtime, options, enabled):
     hardware = runtime.create(**options)
     assert hardware._mpc_ros_manager is None
     assert hardware.initialize().success
     managers = []
-    for key in ("timed", "torso", "mpc"):
+    for key in ("timed", "torso", "mpc", "arm"):
         manager = getattr(hardware, "_" + key + "_ros_manager")
         assert (manager is not None) == (key in enabled)
         if manager is not None:
@@ -77,7 +78,7 @@ def test_independent_ros_whitelist_and_shutdown(runtime, options, enabled):
     assert hardware._low_level_sdk_manager is None
     assert hardware.shutdown().success
     assert all(not manager.is_initialized() for manager in managers)
-    for key in ("timed", "torso", "mpc"):
+    for key in ("timed", "torso", "mpc", "arm"):
         assert getattr(hardware, "_" + key + "_ros_manager") is None
     runtime.driver.disconnect.assert_called_once_with()
 
@@ -139,3 +140,22 @@ def test_new_getter_is_separate_from_cached_feedback(runtime):
     assert hardware.get_mpc_control_mode() is result
     hardware._mpc_ros_manager.get_mpc_control_mode.assert_called_once_with()
     hardware.state_manager.get_state.assert_not_called()
+
+
+def test_arm_mode_only_uses_the_ros_manager(runtime):
+    hardware = runtime.create()
+    hardware._low_level_sdk_manager = Mock()
+    hardware.state_manager = Mock()
+    assert not hardware.set_arm_control_mode(control_mode=2).success
+    assert not hardware.get_arm_control_mode().success
+
+    manager = hardware._arm_ros_manager = Mock()
+    result = Result.ok("left in external control")
+    manager.set_arm_control_mode.return_value = result
+    manager.get_arm_control_mode.return_value = Result.ok(data={"mode": 2, "name": "ExternalControl"})
+    assert hardware.set_arm_control_mode(control_mode=2) is result
+    assert hardware.get_arm_control_mode().data == {"mode": 2, "name": "ExternalControl"}
+    manager.set_arm_control_mode.assert_called_once_with(control_mode=2)
+    manager.get_arm_control_mode.assert_called_once_with()
+    assert hardware._low_level_sdk_manager.mock_calls == []
+    assert hardware.state_manager.mock_calls == []

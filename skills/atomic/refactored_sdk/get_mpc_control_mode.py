@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from typing import Optional
 from core.domain.result import Result
 from core.domain.skill_params import SkillParams
-from core.domain.mpc import validate_mpc_value
 from core.interfaces.i_hardware import IHardware
 from skills.base.skill_base import SkillBase
 
@@ -19,13 +18,11 @@ class GetMpcControlModeSkill(SkillBase):
         super().__init__(name="get_mpc_control_mode")
         self.hardware = hardware
         self._ready = False
-        self._value = None
         self._result: Optional[Result] = None
 
     def on_initialize(self, params: GetMpcControlModeParams) -> Result:
         self._result = None
         self._ready = False
-        self._value = None
         if not isinstance(params, GetMpcControlModeParams):
             return Result.fail("Invalid GetMpcControlModeParams")
         self._ready = True

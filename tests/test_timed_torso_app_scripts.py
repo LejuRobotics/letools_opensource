@@ -119,8 +119,9 @@ def test_success_dispatch_and_cleanup(script, monkeypatch, prepare):
         assert Blackboard.get(script.module.ACTUAL_TIME_OUTPUT_KEY) == 3.5
     else:
         script.factory.assert_called_once_with(config=script.module.MULTI_CONFIG)
-    assert script.module.MULTI_CONFIG["sdk_managers_whitelist"] == (
-        [] if script.layer == "adapters" else ["low"])
+    assert script.module.MULTI_CONFIG["sdk_managers_whitelist"] == []
+    assert script.module.MULTI_CONFIG["ros_managers_whitelist"] == (
+        ["timed"] if script.layer == "adapters" else ["timed", "arm"])
 
 
 @pytest.mark.parametrize("raises", [False, True])
@@ -220,6 +221,7 @@ def test_existing_arm_scripts_use_timed_helpers_and_validate_before_hardware(lay
     assert module.main() == 1
     factory.assert_not_called()
     configure.assert_not_called()
-    assert module.HARDWARE_CONFIG is _timed_test.HARDWARE_CONFIG
+    expected_config = _timed_test.HARDWARE_CONFIG if layer == "adapters" else _timed_test.TIMED_ARM_CONFIG
+    assert module.MULTI_CONFIG == expected_config
     if layer != "nodes":
         assert module.check_multi_result is _timed_test.check_multi_result

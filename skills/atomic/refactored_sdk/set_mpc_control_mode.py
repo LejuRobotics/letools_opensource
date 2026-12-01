@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Optional
 from core.domain.result import Result
 from core.domain.skill_params import SkillParams
-from core.domain.mpc import validate_mpc_value
+from core.domain.mpc import validate_mpc_mode
 from core.interfaces.i_hardware import IHardware
 from skills.base.skill_base import SkillBase
 
@@ -30,7 +30,7 @@ class SetMpcControlModeSkill(SkillBase):
         if not isinstance(params, SetMpcControlModeParams):
             return Result.fail("Invalid SetMpcControlModeParams")
         try:
-            self._value = validate_mpc_value("mode", params.mode)
+            self._value = validate_mpc_mode(params.mode)
         except ValueError as exc:
             return Result.fail(str(exc))
         self._ready = True

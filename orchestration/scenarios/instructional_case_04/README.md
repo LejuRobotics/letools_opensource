@@ -19,7 +19,7 @@ Parallel(jibot_control_guard_and_motion, success_on_one)
     └── Parallel：头回正 + JiBot 相对回正 + 双臂/躯干关节归零
 ```
 
-共 **18 个节点**。阶段 `Parallel` 均为 `success_on_all`；外层使用 `success_on_one`，
+共 **26 个节点**。阶段 `Parallel` 均为 `success_on_all`；外层使用 `success_on_one`，
 因为权限守护正常时一直 `RUNNING`，动作序列成功后根树成功并终止守护节点。
 
 `NodeEnableVelControl` 在初始化时尝试把底盘控制权交给 JiBot 导航，终止时尽力恢复原权限：
@@ -38,16 +38,14 @@ Parallel(jibot_control_guard_and_motion, success_on_one)
 阶段 1 只有头部和 TimedCmd 节点；阶段 2–4 按以下顺序 tick：
 
 ```text
-HeadControlSdkMove
+SetHeadPose
 BaseMoveRelativeJibotMove
-MultiTimedCommandMove
+Sequence(TimedMultiCommand, WaitSeconds)
 ```
 
 头部只下发目标、不查询到位。底盘调用 `/move_base/base_move`，任务被接受后即返回，
-不等待到达。随后 TimedCmd 一次提交双臂与躯干目标，技能等待服务返回的
-`actual_time + 0.5 s`（无该值时回退到 `motion_duration_sec`）。这里的等待是 `sleep`，
-没有实际位姿/关节误差检查。物理运动可以重叠，但请求顺序或 `SUCCESS` 不证明同步到位。
-把底盘节点放到 TimedCmd 后面只会延后提交任务，不会增加到达检查。
+不等待到达。随后 `TimedMultiCommand` 一次提交双臂与躯干目标，`WaitSeconds` 读取
+`actual_time` 并加上 0.5 秒。缺少时长字段时使用 `motion_duration_sec`。物理运动可以重叠，现场观察各部位到达情况。
 
 ## JiBot 相对运动
 
@@ -76,7 +74,7 @@ MultiTimedCommandMove
 
 ## 头、手和躯干参数
 
-`MultiTimedCommandMove` 的每个命令组都包含：
+`TimedMultiCommand` 的每个命令组都包含：
 
 | planner | 内容 | 维度与单位 |
 |---:|---|---|
@@ -91,7 +89,7 @@ MultiTimedCommandMove
 | 3 | `forward_and_right_commands` | `[-20, 0]` | `[0, 0, 0, -90, 0, -30, 0]` | `[29.00, -41.11, 32.21, -20]` |
 | 4 | `home_commands` | `[0, 0]` | `[0, 0, 0, 0, 0, 0, 0]` | `[0, 0, 0, 0]` |
 
-这些角度按默认 Adapter `angle_unit=deg` 填写；修改单位配置时必须同步核对数值。
+组合目标固定使用度。
 `motion_duration_sec=3.0` 是期望规划时长。节点默认 `is_sync=true` 请求三个 planner
 同步规划，但不证明实际同时到位；默认 `settle_time=0.5`。
 

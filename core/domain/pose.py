@@ -80,11 +80,14 @@ def validate_arm_pose(pose: List[float]) -> List[float]:
     return values
 
 
-def validate_arm_frame(frame: str) -> str:
-    """新末端接口只接受local/base_link和world/odom，不接受隐式fallback。"""
+def validate_arm_frame(frame: str, *, allow_base_alias: bool = False) -> str:
+    """将末端坐标系名称归一化为 local 或 world。"""
     frames = {"local": "local", "base_link": "local", "world": "world", "odom": "world"}
+    if allow_base_alias:
+        frames["base"] = "local"
     if not isinstance(frame, str) or frame not in frames:
-        raise ValueError("frame 必须为 local/base_link 或 world/odom")
+        local_names = "local/base/base_link" if allow_base_alias else "local/base_link"
+        raise ValueError(f"frame 必须为 {local_names} 或 world/odom")
     return frames[frame]
 
 
@@ -107,7 +110,7 @@ def validate_timed_arm_pose_targets(
         raise ValueError("desire_time 必须为大于0的有限秒数")
     left = None if left_pose is None else validate_arm_pose(left_pose)
     right = None if right_pose is None else validate_arm_pose(right_pose)
-    return left, right, duration, validate_arm_frame(frame)
+    return left, right, duration, validate_arm_frame(frame, allow_base_alias=True)
 
 
 @dataclass

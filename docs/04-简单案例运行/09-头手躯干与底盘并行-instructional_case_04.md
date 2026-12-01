@@ -8,14 +8,14 @@
 
 **适合读者**：了解 [08-头手躯干串行](08-头手躯干串行-instructional_case_03.md)，想了解多 planner 同请求与 JiBot 底盘并行编排的人。本案例不是当前 case03 简单加一个底盘节点。
 
-**前置知识**：`Parallel` 的执行顺序（见 [07](07-手臂与头部并行-instructional_case_02.md)）、`MultiTimedCommandMove`（见 [08](08-头手躯干串行-instructional_case_03.md)）。
+**前置知识**：`Parallel` 的执行顺序（见 [07](07-手臂与头部并行-instructional_case_02.md)）、`TimedMultiCommand`（见 [节点清单](../03-接口详细文档/11-节点清单.md#811-timedmulticommand)）。
 
 **核心概念**：用一个持续 `RUNNING` 的守护节点管理底盘控制权；`success_on_one` 让主序列结束时自动终止守护节点；区分 JiBot 相对导航与 TimedCmd 底盘 planner。
 
 **学习目标**：
 
 1. 看懂「控制权守护 + 动作序列」的外层结构；
-2. 理解底盘节点为什么要排在 `MultiTimedCommandMove` 前面；
+2. 理解底盘节点为什么要排在 `TimedMultiCommand` 前面；
 3. 知道「只提交不等待」的底盘节点不验收到达，时间估算不能代替真实任务状态。
 
 **由简到难进阶路线**：[08](08-头手躯干串行-instructional_case_03.md)（头部 + 双臂 + 躯干）→ **本篇**（加入底盘）→ [10](10-搬箱场景-grasp_mtbf.md)（导航、识别、抓取、放置的完整链路）。
@@ -27,7 +27,7 @@
 | 维度 | 值 |
 |------|----|
 | 场景目录 | `orchestration/scenarios/instructional_case_04/` |
-| 主树 | `py_tree.json`，根 `Parallel(jibot_control_guard_and_motion)`，共 **18 个节点** |
+| 主树 | `py_tree.json`，根 `Parallel(jibot_control_guard_and_motion)`，共 **26 个节点** |
 | 子树 | `py_tree_child.json` 为空集合，本案例不使用子树 |
 | 黑板 | `board.json`：独立的头部角度、planner `3/8/9` 命令组和 JiBot 参数；不沿用 case03 的 planner `2` 位姿格式 |
 | 硬件配置 | 无 `hardware_config.json`；JiBot 由 `config/app_config.yaml` 中的 `navigation_chassis_backend: jibot` 选择 |
@@ -60,12 +60,14 @@ Parallel(jibot_control_guard_and_motion)  policy=success_on_one
 有底盘动作的阶段按以下顺序排列：
 
 ```text
-HeadControlSdkMove           下发头部目标后立即返回
+SetHeadPose           下发头部目标后立即返回
 BaseMoveRelativeJibotMove    调用 /move_base/base_move 提交底盘任务后立即返回
-MultiTimedCommandMove        提交手臂与躯干目标，再按规划时长定时等待
+Sequence                    上身动作分支
+  ├─ TimedMultiCommand      提交手臂与躯干目标
+  └─ WaitSeconds            等待规划时长和额外停留
 ```
 
-`Parallel` 依次 tick 子节点，物理运动可以重叠，但头部不查到位、底盘不查任务完成、TimedCmd 技能只按 `actual_time + settle_time` 等待，不能据此证明同步到位。如果把底盘节点放在 `MultiTimedCommandMove` 后面，只会延后底盘任务提交，并不会增加到达检查。
+`Parallel` 依次 tick 子节点，头部、底盘和上身物理运动可以重叠。上身分支按 `actual_time + settle_time` 等待，三个部位的实际到达情况由测试人员现场确认。
 
 ---
 
@@ -102,8 +104,8 @@ MultiTimedCommandMove        提交手臂与躯干目标，再按规划时长定
 | 接口 | 是否使用 planner 编号 | 运动含义 | 角度单位 |
 |---|---|---|---|
 | `BaseMoveRelativeJibotMove` | 否 | JiBot 相对当前位姿运动 | 弧度 |
-| `MultiTimedCommandMove` 的 planner `0` | 是 | TimedCmd 世界坐标系底盘目标 | 随 `angle_unit`，默认度 |
-| `MultiTimedCommandMove` 的 planner `1` | 是 | TimedCmd 本体坐标系底盘目标 | 随 `angle_unit`，默认度 |
+| `send_timed_multi_commands()` 的 planner `0` | 是 | TimedCmd 世界坐标系底盘目标 | 随 `angle_unit`，默认度 |
+| `send_timed_multi_commands()` 的 planner `1` | 是 | TimedCmd 本体坐标系底盘目标 | 随 `angle_unit`，默认度 |
 
 本案例的底盘动作走 JiBot 接口，没有使用 planner `0` / `1`。
 
@@ -111,9 +113,9 @@ MultiTimedCommandMove        提交手臂与躯干目标，再按规划时长定
 
 ## 四、头、手和躯干动作
 
-本案例的 `MultiTimedCommandMove` 一次提交 planner `3`（4D 下肢/躯干关节角）、`8`（7D 左臂）、`9`（7D 右臂），与 case03 的 planner `2` 躯干位姿后接独立双臂节点不同。三组 board 键依次为 `home_commands`、`forward_and_left_commands`、`forward_and_right_commands`，阶段 4 复用 `home_commands`。
+本案例的 `TimedMultiCommand` 一次提交 planner `3`（4D 下肢/躯干关节角）、`8`（7D 左臂）、`9`（7D 右臂）。三组 board 键依次为 `home_commands`、`forward_and_left_commands`、`forward_and_right_commands`，阶段 4 复用 `home_commands`。
 
-`motion_duration_sec=3.0` 是期望规划时长，默认 `is_sync=true` 请求同组 planner 同步规划，并非实测同时到位保证；技能按返回 `actual_time + 0.5` 秒等待，无返回时回退到请求时长。默认 `prepare_arm_control=true` 会先切手臂模式 2，再设 `focus_ee=false` / `focus_z=false`，任一步失败则不下发该节点的 TimedCmd，但已产生的副作用不回滚。结束不会恢复手臂模式/原焦点或物理复位。以下角度按默认 Adapter `angle_unit=deg` 填写，不能与 JiBot 的弧度混用。
+`motion_duration_sec=3.0` 是期望规划时长，`is_sync=true` 请求同组 planner 同步规划。`WaitSeconds` 等待服务返回的 `actual_time` 再加 0.5 秒，缺少时长字段时使用请求时长。提交前先切手臂模式 2，再设 `focus_ee=false` 和 `focus_z=false`。任一步失败时终止该分支。组合目标固定使用度。
 
 | 阶段 | 头部 `[yaw, pitch]`（度） | 左 / 右臂 `[J0..J6]`（度） | 下肢 / 躯干 `[j0..j3]`（度） |
 |---|---|---|---|

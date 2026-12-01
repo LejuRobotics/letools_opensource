@@ -220,7 +220,8 @@ flowchart LR
 | **TimedCommandMixin** | 314 | `send_timed_base_pose()`, `send_timed_torso_pose()`, `send_timed_leg_joint()`, `send_timed_left_arm_joint()`, `send_timed_right_arm_joint()`, `send_timed_multi_commands()` | ROS 服务 | `/mobile_manipulator_timed_single_cmd`, `/mobile_manipulator_timed_multi_cmd` |
 | **ForceControlMixin** | 325 | `set_ee_force()`, `set_ee_force_both()`, `clear_ee_force()`, `set_external_wrench()`, `clear_external_wrench()`, `enable_force_empty_detect()`, `set_contact_force_params()` | ROS 话题 + 服务 | `/desired_ee_force/{left,right}`, `/external_wrench/{left_hand,right_hand}`, `/enable_force_empty_detact`, `/set_contact_force_params` |
 | **AdvancedPlanningMixin** | 321 | `set_ruckig_planner_params()`, `set_offline_trajectory()`, `enable_offline_trajectory()`, `check_ik_accessibility()` | ROS 服务 | `/mobile_manipulator_set_ruckig_planner_params`, `/mobile_manipulator_timed_offline_traj`, `/mobile_manipulator_ik_accessibility_check` |
-| **ModeServiceMixin** | 144 | `set_mpc_mode()`, `enable_quick_mode()`, `set_arm_quick_mode()`, `set_arm_control_mode()` | ROS 服务 | `/mobile_manipulator_mpc_control`, `/enable_lb_arm_quick_mode`, `/wheel_arm_change_arm_ctrl_mode` |
+| **ModeServiceMixin** | 144 | `set_mpc_mode()`, `enable_quick_mode()`, `set_arm_quick_mode()` | ROS 服务 | `/mobile_manipulator_mpc_control`, `/enable_lb_arm_quick_mode` |
+| **ArmMixin** | — | `set_arm_control_mode()`, `get_arm_control_mode()` | ROS 服务 | `ArmRosManager` |
 | **EndEffectorMixin** | 31 | `control_end_effector()` | Driver | `drivers.leju.end_effector.LejuEndEffector` |
 | **StateFeedbackMixin** | 71 | `get_reach_time()`, `get_mpc_observation()`, `get_mpc_control_mode()`, `get_body_acceleration()`, `get_joint_torque()`, `get_ee_poses()` | StateManager 缓存 | `adapters.hardware.leju_wheeled.services.state_manager.StateManager` |
 | **SDKControlMixin** | 393 | `send_base_velocity_sdk()`, `send_arm_joint_sdk()`, `control_head_sdk()`, `send_torso_pose_sdk()`, `send_leg_joint_sdk()`, `control_head()`, `arm_reset()` | Kuavo SDK | `adapters.hardware.leju_wheeled.services.sdk_manager.{TimedCmdManager, ArmSDKManager, LowLevelSDKManager}` |
@@ -535,7 +536,8 @@ hw.shutdown()
 | `/mobile_manipulator_ik_accessibility_check` | `kuavo_msgs/accessIkSolve` | IK 可达性检查 | AdvancedPlanningMixin |
 | `/mobile_manipulator_mpc_control` | `kuavo_msgs/changeTorsoCtrlMode` | MPC 模式切换 | ModeServiceMixin |
 | `/enable_lb_arm_quick_mode` | `kuavo_msgs/changeLbQuickModeSrv` | 快速模式切换 | ModeServiceMixin |
-| `/wheel_arm_change_arm_ctrl_mode` | `kuavo_msgs/changeArmCtrlMode` | 手臂控制模式切换 | ModeServiceMixin |
+| `/wheel_arm_change_arm_ctrl_mode` | `kuavo_msgs/changeArmCtrlMode` | 手臂控制模式切换 | ArmRosManager |
+| `/humanoid_get_arm_ctrl_mode` | `kuavo_msgs/changeArmCtrlMode` | 手臂控制模式查询 | ArmRosManager |
 | `/set_contact_force_params` | `kuavo_msgs/setContactForceInterpParams` | 接触力插值参数配置 | ForceControlMixin |
 
 ---

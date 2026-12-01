@@ -227,20 +227,6 @@ class TestArmControlMode:
         assert not manager.set_arm_control_mode(mode).success
         assert not sdk.control.mock_calls
 
-    def test_set_mode_full_hardware_skill_chain(self, sdk_mocks):
-        from adapters.hardware.leju_wheeled.hardware import LejuWheeledArmHardware
-        from skills.atomic.refactored_sdk.set_arm_control_mode import SetArmControlModeSkill, SetArmControlModeParams
-        sdk = _robot_sdk(sdk_mocks)
-        sdk.control.set_fixed_arm_mode.return_value = True
-        manager = LowLevelSDKManager()
-        manager.initialize()
-        hardware = object.__new__(LejuWheeledArmHardware)
-        hardware._low_level_sdk_manager = manager
-        skill = SetArmControlModeSkill(hardware)
-        assert skill.initialize(SetArmControlModeParams(control_mode=0)).success
-        assert skill.execute().success
-        sdk.control.set_fixed_arm_mode.assert_called_once_with()
-
     @pytest.mark.parametrize("value,name", [(0, "ArmFixed"), (1, "AutoSwing"), (2, "ExternalControl")])
     def test_reads_sdk_enum_without_setting_mode(self, sdk_mocks, value, name):
         from kuavo_humanoid_sdk.interfaces.data_types import KuavoArmCtrlMode

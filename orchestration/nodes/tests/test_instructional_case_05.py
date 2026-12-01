@@ -16,8 +16,9 @@ from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
 import orchestration.nodes.timed_arm_joint as arm
 import orchestration.nodes.arm_joint_traj_sdk_move as trajectory
 import orchestration.nodes.base_move_relative_jibot_move as chassis
-import orchestration.nodes.head_control_sdk_move as head
-import orchestration.nodes.multi_timed_command_move as multi
+import orchestration.nodes.set_head_pose as head
+import orchestration.nodes.timed_multi_command as multi
+import orchestration.nodes.timed_torso_pose as torso
 import orchestration.nodes.node_enable_vel_control as guard
 import orchestration.nodes.wait_seconds as wait
 
@@ -26,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SCENARIOS = ROOT / "orchestration/scenarios"
 SUITE = SCENARIOS / "instructional_case_05"
 CASE_NAMES = tuple("instructional_case_%02d" % number for number in range(1, 5))
-MOTION_MODULES = (arm, trajectory, chassis, head, multi, guard)
+MOTION_MODULES = (arm, trajectory, chassis, head, multi, torso, guard)
 
 
 def _load(path):
@@ -65,13 +66,13 @@ def hardware(monkeypatch):
                         lambda: pytest.fail("real hardware forbidden"))
     monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
     hw = MagicMock()
-    for name in ("control_head_sdk", "timed_arm_joint", "send_arm_joint_traj_sdk",
-                 "send_timed_multi_commands", "set_arm_control_mode", "set_focus_ee",
+    for name in ("set_head_pose", "timed_arm_joint", "send_arm_joint_traj_sdk",
+                 "timed_multi_command", "timed_torso_pose", "set_arm_control_mode", "set_focus_ee",
                  "set_focus_z", "enable_vel_control_jibot", "base_move_relative_jibot"):
         getattr(hw, name).return_value = Result.ok(data={"actual_time": 3.0})
     hw.get_vel_control_state_jibot.return_value = Result.ok(data={"state": True})
     for module in MOTION_MODULES:
-        if module is not arm:
+        if module not in (arm, head, multi, torso):
             monkeypatch.setattr(module, "_DRY_RUN", False)
         monkeypatch.setattr(module, "get_shared_hardware", lambda: hw)
     monkeypatch.setattr(wait, "_DRY_RUN", True)  # Timing is exercised separately with a fake clock.
@@ -124,31 +125,45 @@ def test_snapshot_only_prefixes_labels_and_blackboard_keys():
 
 
 def test_executes_each_case_once_in_order_and_restores_chassis_guard(hardware):
-    tree, _ = _tree()
-    assert len(list(tree.root.iterate())) == 76
+    tree, board = _tree()
+    assert len(list(tree.root.iterate())) == 88
     for index, case_root in enumerate(tree.root.children[::2], start=1):
         assert case_root.subtree_file == "instructional_case_%02d.json" % index
         assert case_root.name.startswith("case_%02d__" % index)
+    board.set("case_01__head_left_yaw_deg", 17.0)
+    head_nodes = [node for node in tree.root.iterate() if isinstance(node, head.SetHeadPose)]
     assert _finish(tree) == Status.SUCCESS
     motion_calls = [c[0] for c in hardware.mock_calls if c[0] in {
-        "control_head_sdk", "timed_arm_joint", "send_arm_joint_traj_sdk",
-        "send_timed_multi_commands", "base_move_relative_jibot",
+        "set_head_pose", "timed_arm_joint", "send_arm_joint_traj_sdk",
+        "timed_multi_command", "timed_torso_pose", "base_move_relative_jibot",
     }]
-    expected = ["control_head_sdk"] * 6
-    expected += ["control_head_sdk", "timed_arm_joint"]
-    expected += ["control_head_sdk", "send_arm_joint_traj_sdk"] * 4
-    expected += ["control_head_sdk", "send_timed_multi_commands", "timed_arm_joint"] * 4
-    expected += ["control_head_sdk", "send_timed_multi_commands"]
-    expected += ["control_head_sdk", "base_move_relative_jibot", "send_timed_multi_commands"] * 3
+    expected = ["set_head_pose"] * 6
+    expected += ["set_head_pose", "timed_arm_joint"]
+    expected += ["set_head_pose", "send_arm_joint_traj_sdk"] * 4
+    expected += ["set_head_pose", "timed_torso_pose", "timed_arm_joint"] * 4
+    expected += ["set_head_pose", "timed_multi_command"]
+    expected += ["set_head_pose", "base_move_relative_jibot", "timed_multi_command"] * 3
     assert motion_calls == expected
+    assert len(head_nodes) == 19
+    assert hardware.set_head_pose.call_args_list == [
+        call(yaw=board.get(node.params["yaw__board_key"]), pitch=board.get(node.params["pitch__board_key"]))
+        for node in head_nodes
+    ]
     assert [c.kwargs["theta"] for c in hardware.base_move_relative_jibot.call_args_list] == [
         0.349066, -0.698132, 0.349066,
     ]
     assert hardware.enable_vel_control_jibot.call_args_list == [call(False), call(True)]
     assert [
         [command["planner_index"] for command in c.kwargs["commands"]]
-        for c in hardware.send_timed_multi_commands.call_args_list
-    ] == [[2]] * 4 + [[3, 8, 9]] * 4
+        for c in hardware.timed_multi_command.call_args_list
+    ] == [[3, 8, 9]] * 4
+    assert hardware.set_focus_ee.call_args_list == [call(False)] * 8
+    assert hardware.set_focus_z.call_args_list == [call(False)] * 8
+    for index, action in enumerate(hardware.mock_calls):
+        if action[0] == "timed_torso_pose":
+            assert hardware.mock_calls[index - 3:index] == [
+                call.set_arm_control_mode(2), call.set_focus_ee(False), call.set_focus_z(False),
+            ]
     hardware.enable_quick_mode.assert_not_called()
     hardware.set_arm_quick_mode.assert_not_called()
     hardware.send_arm_joint_trajectory.assert_not_called()
@@ -229,35 +244,56 @@ def test_case_failure_prevents_later_cases(hardware, monkeypatch, case_index):
 def test_same_named_parameters_are_isolated(hardware):
     tree, board = _tree()
     board.set("case_03__motion_duration_sec", 7.0)
-    board.set("case_03__torso_left_commands", [{"planner_index": 2, "cmd_vec": [0.14, 1.05, 15.0, 0.0]}])
-    # Static duration is resolved when the factory builds nodes; build again.
-    factory = BehaviorTreeFactory(board, enable_parallel_loading=False,
-                                  subtree_json_path=str(SUITE / "py_tree_child.json"))
-    tree = factory.load_tree_from_json(str(SUITE / "py_tree.json"))
+    pose = [0.14, 1.05, 15.0, 0.0]
+    board.set("case_03__torso_left_pose", pose)
     assert _finish(tree) == Status.SUCCESS
-    groups = [c.kwargs["commands"] for c in hardware.send_timed_multi_commands.call_args_list]
-    assert all(group[0]["desire_time"] == 7.0 for group in groups[:4])
-    assert groups[1][0]["cmd_vec"] == [0.14, 1.05, 15.0, 0.0]
-    assert all(command["desire_time"] == 3.0 for group in groups[4:] for command in group)
-    assert groups[5][0]["cmd_vec"] == [29.0, -41.11, 32.21, 20.0]
+    torso_calls = hardware.timed_torso_pose.call_args_list
+    assert len(torso_calls) == 4
+    assert all(command.kwargs["desire_time"] == 7.0 for command in torso_calls)
+    assert torso_calls[1].kwargs["pose"] == pose
+    groups = [c.kwargs["commands"] for c in hardware.timed_multi_command.call_args_list]
+    assert len(groups) == 4
+    assert all(command["desire_time"] == 3.0 for group in groups for command in group)
+    assert groups[1][0]["cmd_vec"] == [29.0, -41.11, 32.21, 20.0]
 
 
 def test_empty_case03_torso_stops_before_its_arm_and_case04(hardware):
     tree, board = _tree()
-    board.set("case_03__torso_home_commands", [{"planner_index": 2, "cmd_vec": []}])
+    board.set("case_03__torso_home_pose", [])
     assert _finish(tree) == Status.FAILURE
     assert tree.root.children[5].status == Status.INVALID  # No wait after a failed case03.
     assert tree.root.children[6].status == Status.INVALID
-    hardware.send_timed_multi_commands.assert_not_called()
+    hardware.timed_torso_pose.assert_not_called()
+    hardware.timed_multi_command.assert_not_called()
     # The only TimedCmd arm call is case02's first phase.
     assert hardware.timed_arm_joint.call_count == 1
     hardware.enable_vel_control_jibot.assert_not_called()
 
 
+def test_case04_waits_for_planning_time_and_settle_time(hardware, monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr("time.time", lambda: clock[0])
+    monkeypatch.setattr(wait, "_DRY_RUN", False)
+    tree, _ = _tree()
+    reset = next(node for node in tree.root.iterate()
+                 if node.name == "case_04__arm_and_torso_home_sequence")
+    send, pause = reset.children
+    reset.tick_once()
+    assert send.status == Status.SUCCESS
+    assert reset.status == pause.status == Status.RUNNING
+    clock[0] += 3.25
+    reset.tick_once()
+    assert reset.status == Status.RUNNING
+    clock[0] += 0.25
+    reset.tick_once()
+    assert reset.status == Status.SUCCESS
+    hardware.timed_multi_command.assert_called_once()
+
+
 def test_dry_run_never_gets_hardware(hardware, monkeypatch):
     monkeypatch.setenv("STUDIO_DRY_RUN", "1")
     for module in MOTION_MODULES:
-        if module is not arm:
+        if module not in (arm, head, multi, torso):
             monkeypatch.setattr(module, "_DRY_RUN", True)
         monkeypatch.setattr(module, "get_shared_hardware", lambda: pytest.fail("dry-run accessed hardware"))
     tree, _ = _tree()

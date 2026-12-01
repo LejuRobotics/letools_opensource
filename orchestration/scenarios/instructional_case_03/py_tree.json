@@ -14,25 +14,36 @@
         },
         "childs": [
           {
-            "name": "HeadControlSdkMove",
+            "name": "SetHeadPose",
             "label": "head_center",
             "params": {
-              "yaw_deg": {"source": "READ_BOARD", "board_key": "head_center_yaw_deg"},
-              "pitch_deg": {"source": "READ_BOARD", "board_key": "head_center_pitch_deg"}
+              "yaw": {"source": "READ_BOARD", "board_key": "head_center_yaw_deg"},
+              "pitch": {"source": "READ_BOARD", "board_key": "head_center_pitch_deg"}
             },
             "childs": [],
             "childBoard": []
           },
           {
-            "name": "MultiTimedCommandMove",
+            "name": "TimedTorsoPose",
             "label": "torso_home",
             "params": {
-              "commands": {"source": "READ_BOARD", "board_key": "torso_home_commands"},
+              "pose": {"source": "READ_BOARD", "board_key": "torso_home_pose"},
               "desire_time": {"source": "READ_BOARD", "board_key": "motion_duration_sec"},
-              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"},
               "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
               "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-              "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"}
+              "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
+              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
+              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_torso_pose_actual_time", "data_type": "string"}
+            },
+            "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "WaitSeconds",
+            "label": "torso_home_wait",
+            "params": {
+              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_torso_pose_actual_time"},
+              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"}
             },
             "childs": [],
             "childBoard": []
@@ -104,25 +115,36 @@
         },
         "childs": [
           {
-            "name": "HeadControlSdkMove",
+            "name": "SetHeadPose",
             "label": "head_left",
             "params": {
-              "yaw_deg": {"source": "READ_BOARD", "board_key": "head_left_yaw_deg"},
-              "pitch_deg": {"source": "READ_BOARD", "board_key": "head_center_pitch_deg"}
+              "yaw": {"source": "READ_BOARD", "board_key": "head_left_yaw_deg"},
+              "pitch": {"source": "READ_BOARD", "board_key": "head_center_pitch_deg"}
             },
             "childs": [],
             "childBoard": []
           },
           {
-            "name": "MultiTimedCommandMove",
+            "name": "TimedTorsoPose",
             "label": "torso_left",
             "params": {
-              "commands": {"source": "READ_BOARD", "board_key": "torso_left_commands"},
+              "pose": {"source": "READ_BOARD", "board_key": "torso_left_pose"},
               "desire_time": {"source": "READ_BOARD", "board_key": "motion_duration_sec"},
-              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"},
               "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
               "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-              "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"}
+              "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
+              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
+              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_torso_pose_actual_time", "data_type": "string"}
+            },
+            "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "WaitSeconds",
+            "label": "torso_left_wait",
+            "params": {
+              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_torso_pose_actual_time"},
+              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"}
             },
             "childs": [],
             "childBoard": []
@@ -194,25 +216,36 @@
         },
         "childs": [
           {
-            "name": "HeadControlSdkMove",
+            "name": "SetHeadPose",
             "label": "head_right",
             "params": {
-              "yaw_deg": {"source": "READ_BOARD", "board_key": "head_right_yaw_deg"},
-              "pitch_deg": {"source": "READ_BOARD", "board_key": "head_center_pitch_deg"}
+              "yaw": {"source": "READ_BOARD", "board_key": "head_right_yaw_deg"},
+              "pitch": {"source": "READ_BOARD", "board_key": "head_center_pitch_deg"}
             },
             "childs": [],
             "childBoard": []
           },
           {
-            "name": "MultiTimedCommandMove",
+            "name": "TimedTorsoPose",
             "label": "torso_right",
             "params": {
-              "commands": {"source": "READ_BOARD", "board_key": "torso_right_commands"},
+              "pose": {"source": "READ_BOARD", "board_key": "torso_right_pose"},
               "desire_time": {"source": "READ_BOARD", "board_key": "motion_duration_sec"},
-              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"},
               "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
               "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-              "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"}
+              "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
+              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
+              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_torso_pose_actual_time", "data_type": "string"}
+            },
+            "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "WaitSeconds",
+            "label": "torso_right_wait",
+            "params": {
+              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_torso_pose_actual_time"},
+              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"}
             },
             "childs": [],
             "childBoard": []
@@ -284,25 +317,36 @@
         },
         "childs": [
           {
-            "name": "HeadControlSdkMove",
+            "name": "SetHeadPose",
             "label": "head_return_center",
             "params": {
-              "yaw_deg": {"source": "READ_BOARD", "board_key": "head_center_yaw_deg"},
-              "pitch_deg": {"source": "READ_BOARD", "board_key": "head_center_pitch_deg"}
+              "yaw": {"source": "READ_BOARD", "board_key": "head_center_yaw_deg"},
+              "pitch": {"source": "READ_BOARD", "board_key": "head_center_pitch_deg"}
             },
             "childs": [],
             "childBoard": []
           },
           {
-            "name": "MultiTimedCommandMove",
+            "name": "TimedTorsoPose",
             "label": "torso_return_home",
             "params": {
-              "commands": {"source": "READ_BOARD", "board_key": "torso_home_commands"},
+              "pose": {"source": "READ_BOARD", "board_key": "torso_home_pose"},
               "desire_time": {"source": "READ_BOARD", "board_key": "motion_duration_sec"},
-              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"},
               "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
               "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-              "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"}
+              "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
+              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
+              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_torso_pose_actual_time", "data_type": "string"}
+            },
+            "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "WaitSeconds",
+            "label": "torso_return_home_wait",
+            "params": {
+              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_torso_pose_actual_time"},
+              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"}
             },
             "childs": [],
             "childBoard": []

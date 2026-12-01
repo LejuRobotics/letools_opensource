@@ -154,7 +154,8 @@ def test_manual_scripts_validate_policy_before_getting_hardware(layer, monkeypat
         "manual_joint_" + layer, ROOT / f"apps/test_internal/{layer}/timed_arm_joint.py")
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
-    assert script.MULTI_CONFIG["sdk_managers_whitelist"] == ["low"]
+    assert script.MULTI_CONFIG["sdk_managers_whitelist"] == []
+    assert script.MULTI_CONFIG["ros_managers_whitelist"] == ["timed", "arm"]
     assert script.PREPARE_ARM_CONTROL is True
     monkeypatch.setattr(script, "init_logging", lambda: None)
     monkeypatch.setattr(script, "LEFT_ARM_JOINT", JOINT)

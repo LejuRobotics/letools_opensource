@@ -41,8 +41,10 @@ class FakeHardware(MODULE.TimedCmdMixin):
 
 
 @pytest.mark.parametrize("unit", ["deg", "rad"])
-@pytest.mark.parametrize("frame,planners", [("local", (6, 7)), ("base_link", (6, 7)),
-                                          ("world", (4, 5)), ("odom", (4, 5))])
+@pytest.mark.parametrize("frame,planners", [
+    ("local", (6, 7)), ("base", (6, 7)), ("base_link", (6, 7)),
+    ("world", (4, 5)), ("odom", (4, 5)),
+])
 @pytest.mark.parametrize("sides", ["left", "right", "both"])
 @pytest.mark.parametrize("is_sync", [False, True])
 def test_adapter_maps_planners_and_converts_only_angles(unit, frame, planners, sides, is_sync):
@@ -205,20 +207,29 @@ def test_node_dry_run_and_reinitialization(node_hardware, monkeypatch):
     assert hw.timed_arm_pose.call_count == 2
 
 
-def test_node_reads_runtime_board_keys_with_precedence(node_hardware):
+@pytest.mark.parametrize("frame,canonical,planner", [
+    ("base_link", "local", 6), ("base", "local", 6), ("odom", "world", 4),
+])
+def test_node_reads_runtime_board_keys_with_precedence(node_hardware, frame, canonical, planner):
     hw, _ = node_hardware
+    adapter = FakeHardware()
+    hw.timed_arm_pose.side_effect = adapter.timed_arm_pose
     motion = node({"left_pose": [], "left_pose__board_key": "target",
                    "desire_time": -1, "desire_time__board_key": "duration",
                    "frame": "map", "frame__board_key": "frame",
                    "is_sync": 1, "is_sync__board_key": "sync"})
     Blackboard.set("target", json.dumps(LEFT))
     Blackboard.set("duration", 2.5)
-    Blackboard.set("frame", "base_link")
+    Blackboard.set("frame", frame)
     Blackboard.set("sync", False)
     motion.initialise()
     assert motion.update() == Status.SUCCESS
     hw.timed_arm_pose.assert_called_once_with(left_pose=LEFT, right_pose=None,
-                                            desire_time=2.5, frame="local", is_sync=False)
+                                            desire_time=2.5, frame=canonical, is_sync=False)
+    adapter._timed_ros_manager.send_multi_commands.assert_called_once_with(
+        commands=[{"planner_index": planner, "desire_time": 2.5,
+                   "cmd_vec": LEFT[:3] + [math.radians(value) for value in LEFT[3:]]}],
+        is_sync=False)
 
 
 def test_node_missing_board_or_invalid_json_fails_closed(node_hardware):
@@ -252,7 +263,8 @@ def test_manual_scripts_have_no_default_motion_and_reject_before_hardware(layer,
     monkeypatch.setattr(script, "LEFT_POSE", None)
     monkeypatch.setattr(script, "RIGHT_POSE", None)
     monkeypatch.setattr(script, "DESIRE_TIME", None)
-    assert script.MULTI_CONFIG["sdk_managers_whitelist"] == ([] if layer == "adapters" else ["low"])
+    assert script.MULTI_CONFIG["sdk_managers_whitelist"] == []
+    assert script.MULTI_CONFIG["ros_managers_whitelist"] == (["timed"] if layer == "adapters" else ["timed", "arm"])
     if layer == "adapters":
         assert not hasattr(script, "FOCUS_EE") and not hasattr(script, "FOCUS_Z")
     else:

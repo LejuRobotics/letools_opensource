@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Optional
 
+from core.domain.arm_control_mode import validate_arm_control_mode
 from core.domain.result import Result
 from core.domain.skill_params import SkillParams
 from core.interfaces.i_hardware import IHardware
@@ -27,9 +28,10 @@ class SetArmControlModeSkill(SkillBase):
         self._result = None
         if not isinstance(params, SetArmControlModeParams):
             return Result.fail("Invalid SetArmControlModeParams")
-        if type(params.control_mode) is not int or params.control_mode not in (0, 1, 2):
-            return Result.fail("control_mode 必须为整数0、1或2")
-        self._mode = params.control_mode
+        try:
+            self._mode = validate_arm_control_mode(params.control_mode)
+        except ValueError as exc:
+            return Result.fail(str(exc))
         return Result.ok()
 
     def on_execute(self) -> Result:

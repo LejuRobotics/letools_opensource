@@ -13,7 +13,7 @@ from skills.atomic.refactored_sdk.set_arm_control_mode import SetArmControlModeP
 
 @define_manifest(
     label="设置手臂控制模式", category=["motion", "arm"], tree_type="studio_smoke",
-    description="通过SDK设置0固定、1AutoSwing（可能运动）、2外部控制；不等待到位。",
+    description="提交手臂模式请求：0 固定、1 AutoSwing（可能运动）、2 外部控制。",
     params=[{"name": "control_mode", "type": "int", "required": True,
              "description": "0固定、1AutoSwing、2外部控制，无默认值"}],
     inputs=[], outputs=[],

@@ -22,6 +22,8 @@ from skills.atomic.refactored_sdk.timed_torso_pose import TimedTorsoPoseParams, 
         {"name": "is_sync", "type": "bool", "default": True, "description": "规划时长同步，不是等待完成"},
         {"name": "prepare_arm_control", "type": "bool", "default": True,
          "description": "先请求手臂模式2，失败不发目标；可能激活旧目标，须先确认现场状态"},
+        {"name": "focus_ee", "type": "bool", "description": "可选，提交前设置末端解算焦点"},
+        {"name": "focus_z", "type": "bool", "description": "可选，提交前设置 Z 焦点"},
         {"name": "actual_time_output_key", "type": "string",
          "description": "可选规划时长输出键，缺字段回退desire_time；节点本身不等待"},
     ], inputs=[], outputs=[],
@@ -50,7 +52,8 @@ class TimedTorsoPose(BaseAction):
                 self.global_blackboard.register_key(key=self._actual_time_output_key, access=Access.WRITE)
                 self.global_blackboard.set(self._actual_time_output_key, None)
             values = {key: self._param(key, default) for key, default in (
-                ("pose", None), ("desire_time", None), ("is_sync", True), ("prepare_arm_control", True))}
+                ("pose", None), ("desire_time", None), ("is_sync", True), ("prepare_arm_control", True),
+                ("focus_ee", None), ("focus_z", None))}
             self._desire_time = values["desire_time"]
             self._skill = TimedTorsoPoseSkill(hardware=None)
             initialized = self._skill.initialize(TimedTorsoPoseParams(**values))

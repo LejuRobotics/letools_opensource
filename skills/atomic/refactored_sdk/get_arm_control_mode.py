@@ -1,4 +1,4 @@
-"""单次查询SDK手臂控制模式，不修改模式。"""
+"""单次查询手臂控制模式。"""
 
 from dataclasses import dataclass
 from typing import Optional

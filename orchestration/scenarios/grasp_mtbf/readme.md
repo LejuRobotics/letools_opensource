@@ -14,10 +14,10 @@
 
 ```text
 initial → nav_to_pick → pick_observe
-  → 抓取 Tag 检测 → ComputeKeyPoints(pick)
+  → 可选抓取观察头部姿态 → 抓取 Tag 检测 → ComputeKeyPoints(pick)
   → pick_align → pick_approach → pick → pick_lift
   → nav_to_place
-  → 放置 Tag 检测 → ComputeKeyPoints(place)
+  → 可选放置观察头部姿态 → 放置 Tag 检测 → ComputeKeyPoints(place)
   → place_above → place → place_release → place_retreat
   → initial
 ```
@@ -26,7 +26,11 @@ initial → nav_to_pick → pick_observe
 
 当前主树只有 `nav_to_pick` 和 `nav_to_place` 两个导航节点；每轮末尾恢复 `initial`，若需继续，下一轮的 `nav_to_pick` 返回抓取点。最终停止时不额外导航回抓取点。board 中的 `place_observe` 配置仍保留，但当前主树没有执行这个动作。
 
-所有躯干和双臂动作统一使用公共 `MultiTimedCommandMove`。**当前没有夹爪开闭节点**；`pick` / `place_release` 仅表示双臂目标阶段，不代表实际夹紧或松开夹爪。
+所有躯干和双臂动作统一使用公共 `TimedMultiCommand`。**当前没有夹爪开闭节点**；`pick` / `place_release` 仅表示双臂目标阶段，不代表实际夹紧或松开夹爪。
+
+## 观察头部姿态
+
+在 [board.json](board.json) 的 `head_observation_targets` 中填写 `pick` 和 `place` 的 `yaw`、`pitch`，单位为度，然后将 `enable_head_pose` 设为 `true`。默认关闭，角度留空。每轮进入对应的 Tag 检测前，`SetHeadPose` 读取黑板并提交一次目标。发送成功后进入检测，发送失败时结束本轮。
 
 ## 修改相机、二维码与导航途经点
 
@@ -82,12 +86,12 @@ yaw = pitch = 0
 
 - planner 2：`[x,z,yaw_deg,pitch_deg]`。
 - planner 6/7：`[x,y,z,yaw_deg,pitch_deg,roll_deg]`，角度单位为度。
-- `MultiTimedCommandMove` 每次动作初始化重新读取黑板命令，避免使用构树时的旧 XYZ。
+- `TimedMultiCommand` 每次动作初始化重新读取黑板命令，避免使用构树时的旧 XYZ。
 - 各阶段默认时间为 3 秒，可分别修改对应 duration。
-- `focus_ee` 控制是否专注末端解算，`focus_z` 内部保持与其一致。
+- 场景把 `focus_ee` 黑板值同时传给 `focus_ee` 和 `focus_z`，每批目标前设置两项焦点。
 - 公共运动节点默认 `prepare_arm_control=true`，本场景无需增加前置节点或修改 board：每组躯干/手臂动作发令前调用 `set_arm_control_mode(2)` 并检查切换结果，失败则返回 `FAILURE`，不下发该组运动、不执行后续树动作。模式 0 是保持当前位置，焦点参数不能代替模式准备。
 - 模式准备不查询当前模式，不执行模式 1 的物理复位，动作结束后也不自动切回模式 0。连续动作和导航期间是否释放控制由场景安排；当前树未新增释放动作。若外部统一管理模式，可给运动节点设置 `prepare_arm_control=false`；dry-run 不执行模式切换。
-- `is_sync` 控制同组 planner 是否同步完成；`motion_settle_time` 为额外稳定等待时间。
+- `is_sync` 同步同组 planner 的规划时长。每次提交后的 `WaitSeconds` 读取规划时长，再加上 `motion_settle_time`。
 
 ## 导航与感知开关
 

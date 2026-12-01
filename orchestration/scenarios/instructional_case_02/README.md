@@ -18,7 +18,7 @@ Sequence
 ```
 
 每个 `Parallel` 使用 `success_on_all`，子节点顺序固定为头部在前、手臂在后。
-`Parallel` 本身不是多线程，而是按顺序 tick 子节点。`HeadControlSdkMove`
+`Parallel` 本身不是多线程，而是按顺序 tick 子节点。`SetHeadPose`
 快速下发目标角后返回。阶段 1 发送后由独立 `WaitSeconds` 非阻塞返回 `RUNNING`，阶段 2–5 执行阻塞的 SDK 轨迹发送循环。
 头部和手臂的物理动作可以重叠，但不检测实测到位。只有阶段 2–5 把手臂节点放在前面时，SDK 发送循环才会阻塞本次 tick 并延后头部；阶段 1 等待不会阻塞。
 
@@ -115,7 +115,7 @@ TimedCmd、Arm SDK 和 LowLevel SDK manager，但初始化请求不代表环境�
 头部参数使用相同方式。例如左转阶段：
 
 ```json
-"yaw_deg": {
+"yaw": {
   "source": "READ_BOARD",
   "board_key": "head_left_yaw_deg"
 }

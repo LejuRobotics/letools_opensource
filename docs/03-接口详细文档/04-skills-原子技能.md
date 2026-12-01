@@ -9,7 +9,7 @@ skills 层主要负责业务逻辑：参数校验、调用硬件接口、判断�
 | 点分路径 | 实体 | 说明 |
 |---|---|---|
 | `skills.base.skill_base` | `SkillBase` | 所有技能的基类（实现 `ISkill`，附带超时与异常兜底） |
-| `skills.atomic.refactored_sdk` | 68 个顶层 Python 文件 | **当前主力**：扁平结构，包含技能及场景辅助模块；具体控制路径见下方总表 |
+| `skills.atomic.refactored_sdk` | 65 个顶层 Python 文件 | **当前主力**：扁平结构，包含技能及场景辅助模块；具体控制路径见下方总表 |
 | `skills.atomic.manipulation.*` | 14 个目录 | **旧版**技能（`studio_smoke_v1` 场景使用） |
 | `skills.atomic.motion.chassis_velocity` / `move_to_pose` | 2 个技能 | **旧版**运动技能 |
 | `skills.atomic.perception.*` | `camera_capture` / `read_qrcode` / `pallet_*` / `box_frame` | 感知技能（非 SDK 路径） |
@@ -88,9 +88,9 @@ class HeadControlSdkSkill(SkillBase):
 | 技能文件 | Skill 类 | Params | Adapter 调用 | 功能 |
 |---|---|---|---|---|
 | `timed_arm_joint.py` | `TimedArmJointSkill` | `TimedArmJointParams` | `timed_arm_joint()` | 单/双臂 7 维关节目标（固定度，TimedCmd multi planner 8/9），不等待到位 |
-| `timed_arm_pose.py` | `TimedArmPoseSkill` | `TimedArmPoseParams` | `timed_arm_pose()` | 单/双臂6维末端目标（固定m/deg），local planner6/7、world planner4/5；不等待到位 |
-| `multi_timed_command.py` | `MultiTimedCommandSkill` | `MultiTimedCommandParams` | `set_arm_control_mode(2)`（可选） + `set_focus_ee()` + `set_focus_z()` + `send_timed_multi_commands()` | 可配置的多 planner 单次组合控制（如 2/8/9、3/6/7）；`prepare_arm_control=true` 默认在含 planner 2–9 时准备外部控制模式，失败不发令，不复位、不自动切回 0；`focus_ee=true` 专注末端解算，躯干可能随动，`false` 尽可能不动躯干并在手臂工作区间内解算，精度可能降低；`focus_z` 跟随 `focus_ee` |
+| `timed_arm_pose.py` | `TimedArmPoseSkill` | `TimedArmPoseParams` | `timed_arm_pose()` | 单/双臂 6 维末端目标（m/deg）。局部系 `local`（默认）、`base`、`base_link` 用 planner `6/7`，世界系 `world`、`odom` 用 `4/5` |
 | `arm_joint_traj_sdk.py` | `ArmJointTrajSdkSkill` | `ArmJointTrajSdkParams` | `send_arm_joint_traj_sdk()` | 手臂 14 关节多关键点轨迹 |
+| `reset_arm.py` | `ResetArmSkill` | `ResetArmParams` | `set_arm_control_mode()` | 请求模式 1，等待操作者指定的时长，再请求模式 2 |
 | `arm_reset_sdk.py` | `ArmResetSdkSkill` | `ArmResetSdkParams` | `arm_reset()` | 手臂归位 |
 | `set_arm_joint.py` | `SetArmJointSkill` | `SetArmJointParams` | `set_arm_joint()` | 双臂 14 维关节单目标发送（固定度） |
 | `set_arm_joint_traj.py` | `SetArmJointTrajSkill` | `SetArmJointTrajParams` | `set_arm_joint_traj()` | SDK ArmAPI双臂关节轨迹（固定deg，总时间重采样） |
@@ -126,6 +126,7 @@ class HeadControlSdkSkill(SkillBase):
 | `set_torso_pose.py` | `SetTorsoPoseSkill` | `SetTorsoPoseParams` | `set_torso_pose()` | 单帧[x,z,yaw,pitch]，m/deg；y/roll固定为0，无TF变换、不等待 |
 | `timed_torso_joint.py` | `TimedTorsoJointSkill` | `TimedTorsoJointParams` | `timed_torso_joint()` | 4关节固定deg，MultiCmd planner3，返回规划时长，不等待 |
 | `timed_torso_pose.py` | `TimedTorsoPoseSkill` | `TimedTorsoPoseParams` | `timed_torso_pose()` | [x,z,yaw,pitch]固定m/deg，MultiCmd planner2，不等待 |
+| `timed_multi_command.py` | `TimedMultiCommandSkill` | `TimedMultiCommandParams` | `timed_multi_command()` | 一次提交一个躯干目标及至少一侧手臂目标。每臂可选择世界系位姿、局部系位姿或关节角，两臂位姿必须同系 |
 | `get_torso_joint.py` | `GetTorsoJointSkill` | `GetTorsoJointParams` | `get_torso_joint()` | 4关节反馈，固定deg，缓存新鲜度不保证 |
 | `set_torso_joint_traj.py` | `SetTorsoJointTrajSkill` | `SetTorsoJointTrajParams` | `set_torso_joint_traj()` | SDK TorsoAPI同步轨迹，4维deg，自动插入当前起点、切MPC ArmOnly不恢复 |
 | `get_torso_pose.py` | `GetTorsoPoseSkill` | `GetTorsoPoseParams` | `get_torso_pose()` | waist_yaw_link相对base_link的当前TF，m/deg |
@@ -134,10 +135,6 @@ class HeadControlSdkSkill(SkillBase):
 | `timed_torso_ruckig_params.py` | `TimedTorsoRuckigParamsSkill` | `TimedTorsoRuckigParams` | `timed_torso_ruckig_params()` | 四维pose/joint持久规划限制，ROS planner2/3，不发目标 |
 | `set_mpc_control_mode.py` | `SetMpcControlModeSkill` | `SetMpcControlModeParams` | `set_mpc_control_mode()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
 | `get_mpc_control_mode.py` | `GetMpcControlModeSkill` | `GetMpcControlModeParams` | `get_mpc_control_mode()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
-| `set_mpc_control_flow.py` | `SetMpcControlFlowSkill` | `SetMpcControlFlowParams` | `set_mpc_control_flow()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
-| `get_mpc_control_flow.py` | `GetMpcControlFlowSkill` | `GetMpcControlFlowParams` | `get_mpc_control_flow()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
-| `set_mpc_frame.py` | `SetMpcFrameSkill` | `SetMpcFrameParams` | `set_mpc_frame()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
-| `get_mpc_frame.py` | `GetMpcFrameSkill` | `GetMpcFrameParams` | `get_mpc_frame()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
 | `torso_reset_sdk.py` | `TorsoResetSdkSkill` | `TorsoResetSdkParams` | `reset_torso_to_initial()` | 躯干复位（ROS Service） |
 | `grasp_ring.py` | `GraspRingSkill` | `GraspRingParams` | `send_ee_pose` + `control_end_effector` | 抓圆环：读位姿 → FK → 预抓 → 下抓 → 抬起 |
 | `place_ring.py` | `PlaceRingSkill` | `PlaceRingParams` | 同上 | 放圆环 |
@@ -259,7 +256,7 @@ class HeadControlSdkSkill(SkillBase):
 
 **新双臂接口（原生 SDK / 反馈 / IK / FK）**
 
-这 9 个技能通过 `IHardware` → 轮式 `ArmMixin` → `LowLevelSDKManager` → SDK 调用；其他适配器是否支持须看其实现。关节角固定为**度**，不受 Adapter `angle_unit` 影响，14 维顺序为左臂 7 个、右臂 7 个。末端位姿使用普通 6 维列表 `[x,y,z,yaw,pitch,roll]`，位置为米、ZYX 欧拉角为度，不是使用弧度的 `Pose6D` 或四元数列表。
+轮式 ROS 1 手臂模式查询、设置和复位通过 `IHardware → ArmMixin → ArmRosManager` 调用。普通关节、末端目标及反馈接口由 `LowLevelSDKManager` 访问 SDK。此处关节角用度，14 维顺序为左臂 7 个、右臂 7 个。末端位姿为 6 维列表 `[x,y,z,yaw,pitch,roll]`，位置用米，ZYX 欧拉角用度。
 
 | Params | 字段 | 默认 | 说明 |
 |---|---|---|---|
@@ -270,6 +267,7 @@ class HeadControlSdkSkill(SkillBase):
 | `GetArmJointParams` | — | 无额外字段 | 返回 `Result.data` 为 14 维反馈角（度） |
 | `SetArmControlModeParams` | `control_mode` | `None` | 必填，只接受整数 0/1/2，不接受布尔值或字符串 |
 | `GetArmControlModeParams` | — | 无额外字段 | 返回 `{"mode": int, "name": str}`：0=`ArmFixed`、1=`AutoSwing`、2=`ExternalControl` |
+| `ResetArmParams` | `reset_wait_sec` | `None` | 必填，正有限秒数。模式 1 服务接受后同步等待，再请求模式 2 |
 | `SetArmPoseParams` | `left_pose` / `right_pose` | `[]` / `[]` | 左右均必填，各 6 维有限数值（米 / 度），不补默认目标、不支持单臂缺省 |
 | | `frame` | `'local'` | 目标参考系 |
 | `GetArmPoseParams` | `frame` / `source` | `'local'` / `'tf'` | `source` 只接受 `tf/fk`，失败不自动换来源 |
@@ -278,16 +276,17 @@ class HeadControlSdkSkill(SkillBase):
 | | `frame` / `ik_frame` | `'local'` / `None` | `ik_frame` 必填，人工确认的 IK 模型基准对应整机 TF frame |
 | | `joint` | `None` | 可选 14 维关节初值 q0（度）；结果为 14 维关节解（度） |
 | `TimedArmPoseParams` | `prepare_arm_control` | `True` | Skill发令前请求模式2；切2可能激活残留目标，现场须确认 |
+| | `frame` | `'local'` | `local`、`base`、`base_link` 使用局部系；`world`、`odom` 使用世界系。左右臂使用同一个参考系 |
 | `GetArmFkResultParams` | `joint` | `[]` | 必填，14 维关节角（度），不读取实时关节 |
 | | `frame` / `fk_frame` | `'local'` / `None` | `fk_frame` 必填，模型基准含义同上 |
 
-`frame` 接受 `local/base_link` 和 `world/odom`，规范化输出为 `local/world`；`world` 对应 `odom`，不是 `map`。跨参考系需要可用 TF；模型基准和工具偏移须人工确认，不能仅因模型 frame 与整机 frame 同名就认为坐标一致。
+其他末端接口的 `frame` 接受 `local`、`base_link`、`world` 和 `odom`，规范化后为 `local` 或 `world`。`world` 对应 `odom`。手臂定时目标应直接使用选定的参考系。对需要变换参考系的反馈、IK 或 FK，确认 TF 可用，并核对模型基准和工具偏移。
 
 `get_arm_pose` 与 `get_arm_fk_result` 的成功数据为含 `left_pose/right_pose/frame/source` 的字典，两侧位姿均为 6 维米 / 度列表，FK 结果另含 `fk_frame`。前者在 `source='fk'` 时读取关节反馈再计算，后者只对给定关节计算。IK/FK 不发送运动；新 IK 不等同于旧 `solve_ik` 的补偿、精度和连续性策略，不能无感替换旧业务。
 
-四个 setter 成功时 `data=None`，仅表示 SDK 设置或发送成功，**不表示物理到位**；不额外等待到位、恢复模式或切换 MPC。原生轨迹保留时间点、不走旧重采样路径。模式 1 可能触发运动，SDK 已处于目标模式时可能跳过切换，不能把它当作可重复的归位动作。模式查询可能返回缓存，关节及位姿反馈不保证首帧或新鲜度。
+手臂模式设置成功时 `data=None`，表示控制器服务接受请求。模式 1 可能触发运动。`ResetArmSkill` 在模式 1 失败时结束，在模式 2 失败时返回该请求的失败结果。模式查询失败直接报错。
 
-这 9 个技能每次 `initialize()` 后单次调用并缓存 `Result`，不自动重试；`is_finished()` 表示已有调用结果，不表示机械臂到位。`timeout` 沿用技能生命周期超时，不是运动时长；技能自身不做 dry-run 短路，对应节点负责校验后跳过硬件，getter 输出保持 `None`，详见 [`11-节点清单.md`](./11-节点清单.md)。
+这些技能按 `initialize()` 周期缓存结果。`is_finished()` 表示已有调用结果。发送目标、模式请求和定时等待的结果均不包含实测到位反馈。节点在 dry-run 时校验输入并跳过硬件，查询输出保持 `None`。节点参数见 [节点清单](./11-节点清单.md)。
 
 **底盘 / JiBot**
 

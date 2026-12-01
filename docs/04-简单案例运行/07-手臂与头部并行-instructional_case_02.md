@@ -51,7 +51,7 @@ Sequence(five_arm_head_phases)  memory=true
 
 ```text
 Parallel(policy=success_on_all)
-├── HeadControlSdkMove     下发头部目标后立即返回
+├── SetHeadPose     下发头部目标后立即返回
 └── 手臂节点               下发后定时等待 / 执行 SDK 轨迹发送循环
     ├── 阶段 1：Sequence(memory=true)：TimedArmJoint → WaitSeconds
     └── 阶段 2–5：ArmJointTrajSdkMove
@@ -61,7 +61,7 @@ Parallel(policy=success_on_all)
 
 `Parallel` 不是多线程，而是在每一拍里按顺序 tick 子节点：
 
-1. `HeadControlSdkMove` 先下发头部目标并返回，头部开始运动；
+1. `SetHeadPose` 先下发头部目标并返回，头部开始运动；
 2. 阶段 1 的手臂分支提交 TimedCmd 后，由独立 `WaitSeconds` 非阻塞地返回 `RUNNING`；阶段 2–5 执行阻塞的 SDK 轨迹发送循环。两条路径都不查询实测到位。
 
 这样头部和手臂的物理动作可以重叠。阶段 1 等待不阻塞 tick，交换顺序不会因等待而延后头部；阶段 2–5 若把手臂节点放在前面，SDK 发送循环会阻塞本拍，头部命令要等其返回后才下发。
@@ -209,7 +209,7 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 | 手臂动得更慢 | `arm_motion_duration_sec` 改为 `5.0` | TimedCmd 期望/SDK 发送时长改为 5 秒；到位需另验，阶段还含等待与调用开销 |
 | 换一个姿态 | 同时修改 `arm_zero_to_forward_traj` 的第二个点和 `arm_forward_to_up_traj` 的第一个点（两处一致，各保持 14 个元素） | 阶段 2 的手臂姿态变化，阶段 3 从新姿态平滑起动 |
 | 给轨迹加一个中间点 | 在 `arm_up_to_spread_traj` 的两个点之间插入一个 14 维关键点 | 阶段 4 的手臂先经过中间点再展开，总时间不变 |
-| 观察子节点顺序的影响 | 在阶段 2–5 的 `Parallel` 中把手臂节点移到 `HeadControlSdkMove` 前面 | 头部要等 SDK 发送循环返回才下发；阶段 1 非阻塞等待不产生这种延迟 |
+| 观察子节点顺序的影响 | 在阶段 2–5 的 `Parallel` 中把手臂节点移到 `SetHeadPose` 前面 | 头部要等 SDK 发送循环返回才下发；阶段 1 非阻塞等待不产生这种延迟 |
 
 ---
 

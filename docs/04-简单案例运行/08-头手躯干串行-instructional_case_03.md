@@ -23,7 +23,7 @@
 | 维度 | 值 |
 |---|---|
 | 场景目录 | `orchestration/scenarios/instructional_case_03/` |
-| 主树 | 根 `Sequence(four_head_arm_torso_phases)`，共 **25 个节点**：9 个 `Sequence` + 16 个叶子 |
+| 主树 | 根 `Sequence(four_head_arm_torso_phases)`，共 **29 个节点**，含 9 个 `Sequence` 和 20 个叶子 |
 | 子树 | `py_tree_child.json` 为空集合 |
 | 黑板 | `board.json`：三组躯干位姿命令、三组双臂关节目标、头部角度及两项时长，12 个输入键及 4 个时长输出占位键 |
 | 硬件配置 | 无 `hardware_config.json`，使用 `config/app_config.yaml` 的全局配置 |
@@ -42,34 +42,32 @@ Sequence(four_head_arm_torso_phases)  memory=true
 每个阶段也是 `memory=true`，固定按以下顺序执行：
 
 ```text
-HeadControlSdkMove     下发头部 yaw/pitch，不查询到位
-  → MultiTimedCommandMove  仅 planner 2 躯干位姿，请求成功后定时等待
+SetHeadPose     下发头部 yaw/pitch，不查询到位
+  → TimedTorsoPose     提交 planner 2 躯干位姿
+  → WaitSeconds       等待躯干规划时长和额外停留
   → Sequence(memory=true)
       → TimedArmJoint     14D 双臂目标拆分发送，请求成功立即返回
       → WaitSeconds       读取返回时长，独立等待
 ```
 
-躯干节点成功后才执行双臂节点，不用 `Parallel` 或 `Async` 把两个 TimedCmd 请求并发。
+躯干提交并完成定时等待后，才执行双臂节点。
 `TimedArmJoint` 经 `timed_arm_joint()` 将 14D 目标提交给双臂关节规划器；
 它不是 SDK 多关键点轨迹节点。
 
-躯干技能仍按规划时长等待；手臂发送技能不等待，由后续独立 `WaitSeconds` 等待 `actual_time + settle_time`（字段缺失（含无返回数据） 的 `actual_time` 回退到本次请求时长），
-没有读取实际关节或位姿误差。头部只是下发目标，因此它的物理运动仍可能与躯干重叠。
+躯干发送节点将规划时长写入 `timed_torso_pose_actual_time`。躯干和双臂各由对应的 `WaitSeconds` 等待 `actual_time + settle_time`。缺少时长字段时使用本次请求时长。头部只下发目标，物理运动可能与躯干重叠。
 **串行是节点/请求顺序，不是三部位都经传感器确认到位后才切换。**
 
 ## 三、参数与单位
 
 ### 3.1 躯干只用 planner 2
 
-`torso_*_commands` 各只有一条命令。例如左向目标：
+`TimedTorsoPose.pose` 直接读取 `torso_*_pose`。左向目标如下。
 
 ```json
-[{"planner_index": 2, "cmd_vec": [0.16, 1.10, 30.0, 0.0]}]
+[0.16, 1.10, 30.0, 0.0]
 ```
 
-`cmd_vec` 格式为 **`[x, z, yaw, pitch]`**。前两项是米，后两项按当前默认
-Adapter `angle_unit=deg` 使用度，不是四个关节角。节点校验 planner 编号、维度、
-数值有限性与时长，但不检查该位姿在实际机器人上是否可达或无碰撞。
+位姿格式为 **`[x, z, yaw, pitch]`**。前两项使用米，后两项使用度。节点校验维度、数值有限性与时长，并提交 planner `2`。
 
 ### 3.2 手臂目标独立配置
 
@@ -79,10 +77,10 @@ Adapter `angle_unit=deg` 使用度，不是四个关节角。节点校验 planne
 
 | 阶段 | 躯干 board 键 | 手臂 board 键 | 头部 `[yaw, pitch]`（度） | 躯干 `[x, z, yaw, pitch]`（米、米、度、度） | 左/右臂各自 `[J0..J6]`（度） |
 |---|---|---|---|---|---|
-| 1：home | `torso_home_commands` | `arm_home_joint_angles` | `[0, 0]` | `[0.12, 0.97, 0, 0]` | `[0, 0, 0, 0, 0, 0, 0]` |
-| 2：left | `torso_left_commands` | `arm_left_joint_angles` | `[20, 0]` | `[0.16, 1.10, 30, 0]` | `[0, 0, 0, -90, 0, 30, 0]` |
-| 3：right | `torso_right_commands` | `arm_right_joint_angles` | `[-20, 0]` | `[0.16, 1.10, -30, 0]` | `[0, 0, 0, -90, 0, -30, 0]` |
-| 4：home | `torso_home_commands` | `arm_home_joint_angles` | `[0, 0]` | `[0.12, 0.97, 0, 0]` | `[0, 0, 0, 0, 0, 0, 0]` |
+| 1：home | `torso_home_pose` | `arm_home_joint_angles` | `[0, 0]` | `[0.12, 0.97, 0, 0]` | `[0, 0, 0, 0, 0, 0, 0]` |
+| 2：left | `torso_left_pose` | `arm_left_joint_angles` | `[20, 0]` | `[0.16, 1.10, 30, 0]` | `[0, 0, 0, -90, 0, 30, 0]` |
+| 3：right | `torso_right_pose` | `arm_right_joint_angles` | `[-20, 0]` | `[0.16, 1.10, -30, 0]` | `[0, 0, 0, -90, 0, -30, 0]` |
+| 4：home | `torso_home_pose` | `arm_home_joint_angles` | `[0, 0]` | `[0.12, 0.97, 0, 0]` | `[0, 0, 0, 0, 0, 0, 0]` |
 
 `home` 是配置的基准位姿，不是躯干全零或专用复位。阶段 2 后直接进入阶段 3。
 上述值与当前 `board.json` 一致；TimedArmJoint 固定度制，头部/躯干沿用默认 Adapter 度制，不能只改 Adapter 单位而不核对其影响。
@@ -95,7 +93,7 @@ Adapter `angle_unit=deg` 使用度，不是四个关节角。节点校验 planne
 | `motion_settle_time_sec` | `0.5` | 躯干与手臂各自额外等待 |
 | 躯干节点 `is_sync` | `true` | 只作用于当前请求；不能同步后面的独立手臂节点 |
 | 躯干节点 `prepare_arm_control` | `true` | 下发前调用 `set_arm_control_mode(2)`，不做物理复位 |
-| 躯干节点 `focus_ee` | `false` | 下发前设置 `focus_ee=false`，`focus_z` 同值；不禁止显式躯干运动 |
+| 躯干节点 `focus_ee` 和 `focus_z` | 均为 `false` | 两项分别在提交前设置 |
 
 任一模式或焦点设置失败都不下发该节点的 TimedCmd，但已生效的副作用不自动回滚。
 本案例 `TimedArmJoint` 显式配置 `prepare_arm_control=false`，不切模式，本树依赖前面的躯干节点准备模式。
@@ -106,7 +104,7 @@ Adapter `angle_unit=deg` 使用度，不是四个关节角。节点校验 planne
 
 参数通过 `READ_BOARD` 从 `board.json` 读取。只改姿态或时长不需要改树结构；改完重启行为树。
 
-- 修改躯干：编辑对应 `torso_*_commands[0].cmd_vec`，保持 4D 位姿格式与米/度单位。
+- 修改躯干时编辑对应的 `torso_*_pose`，保持 4D 位姿格式与米/度单位。
 - 修改双臂：编辑对应 `arm_*_joint_angles`，保持 14D；左右臂分开核对关节顺序和限位。
 - 修改时长：`motion_duration_sec` 影响每阶段两次请求，`motion_settle_time_sec` 影响两次额外等待。
 - 多 planner 同请求的例子另见 [case04](09-头手躯干与底盘并行-instructional_case_04.md#四头手和躯干动作)，不要把它误当作本案例当前结构。
@@ -150,10 +148,10 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 
 | 层次 | 判据与边界 |
 |---|---|
-| 配置 | 25 个节点、四个阶段及手臂发送/等待包均为 `Sequence`；躯干仅 planner `2`、手臂目标各 14D |
+| 配置 | 29 个节点、四个阶段及手臂发送/等待包均为 `Sequence`；躯干仅 planner `2`、手臂目标各 14D |
 | 干跑 | 根节点名称正确且 `tick 后根状态: Status.SUCCESS` |
 | 调用顺序 | 每阶段头部请求后为躯干请求及等待，再为双臂请求及等待 |
-| 实机效果 | 测试人员结合状态反馈/现场观察确认目标姿态与限位，并记录偏差；根 `SUCCESS`、日志或 `sleep` 结束不替代该项 |
+| 实机效果 | 测试人员结合状态反馈和现场观察确认目标姿态与限位，并记录偏差 |
 | 收尾 | 人工确认手臂模式与焦点；场景没有自动恢复保证 |
 
 ## 七、下一步

@@ -3,6 +3,12 @@
   "custom": [],
   "process": [
     {
+      "key": "timed_multi_command_actual_time",
+      "remark": "最近一次组合目标的规划秒数",
+      "type": "json",
+      "value": null
+    },
+    {
       "key": "repeat_count",
       "remark": "完整抓放轮数，1为单轮，0为无限循环；修改后重新加载树",
       "type": "int",
@@ -41,6 +47,21 @@
       "remark": "放置目标 Tag ID",
       "type": "int",
       "value": 2
+    },
+    {
+      "key": "enable_head_pose",
+      "remark": "启用抓取和放置 Tag 检测前的头部目标",
+      "type": "bool",
+      "value": false
+    },
+    {
+      "key": "head_observation_targets",
+      "remark": "抓取和放置观察位置的头部 yaw/pitch，单位度",
+      "type": "json",
+      "value": {
+        "pick": {"yaw": null, "pitch": null},
+        "place": {"yaw": null, "pitch": null}
+      }
     },
     {
       "key": "tag_ids",

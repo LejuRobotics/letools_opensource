@@ -12,6 +12,8 @@ from skills.base.skill_base import SkillBase
 
 @dataclass
 class TimedArmPoseParams(SkillParams):
+    """末端位姿用 m/deg，frame 接受 local/base/base_link 或 world/odom。"""
+
     skill_name: str = "timed_arm_pose"
     left_pose: Optional[List[float]] = None
     right_pose: Optional[List[float]] = None

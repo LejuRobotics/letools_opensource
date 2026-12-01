@@ -688,6 +688,6 @@ print(f"机器人状态: {robot_sdk.get_robot_state()}")
 
 四个新 `timed_arm_joint/pose`、`timed_torso_joint/pose` 及共用 `send_timed_multi_commands` 均由 `TimedRosManager` 直接调用 `/mobile_manipulator_timed_multi_cmd`。新管理器位于 `services/ros_manager/timed_ros_manager.py`，不继承BaseSDKManager、不构造SDK。ROS节点仍由Hardware初始化；Manager初始化只检查ROS就绪，服务发现发生在发送时（5秒，不是整个调用硬截止）。每次调用只发一次，不自动重试、不sleep或切模式。
 
-配置分离：`ros_managers_whitelist=["timed"]` 开启Timed ROS后端（默认同时启用timed、torso、mpc），`skip_ros_managers=True` 或空ROS白名单关闭。`skip_sdk_managers` 仅跳过SDK，不再代表禁用ROS Manager。纯Timed Adapter使用 `sdk_managers_whitelist=[]`；带模式准备的Skill/Node使用 `["low"]`。ROS与SDK白名单中的timed不是同一个管理器。
+配置分离：`ros_managers_whitelist=["timed"]` 开启Timed ROS后端（默认同时启用 timed、torso、mpc、arm），`skip_ros_managers=True` 或空ROS白名单关闭。`skip_sdk_managers` 仅跳过SDK，不再代表禁用ROS Manager。纯Timed Adapter使用 `sdk_managers_whitelist=[]`；带模式准备的 Skill/Node 使用 `ros_managers_whitelist=["timed", "arm"]`，SDK 白名单为空。ROS与SDK白名单中的timed不是同一个管理器。
 
 旧TimedCmdManager的SDK SingleCmd、Ruckig/离线轨迹/IK可达性路径本次保留，其send_multi_commands仅兼容转发到TimedRosManager，协议构造不再重复。旧sdk白名单仍可使用，不强迫旧场景迁移；已有默认硬件配置会同时保留旧SDK能力并初始化新ROS后端。旧共用入口仍按angle_unit转换，新四接口固定m/deg；Result/actual_time、planner与is_sync语义不变。关闭Manager不停止或撤销控制器目标。

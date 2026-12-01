@@ -128,22 +128,6 @@ class IHardware(ABC):
         """ROS实时查询；data={"mode": int, "name": str}，无本地缓存回退。"""
         return Result.fail("当前 Hardware Adapter 不支持 get_mpc_control_mode")
 
-    def set_mpc_control_flow(self, flow: int) -> Result:
-        """ROS服务单次设置，成功表示接受，不证明控制行为生效；不改其他项。"""
-        return Result.fail("当前 Hardware Adapter 不支持 set_mpc_control_flow")
-
-    def get_mpc_control_flow(self) -> Result:
-        """ROS实时查询；data={"flow": int, "name": str}，无本地缓存回退。"""
-        return Result.fail("当前 Hardware Adapter 不支持 get_mpc_control_flow")
-
-    def set_mpc_frame(self, frame: int) -> Result:
-        """ROS服务单次设置，成功表示接受，不证明控制行为生效；不改其他项。"""
-        return Result.fail("当前 Hardware Adapter 不支持 set_mpc_frame")
-
-    def get_mpc_frame(self) -> Result:
-        """ROS实时查询；data={"frame": int, "name": str}，无本地缓存回退。"""
-        return Result.fail("当前 Hardware Adapter 不支持 get_mpc_frame")
-
     def timed_torso_ruckig_params(
         self, mode: str, velocity_max: List[float], acceleration_max: List[float],
         jerk_max: List[float], velocity_min: Optional[List[float]] = None,
@@ -215,6 +199,18 @@ class IHardware(ABC):
         """
         return Result.fail("当前 Hardware Adapter 不支持 timed_torso_pose")
 
+    def timed_multi_command(
+        self, commands: List[dict], desire_time: Optional[float] = None, is_sync: bool = True,
+    ) -> Result:
+        """单次提交一个躯干目标和至少一侧手臂目标，位置 m、角度 deg。
+
+        每项含 planner_index、cmd_vec 及可选 desire_time，缺省时使用批次时长。
+        躯干 2/3 选一项，左臂 4/6/8 和右臂 5/7/9 各选至多一项。
+        双侧末端位姿使用同一坐标系；任一坐标系的末端位姿可与对侧关节目标组合。
+        is_sync 同步规划时长，Result.data.actual_time 为服务返回的规划秒数。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 timed_multi_command")
+
     # --- 3. 手臂运动控制 ---
     @abstractmethod
     def send_ee_pose(self, side: ArmSide, pose: Pose6D, frame: FrameType = FrameType.WORLD) -> Result:
@@ -265,7 +261,7 @@ class IHardware(ABC):
     ) -> Result:
         """控制器端单/双臂末端目标：[x,y,z,yaw,pitch,roll]，固定m/deg。
 
-        至少提供一侧，时长必填且大于0；local/base_link使用planner6/7，
+        至少提供一侧，时长必填且大于0；local/base/base_link使用planner6/7，
         world/odom使用planner4/5。None表示不提交该侧，不补默认位姿或停止该侧。
         is_sync是规划时长同步，不是等待到位；返回服务actual_time。
         不主动切模式、设置控制流或等待运动完成，前置控制状态由调用方确认。
@@ -294,16 +290,15 @@ class IHardware(ABC):
     def set_arm_control_mode(self, control_mode: int) -> Result:
         """设置手臂模式：0固定、1AutoSwing、2外部控制。
 
-        ROS1使用low Manager调用SDK，需先初始化；模式1可能触发运动，
-        SDK已在目标模式时可能跳过切换，不承诺重复归位。不保证到位。
+        轮式 ROS 1 通过手臂模式服务提交请求。模式 1 可能触发运动，
+        服务成功表示接受切换请求。复位等待由调用方编排。
         """
         return Result.fail("当前 Hardware Adapter 不支持 set_arm_control_mode")
 
     def get_arm_control_mode(self) -> Result:
-        """读取SDK手臂模式，data为mode(0/1/2)及原生枚举name。
+        """查询手臂模式，data 包含 mode 和 name。
 
-        0=ArmFixed，1=AutoSwing，2=ExternalControl。SDK可能回退到缓存，
-        成功不证明控制器在线，也不表示运动已经执行或到位。
+        0=ArmFixed，1=AutoSwing，2=ExternalControl。轮式 ROS 1 读取服务响应。
         """
         return Result.fail("当前 Hardware Adapter 不支持 get_arm_control_mode")
 

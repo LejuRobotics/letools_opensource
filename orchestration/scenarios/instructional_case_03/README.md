@@ -1,7 +1,7 @@
 # instructional_case_03：头部、躯干与手臂串行动作
 
 本案例按 `home → left → right → home` 执行四个阶段。每阶段都是带记忆的
-`Sequence`，依次执行现有的 `HeadControlSdkMove`、`MultiTimedCommandMove` 和
+`Sequence`，依次执行 `SetHeadPose`、`TimedTorsoPose`、`WaitSeconds` 和
 `Sequence(TimedArmJoint, WaitSeconds)`。躯干命令与手臂命令分开提交，不同时调用 TimedCmd。
 
 所有命令均需在仓库根目录执行。先 dry-run 检查配置，再由测试人员确认真机条件。
@@ -16,25 +16,22 @@ Sequence(four_head_arm_torso_phases, memory=true)
 └── Sequence(phase_4_return_home)：头回正 → 躯干 home → 双臂 home
 ```
 
-共 **25 个节点**：1 个根 `Sequence`、4 个阶段 `Sequence`、4 个手臂发送/等待 `Sequence`、16 个叶子节点。
+共 **29 个节点**，包括 9 个 `Sequence` 和 20 个叶子节点。
 每阶段的叶子顺序如下：
 
 | 节点 | 当前配置与行为 |
 |---|---|
-| `HeadControlSdkMove` | 下发头部 yaw/pitch 目标；不查询头部是否到位 |
-| `MultiTimedCommandMove` | 一次 `send_timed_multi_commands()` 请求仅含 **planner 2**：躯干 4D 位姿；请求成功后等待 `actual_time + settle_time` |
+| `SetHeadPose` | 下发头部 yaw/pitch 目标；不查询头部是否到位 |
+| `TimedTorsoPose` | 一次提交 **planner 2** 躯干 4D 位姿，规划时长写入 `timed_torso_pose_actual_time` |
 | `TimedArmJoint` | 运行时将 `joint_angles` 的 14D 目标拆为左右各 7D，调用 `timed_arm_joint()`；成功后立即返回并写入实际时长 |
 | `WaitSeconds` | 独立读取上述时长，等待 `duration_sec + settle_time`；不查询到位 |
 
-这里的“串行”是节点执行与 TimedCmd 请求的串行：躯干节点成功后才运行手臂节点。
-头部没有到位等待，实际头部运动仍可能与后续躯干动作重叠。躯干技能按规划时长等待；手臂技能只发送，由后续独立 `WaitSeconds` 等待规划时长加额外停留；字段缺失（含无返回数据） 的 `actual_time` 使用本次请求时长作为回退值，不读取实际关节或
-位姿误差。节点或根树 `SUCCESS` 不是实测到位或安全证明。
+躯干和手臂分别提交目标，各自的 `WaitSeconds` 读取规划时长并加上 `motion_settle_time_sec`。缺少 `actual_time` 字段时使用本次请求时长。头部运动可能与后续躯干动作重叠。
 
 ## 当前动作参数
 
-躯干 planner `2` 的 `cmd_vec` 是 **`[x, z, yaw, pitch]`**：`x/z` 单位为米，
-`yaw/pitch` 在本案例默认 Adapter `angle_unit=deg` 下为度。头部角度也按度填写，TimedArmJoint 固定使用度。
-若改 Adapter 角度单位，须重新核对仍受其影响的头部/躯干参数，不能改变 TimedArmJoint 的度制约定。
+`TimedTorsoPose.pose` 以 **`[x, z, yaw, pitch]`** 提交 planner `2`。`x/z` 单位为米，
+`yaw/pitch` 固定使用度，手臂关节角和 `SetHeadPose` 的头部角度也使用度。
 
 | 阶段 | 头部 `[yaw, pitch]`（度） | 躯干 `[x, z, yaw, pitch]`（米、米、度、度） | 左/右臂各自 `[J0..J6]`（度） |
 |---|---|---|---|
@@ -48,17 +45,17 @@ Sequence(four_head_arm_torso_phases, memory=true)
 
 | board 键 | 内容 |
 |---|---|
-| `torso_home_commands` / `torso_left_commands` / `torso_right_commands` | 各仅一条 planner `2` 命令 |
+| `torso_home_pose` / `torso_left_pose` / `torso_right_pose` | 各一个 4D 躯干位姿 |
 | `arm_home_joint_angles` / `arm_left_joint_angles` / `arm_right_joint_angles` | 各一个 14D 双臂关节目标 |
 | `motion_duration_sec` | `3.0`，分别作为躯干 `desire_time` 和手臂 `desire_time` |
 | `motion_settle_time_sec` | `0.5`，躯干与手臂各自额外等待 |
 | `head_left_yaw_deg` / `head_right_yaw_deg` | `20.0` / `-20.0` |
 | `head_center_yaw_deg` / `head_center_pitch_deg` | 均为 `0.0` |
 
-例如左向躯干命令：
+左向躯干位姿如下。
 
 ```json
-[{"planner_index": 2, "cmd_vec": [0.16, 1.10, 30.0, 0.0]}]
+[0.16, 1.10, 30.0, 0.0]
 ```
 
 每阶段分别申请两段 3 秒运动，而非整个阶段只用 3 秒；实际等待取决于各自返回的
@@ -66,9 +63,9 @@ Sequence(four_head_arm_torso_phases, memory=true)
 
 ## 模式与真机前提
 
-- 每个躯干节点显式配置 `is_sync=true`、`focus_ee=false`、`prepare_arm_control=true`。
+- 每个躯干节点显式配置 `is_sync=true`、`focus_ee=false`、`focus_z=false`、`prepare_arm_control=true`。
   此处只有一个 planner，`is_sync` 不表示它会和后面的手臂节点同步。
-- `MultiTimedCommandMove` 下发前调用 `set_arm_control_mode(2)`，再设置
+- `TimedTorsoPose` 下发前调用 `set_arm_control_mode(2)`，再设置
   `focus_ee=false`、`focus_z=false`。任一步失败都不下发该节点的 TimedCmd；已经产生的
   模式/焦点副作用不会自动回滚。`focus_ee=false` 也不表示禁止显式躯干目标运动。
 - 本案例 `TimedArmJoint` 显式配置 `prepare_arm_control=false`，不切控制模式；本树的先行躯干节点负责准备外部控制模式。

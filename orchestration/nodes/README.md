@@ -27,7 +27,8 @@
 
 | 文件 | 类名 | 对应 Skill | 场景使用 |
 |------|------|-----------|---------|
-| `head_control_sdk_move.py` | `HeadControlSdkMove` | `head_control_sdk` | `atomic_v1`、`instructional_case_01` 至 `05` |
+| `set_head_pose.py` | `SetHeadPose` | `set_head_pose` | `instructional_case_01` 至 `05`、`grasp_mtbf` |
+| `head_control_sdk_move.py` | `HeadControlSdkMove` | `head_control_sdk` | `atomic_v1`、`jibot_nav_v1` 等 |
 | `move_head.py` | `MoveHead` | 旧版 head_control | **未使用** ❌ |
 | `leg_joint_sdk_move.py` | `LegJointSdkMove` | `leg_joint_sdk` | `atomic_v1` |
 | `leg_short_move.py` | `LegShortMove` | `leg_control` (旧版) | `smoke_v1` |
@@ -36,7 +37,8 @@
 
 | 文件 | 类名 | 对应 Skill | 场景使用 |
 |------|------|-----------|---------|
-| `multi_timed_command_move.py` | `MultiTimedCommandMove` | `multi_timed_command` | `instructional_case_03`（仅 planner 2 位姿）、`04`（3/8/9 关节）、`05` 快照 |
+| `timed_torso_pose.py` | `TimedTorsoPose` | `timed_torso_pose` | `instructional_case_03`、`05` |
+| `timed_multi_command.py` | `TimedMultiCommand` | `timed_multi_command` | `instructional_case_04`、`05`、`grasp_mtbf`、`timed_multi_command_test` |
 
 ### 编排工具
 
@@ -48,9 +50,9 @@
 
 ### 示教场景返回边界
 
-- case03 为每阶段 `HeadControlSdkMove → MultiTimedCommandMove → Sequence(TimedArmJoint, WaitSeconds)` 串行，非多部位同步树；case04 独立使用并行结构。
-- 头部 SDK 不查到位；躯干 TimedCmd 技能仍按规划时长等待；TimedArmJoint 只发送，后续独立 WaitSeconds 非阻塞等待，SDK 关节轨迹节点完成发送循环；这些 `SUCCESS` 均不是实测到位。
-- `MultiTimedCommandMove` 默认准备模式 2 并设置焦点，结束不恢复；教学 case02/03/05 显式设置 `TimedArmJoint.prepare_arm_control=false`，不切模式（新节点默认 true）。SDK 轨迹收尾仅尝试恢复 MPC 默认模式/流，不恢复原手臂模式。
+- case03 每阶段依次执行 `SetHeadPose → TimedTorsoPose → WaitSeconds → Sequence(TimedArmJoint, WaitSeconds)`。case04 把 `Sequence(TimedMultiCommand, WaitSeconds)` 放在阶段的并行分支中。
+- case03 的躯干和双臂关节目标分别提交，由后续 `WaitSeconds` 等待各自的规划时长和额外停留。SDK 关节轨迹节点在发送循环结束后返回。
+- case03 的 `TimedTorsoPose` 与 case04 的 `TimedMultiCommand` 在提交前请求模式 2 并设置两个焦点。`TimedArmJoint.prepare_arm_control=false` 的教学手臂段沿用控制器已有模式。SDK 轨迹收尾会尝试恢复 MPC 默认模式和控制流。
 - case04 的 `BaseMoveRelativeJibotMove` 只提交底盘任务，不向黑板输出 `task_id`、不查询到达；`NodeEnableVelControl` 的权限恢复是 best-effort。
 - [case05：01→04 顺序联测](../scenarios/instructional_case_05/README.md) 复用上述现有节点的子树，相邻案例间各插入公共 `WaitSeconds` 等待 2 秒；不新增动作技能、到位检查或复位。
 

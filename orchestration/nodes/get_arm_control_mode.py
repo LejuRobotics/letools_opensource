@@ -1,4 +1,4 @@
-"""读取SDK手臂模式到黑板，dry-run不伪造模式值。"""
+"""读取手臂控制模式并写入黑板。"""
 
 import os
 from typing import Optional
@@ -13,7 +13,7 @@ from skills.atomic.refactored_sdk.get_arm_control_mode import GetArmControlModeP
 
 @define_manifest(
     label="获取手臂控制模式", category=["motion", "arm"], tree_type="studio_smoke",
-    description="SDK查询模式0/1/2及name，可能回退到缓存，不代表在线确认。",
+    description="查询手臂模式 0/1/2 及名称，并写入黑板。",
     params=[{"name": "output_key", "type": "string", "default": "arm_control_mode",
              "description": "模式字典写入的黑板键"}],
     inputs=[], outputs=[{"name": "arm_control_mode", "type": "json", "description": "mode和name"}],
