@@ -196,7 +196,7 @@ class TestExample(unittest.TestCase):
 
 ```python
 from apps.test_kuavo_5w_skills._scaffold import build_hardware, skill_setup, run_skill
-from skills.atomic.refactored_sdk.head_control_sdk import (
+from skills.motion.head_control_sdk import (
     HeadControlSdkParams, HeadControlSdkSkill,
 )
 
@@ -236,11 +236,11 @@ print("成功" if run_node(node) else "失败")
 ```bash
 # 干跑：只校验加载
 python3 apps/test_upper_init/run_behavior_tree_json.py \
-  --scenario orchestration/scenarios/scenarios_internal/studio_smoke_v1 --dry-run --tick-once
+  --scenario orchestration/scenarios/instructional_case_01 --dry-run --tick-once
 
 # 真机 / 仿真
 python3 apps/test_upper_init/run_behavior_tree_json.py \
-  --scenario orchestration/scenarios/scenarios_internal/refactored_sdk_single_tag_pick_v0
+  --scenario orchestration/scenarios/instructional_case_02
 ```
 
 > 相关：被验证的适配器方法见 [`03-adapters-硬件适配层.md`](./03-adapters-硬件适配层.md)；技能生命周期见 [`04-skills-原子技能.md`](./04-skills-原子技能.md)；行为树与场景见 [`05-orchestration-行为树编排.md`](./05-orchestration-行为树编排.md)。

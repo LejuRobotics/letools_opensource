@@ -8,9 +8,9 @@
 
 **适合读者**：已经跑通 [09](09-头手躯干与底盘并行-instructional_case_04.md)，想看一条可循环的「导航 → 识别 → 抓取 → 搬运 → 放置」整链的人。
 
-**前置知识**：组合节点、黑板（[03](03-行为树最小示例.md)）；`MultiTimedCommandMove` 多 planner 下发（[09](09-头手躯干与底盘并行-instructional_case_04.md#四头手和躯干动作)；[08](08-头手躯干串行-instructional_case_03.md) 当前只用单个躯干 planner，手臂另行串行下发）；AprilTag 的基本概念（[机器人基础通识](../01-介绍/01-机器人基础通识.md)）。
+**前置知识**：组合节点、黑板（[03](03-行为树最小示例.md)）；`TimedMultiCommand` 多 planner 下发（[09](09-头手躯干与底盘并行-instructional_case_04.md#四头手和躯干动作)；[08](08-头手躯干串行-instructional_case_03.md) 当前只用单个躯干 planner，手臂另行串行下发）；AprilTag 的基本概念（[机器人基础通识](../01-介绍/01-机器人基础通识.md)）。
 
-**核心概念**：`grasp_mtbf` 是 MTBF（Mean Time Between Failures，平均故障间隔时间）搬箱测试场景。除一个计算关键点的场景节点外，全部使用公共节点：底盘用 `ChassisNavigationMove`，躯干与双臂统一用 `MultiTimedCommandMove`，外层用 `RepeatUntil` 控制轮数。
+**核心概念**：`grasp_mtbf` 是 MTBF（Mean Time Between Failures，平均故障间隔时间）搬箱测试场景。除一个计算关键点的场景节点外，全部使用公共节点：底盘用 `ChassisNavigationMove`，躯干与双臂统一用 `TimedMultiCommand`，外层用 `RepeatUntil` 控制轮数。
 
 **学习目标**：
 
@@ -39,29 +39,36 @@
 
 ## 二、树结构
 
-主树 `py_tree.json` 共 17 个节点，整棵树展开子树后共 **25 个节点**（含根）、19 个叶子；单轮 Sequence 有 11 个直接子节点：
+主树 `py_tree.json` 共 24 个节点，展开子树后共 **40 个节点**（含根）、32 个叶子。单轮 Sequence 有 16 个直接子节点：
 
 ```text
 RepeatUntil(mtbf)                    max_iterations ← board.repeat_count
 └── Sequence(mtbf_round)
-    ├── MultiTimedCommandMove        move_to_initial
+    ├── TimedMultiCommand            move_to_initial
+    ├── WaitSeconds                  等待归位规划时长
     ├── ChassisNavigationMove        nav_to_pick
-    ├── MultiTimedCommandMove        move_to_pick_observe
+    ├── TimedMultiCommand            move_to_pick_observe
+    ├── WaitSeconds                  等待观察位姿规划时长
+    ├── RunIfBlackboard              enable_head_pose
+    │   └── SetHeadPose              set_pick_head_pose
     ├── Parallel(success_on_one)     pick_tag_detection
     │   ├── NodeWaitForBlackboard    wait_for_pick_tag
     │   └── NodePercep               detect_pick_tag
     ├── ComputeKeyPoints             compute_pick_key_points (phase=pick)
     ├── pick_one.json                pick_align → pick_approach → pick → pick_lift
     ├── ChassisNavigationMove        nav_to_place
+    ├── RunIfBlackboard              enable_head_pose
+    │   └── SetHeadPose              set_place_head_pose
     ├── Parallel(success_on_one)     place_tag_detection
     │   ├── NodeWaitForBlackboard    wait_for_place_tag
     │   └── NodePercep               detect_place_tag
     ├── ComputeKeyPoints             compute_place_key_points (phase=place)
     ├── place_one.json               place_above → place → place_release → place_retreat
-    └── MultiTimedCommandMove        move_to_initial
+    ├── TimedMultiCommand            move_to_initial
+    └── WaitSeconds                  等待归位规划时长
 ```
 
-每轮都会重新导航、重新检测 Tag、重新计算关键点。
+每轮都会重新导航、重新检测 Tag、重新计算关键点。抓取和放置子树内每次提交后也有一个独立的 `WaitSeconds`，等待规划时长加 `motion_settle_time`。
 
 ---
 
@@ -73,8 +80,9 @@ RepeatUntil(mtbf)                    max_iterations ← board.repeat_count
 | 停止 | 运行时黑板 `mtbf_stop_requested=true` 时在当前轮结束后停止，不是急停 |
 | 失败 | 任一导航、检测、计算或运动失败，整树立即 `FAILURE`，不重试、不自动放箱 |
 | 检测 | 严格模式：只接受本阶段开始后采集的新 Tag；5 秒未检测到则失败，不注入虚拟目标 |
+| 观察头部 | 在 `board.json` 填写 `head_observation_targets.pick/place` 的 yaw/pitch（度），再将 `enable_head_pose` 设为 true。每阶段先提交头部目标，再开始 Tag 检测。 |
 | 关键点 | `ComputeKeyPoints` 用 Tag XYZ + 位置偏置 + 箱体尺寸计算八个阶段的双臂 XYZ 与共享躯干，保留 board 中各阶段的欧拉角 |
-| 运动 | `MultiTimedCommandMove` 每次初始化重读黑板命令；发令前切换手臂外部控制模式 2，失败不下发 |
+| 运动 | `TimedMultiCommand` 每次初始化重读黑板命令；发令前切换手臂外部控制模式 2，失败不下发 |
 | 途经点 | 可在单轮 Sequence 中插入额外 `ChassisNavigationMove` 绕行，方法见 [5.4 节](#54-导航点与途经点) |
 
 具体公式、阶段偏置和参数含义以[场景 readme](../../orchestration/scenarios/grasp_mtbf/readme.md) 为准。
@@ -340,4 +348,4 @@ nav_to_place place_point [3.272, 1.386, 1.58825]
 
 - [场景 readme](../../orchestration/scenarios/grasp_mtbf/readme.md)：轮数、关键点公式与感知策略的完整说明
 - [11-小件上料模仿学习-grasp_ring_pick_place](11-小件上料模仿学习-grasp_ring_pick_place.md)：用模仿学习模型完成抓取的小件上料案例
-- [12-下一步](12-下一步.md)：本章回顾与后续阅读
+- [13-下一步](13-下一步.md)：本章回顾与后续阅读

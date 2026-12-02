@@ -139,7 +139,7 @@ orchestration
 ```
 ```
 skills 
-└──skills/atomic/refactored_sdk            
+└── skills/<domain>/
 ```
 
 
@@ -188,19 +188,9 @@ skills
 - 子树 JSON 的 `interface.inputs` 字段描述该子树需要的外部输入
 - 节点类自动从 `orchestration/nodes/` 发现:snake_case 文件名 → PascalCase 类名
 - 详细编排机制见 [行为树编排（orchestration）说明](../../docs/03-接口详细文档/05-orchestration-行为树编排.md)
-- 完整链路示例见各 scenario 自带 readme(如 [refactored_sdk_atomic_v1 § 完整链路示例](../../orchestration/scenarios/scenarios_internal/refactored_sdk_atomic_v1/readme.md#完整链路示例))
+- 完整链路示例见各 scenario 自带 readme(如 [instructional_case_05](../../orchestration/scenarios/instructional_case_05/README.md))
 
 ---
 
-## v0 已知约束(refactored_sdk_single_tag_pick_v0 专属)
-
-v0 阶段以下两处为**骨架占位**,真机集成测试时需替换为真实实现:
-
-| 位置 | 当前行为 | 替换为 |
-|---|---|---|
-| `NodeTagToArmGoal.update()` | 写 `placeholder=[None]`,让下游 `NodeWheelArm` 的 `if l and r:` 通过 | 真实逆运动学输出(参考源版 `nodes.py:188-360`) |
-| `NodeComputePickGoal.update()` | 访问 `tag.pose_in_world.x / .y / .z`(`Pose6D` 是 dataclass,无 `.pos` 属性) | 保持(已与 `core/domain/pose.py` 对齐) |
-
----
 
 ## 简单说明

@@ -16,11 +16,11 @@
   * 静态检查：节点脚本无解析不到的名字、launch 参数写法、POSE 模型是**硬失败**
 
 ⚠️ **不 import ROS 也能跑**：`build_payload` / `normal_from_tf` / `format_*` 是纯函数
-（在 `skills/atomic/perception/pallet_detect/payload.py`）。需要 ROS 的那几条
+（在 `skills/perception/pallet_detect/payload.py`）。需要 ROS 的那几条
 （`_to_msg`）在环境缺依赖时自己 SKIP。
 
 算法本身的对错（解码 / 四边 / 求交 / D 反解）由
-`skills/atomic/perception/pallet_detect/tests/` 负责，这里不重复。
+`skills/perception/pallet_detect/tests/` 负责，这里不重复。
 """
 from __future__ import annotations
 
@@ -1764,8 +1764,8 @@ def test_inference_backend_single_source_of_truth():
         root = root.parent
         if (root / 'skills').is_dir() and (root / 'infrastructure').is_dir():
             break
-    pose_py = root / 'skills/atomic/perception/pallet_detect/detect_pose.py'
-    trt_py = root / 'skills/atomic/perception/pallet_detect/trt_backend.py'
+    pose_py = root / 'skills/perception/pallet_detect/detect_pose.py'
+    trt_py = root / 'skills/perception/pallet_detect/trt_backend.py'
     check("找得到 detect_pose.py（反查仓库根）", pose_py.exists(), str(pose_py))
     if not pose_py.exists():
         return

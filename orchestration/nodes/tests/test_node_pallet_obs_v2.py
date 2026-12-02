@@ -30,7 +30,7 @@ from orchestration.nodes.node_pallet_obs_v2 import (
 pytestmark = pytest.mark.unit
 
 # ★ 真实生产者的 `format_rejects()` —— **只读 import**。
-# 并发会话在建的 `skills/atomic/perception/pallet_detect/` 是**未跟踪目录**，
+# 并发会话在建的 `skills/perception/pallet_detect/` 是**未跟踪目录**，
 # 这里只 import 它的纯函数（不碰 ROS、不改它、不 `git add` 它）。
 # import 不到就退回 `None`，用**逐字照抄**的同款格式造夹具 —— 两种都行，
 # 但**绝不能自己编一个"看着像"的 `rejects`**：上一轮漏掉这个病，正是因为夹具用的是

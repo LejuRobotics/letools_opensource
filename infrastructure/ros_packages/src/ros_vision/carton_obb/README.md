@@ -30,7 +30,7 @@ bag / 相机 ──/camera/color/image_raw──→  carton_obb  ──/box/dete
 | `launch/carton_obb.launch` | 起节点的 launch |
 
 ⚠️ **算法和权重都不在这里。** 纯函数核心（letterbox / OBB 解码 / 旋转 NMS / 选箱打分 /
-角度）2026-10-15 搬到了 `skills/atomic/perception/carton_detect/` —— 与托盘那条链
+角度）2026-10-15 搬到了 `skills/perception/carton_detect/` —— 与托盘那条链
 同构：**算法进 `skills/`、ROS 壳进 `infrastructure/`**。本包只订阅话题、跑推理、发话题。
 
 **权重与导出脚本也跟着算法走**（2026-10-19）：`carton_detect/models/carton_obb.onnx`
@@ -48,7 +48,7 @@ bag / 相机 ──/camera/color/image_raw──→  carton_obb  ──/box/dete
 catkin build box_detection_msgs carton_obb
 source devel/setup.bash
 roslaunch carton_obb carton_obb_trt_service.launch \
-  engine_path:=<LeTools 仓库根>/skills/atomic/perception/carton_detect/models/carton_obb_fp16.engine
+  engine_path:=<LeTools 仓库根>/skills/perception/carton_detect/models/carton_obb_fp16.engine
 ```
 
 服务类型是 `box_detection_msgs/InferCartonObb`。请求只包含置信度和 NMS 阈值；
@@ -183,11 +183,11 @@ launch 里 `<param>` / `<rosparam>` **必须写在 `<node>` 标签内部** —�
 
 ## 2.1 纯函数自检（最快，什么都不需要）
 
-算法已经搬到 `skills/atomic/perception/carton_detect/`，所以自检也跟着走：
+算法已经搬到 `skills/perception/carton_detect/`，所以自检也跟着走：
 
 ```bash
 cd <仓库根>
-python3 skills/atomic/perception/carton_detect/tests/test_obb_decoder.py   # 0 通过 / 1 失败
+python3 skills/perception/carton_detect/tests/test_obb_decoder.py   # 0 通过 / 1 失败
 ```
 
 装了 ultralytics 的话会多跑一条**逐像素比对**（跟 `ultralytics.data.augment.LetterBox`
@@ -209,9 +209,9 @@ export OMP_NUM_THREADS=1
 python3 -c "
 import sys; sys.path.insert(0,'.')
 import cv2, onnxruntime as ort
-from skills.atomic.perception.carton_detect import (
+from skills.perception.carton_detect import (
     to_input_tensor, decode_obb, nms_rotated, pick_best)
-s = ort.InferenceSession('skills/atomic/perception/carton_detect/'
+s = ort.InferenceSession('skills/perception/carton_detect/'
                          'models/carton_obb.onnx',
                          providers=['CPUExecutionProvider'])
 img = cv2.imread('/path/to/color_frames/xxx.png'); h, w = img.shape[:2]
@@ -249,7 +249,7 @@ rostopic echo /box/detection          # 四角 + valid + angle_deg
 在**有 ultralytics 的开发机**上跑一次（机器人上不需要 ultralytics）：
 
 ```bash
-cd skills/atomic/perception/carton_detect/scripts
+cd skills/perception/carton_detect/scripts
 OMP_NUM_THREADS=1 python3 export_onnx.py --weights best.pt --verify
 ```
 
@@ -290,7 +290,7 @@ NMS 后中位 1 个。**不去重下游会把一个箱子当成好几个。**
 **⑤ `angle_deg` 用的是下边，不是 OBB 的角度。** 契约是「左下 → 右下」的方向角；
 OBB 输出的是「长边相对水平」的角度 —— 箱子转 90° 时两者差一个直角。
 `carton_detect.angle_deg_from_corners` 就是这条契约（在
-`skills/atomic/perception/carton_detect/`）。
+`skills/perception/carton_detect/`）。
 
 **⑥ 选箱：到「画面下方中心」的距离是主判据，置信度不参与。** 相机固定俯视，
 手里的箱子永远在画面下方中心（操作员 2026-10-13 确认）。三项归一化后加权求和：

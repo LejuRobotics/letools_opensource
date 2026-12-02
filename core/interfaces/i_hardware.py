@@ -103,6 +103,114 @@ class IHardware(ABC):
         """
         pass
 
+    def set_torso_joint(self, joint: List[float]) -> Result:
+        """单帧发送4维[knee, leg, waist_pitch, waist_yaw]，固定deg。
+
+        不受angle_unit影响，不切模式、不插值、不等待到位。
+        成功仅表示SDK发送成功；控制前置条件由调用方负责。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 set_torso_joint")
+
+    def set_torso_pose(self, pose: List[float]) -> Result:
+        """单帧发送[x,z,yaw,pitch]，固定m/deg。
+
+        SDK参数顺序由Adapter转换；不切模式、坐标系或做TF变换。
+        位姿参考语义沿用控制器当前配置，Adapter固定y=0、roll=0。
+        不插值、不等待到位，也不保证单帧足以完成整个运动。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 set_torso_pose")
+
+    def set_mpc_control_mode(self, mode: int) -> Result:
+        """ROS服务单次设置，成功表示接受，不证明控制行为生效；不改其他项。"""
+        return Result.fail("当前 Hardware Adapter 不支持 set_mpc_control_mode")
+
+    def get_mpc_control_mode(self) -> Result:
+        """ROS实时查询；data={"mode": int, "name": str}，无本地缓存回退。"""
+        return Result.fail("当前 Hardware Adapter 不支持 get_mpc_control_mode")
+
+    def timed_torso_ruckig_params(
+        self, mode: str, velocity_max: List[float], acceleration_max: List[float],
+        jerk_max: List[float], velocity_min: Optional[List[float]] = None,
+        acceleration_min: Optional[List[float]] = None, is_sync: bool = True,
+    ) -> Result:
+        """设置持久规划限制，不发送目标、不切模式；成功仅表示服务接受。
+
+        pose: [x,z,yaw,pitch]，m/deg的一阶/二阶/三阶时间导数；joint:4关节deg导数。
+        最大值正、下界负，None下界取对应-max；并非硬件安全限值，不自动恢复。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 timed_torso_ruckig_params")
+
+    def get_torso_pose(self) -> Result:
+        """当前waist_yaw_link相对base_link的TF反馈。
+
+        data={pose:[x,z,yaw,pitch], frame:'base_link', link:'waist_yaw_link', source:'tf'}，
+        固定m/deg；不保证反馈首帧或新鲜度，不查询目标/初始姿态替代反馈。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 get_torso_pose")
+
+    def get_torso_pose_initial(self) -> Result:
+        """ROS初始姿态服务，data={pose:[x,z,yaw,pitch], frame:None, source:'initial_service'}。
+
+        公开固定m/deg，服务无frame字段，不伪称已做坐标转换或读取当前反馈。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 get_torso_pose_initial")
+
+    def reset_torso(self) -> Result:
+        """ROS复位请求；成功表示接受，data={accepted:True, estimated_time:float或None}。
+
+        预计时长来自服务文本，不是到位确认；不额外切模式或等待完成。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 reset_torso")
+
+    def get_torso_joint(self) -> Result:
+        """读取4关节[knee,leg,waist_pitch,waist_yaw]反馈，固定deg。
+
+        Result.data为4维列表；SDK缓存不保证首帧或新鲜度，不用于证明到位。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 get_torso_joint")
+
+    def set_torso_joint_traj(self, joint_traj: List[List[float]], total_time: float) -> Result:
+        """同步调用SDK TorsoAPI执行4维deg轨迹，至少一个关键帧。
+
+        SDK自动插入当前反馈起点、请求MPC ArmOnly并按总时长100Hz重采样。
+        total_time至少0.01秒；调用阻塞，不恢复模式，不保证逐帧接收或到位。
+        成功data=None，取消Skill不能停止已经运行的SDK同步循环。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 set_torso_joint_traj")
+
+    def timed_torso_joint(
+        self, joint: List[float], desire_time: Optional[float] = None,
+        is_sync: bool = True,
+    ) -> Result:
+        """固定deg的4关节目标，MultiCmd planner3；返回规划actual_time。
+
+        is_sync仅控制规划时长同步；Adapter不切模式、不插值或等待到位。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 timed_torso_joint")
+
+    def timed_torso_pose(
+        self, pose: List[float], desire_time: Optional[float] = None,
+        is_sync: bool = True,
+    ) -> Result:
+        """固定m/deg的[x,z,yaw,pitch]目标，MultiCmd planner2。
+
+        只提交四分量，不暴露y/roll或做TF变换；参考语义沿用控制器。
+        返回规划actual_time，不切模式、不等待到位。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 timed_torso_pose")
+
+    def timed_multi_command(
+        self, commands: List[dict], desire_time: Optional[float] = None, is_sync: bool = True,
+    ) -> Result:
+        """单次提交一个躯干目标和至少一侧手臂目标，位置 m、角度 deg。
+
+        每项含 planner_index、cmd_vec 及可选 desire_time，缺省时使用批次时长。
+        躯干 2/3 选一项，左臂 4/6/8 和右臂 5/7/9 各选至多一项。
+        双侧末端位姿使用同一坐标系；任一坐标系的末端位姿可与对侧关节目标组合。
+        is_sync 同步规划时长，Result.data.actual_time 为服务返回的规划秒数。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 timed_multi_command")
+
     # --- 3. 手臂运动控制 ---
     @abstractmethod
     def send_ee_pose(self, side: ArmSide, pose: Pose6D, frame: FrameType = FrameType.WORLD) -> Result:
@@ -125,6 +233,114 @@ class IHardware(ABC):
         :return: Result
         """
         pass
+
+    def set_arm_joint(self, joint: List[float]) -> Result:
+        """单次发送双臂14维关节目标（固定deg），不等待到位。
+
+        顺序为左臂7个、右臂7个；不受 angle_unit 配置影响。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 set_arm_joint")
+
+
+    def timed_arm_joint(
+        self, left_arm_joint: Optional[List[float]] = None,
+        right_arm_joint: Optional[List[float]] = None,
+        desire_time: Optional[float] = None, is_sync: bool = True,
+    ) -> Result:
+        """控制器端multi关节目标，左右各7维deg，至少提供一侧，时长必填。
+
+        左/右分别planner8/9；未提供不下发、不补零、不停止该侧已有运动。
+        is_sync表示统一规划时长，不是等待物理完成；返回actual_time。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 timed_arm_joint")
+
+    def timed_arm_pose(
+        self, left_pose: Optional[List[float]] = None,
+        right_pose: Optional[List[float]] = None,
+        desire_time: Optional[float] = None, frame: str = "local", is_sync: bool = True,
+    ) -> Result:
+        """控制器端单/双臂末端目标：[x,y,z,yaw,pitch,roll]，固定m/deg。
+
+        至少提供一侧，时长必填且大于0；local/base/base_link使用planner6/7，
+        world/odom使用planner4/5。None表示不提交该侧，不补默认位姿或停止该侧。
+        is_sync是规划时长同步，不是等待到位；返回服务actual_time。
+        不主动切模式、设置控制流或等待运动完成，前置控制状态由调用方确认。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 timed_arm_pose")
+
+    def set_arm_joint_traj(self, joint_traj: List[List[float]], total_time: float) -> Result:
+        """至少两帧14维deg轨迹，SDK按总秒数重采样同步下发。
+
+        返回只表示ArmAPI调用未抛异常，不保证逐帧接收或实测到位。
+        不接收每帧时间点，不是控制器端TimedCmd服务。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 set_arm_joint_traj")
+
+    def set_arm_pose_traj(
+        self, left_traj: List[List[float]], right_traj: List[List[float]], total_time: float,
+        frame: str = "local", direct_to_wbc: bool = True, back_default: bool = False,
+    ) -> Result:
+        """双臂等长6维m/deg轨迹，同步ArmAPI轮式执行，默认local。
+
+        direct_to_wbc=True要求SDK切控制流；False不主动设置控制流。
+        back_default=True恢复NoControl/ThroughFullBodyMpc，并非恢复原状态。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 set_arm_pose_traj")
+
+    def set_arm_control_mode(self, control_mode: int) -> Result:
+        """设置手臂模式：0固定、1AutoSwing、2外部控制。
+
+        轮式 ROS 1 通过手臂模式服务提交请求。模式 1 可能触发运动，
+        服务成功表示接受切换请求。复位等待由调用方编排。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 set_arm_control_mode")
+
+    def get_arm_control_mode(self) -> Result:
+        """查询手臂模式，data 包含 mode 和 name。
+
+        0=ArmFixed，1=AutoSwing，2=ExternalControl。轮式 ROS 1 读取服务响应。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 get_arm_control_mode")
+
+    def get_arm_ik_result(
+        self, left_pose: List[float], right_pose: List[float], frame: str = "local",
+        ik_frame: Optional[str] = None, joint: Optional[List[float]] = None,
+    ) -> Result:
+        """双臂6维m/deg目标求14维关节角（deg），只计算不发送。
+
+        ik_frame 必须为IK模型基准对应的整机TF frame；joint为可选14维q0（deg）。
+        不替换旧solve_ik的四元数/rad请求、主备服务与连续性策略。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 get_arm_ik_result")
+
+    def get_arm_fk_result(
+        self, joint: List[float], frame: str = "local", fk_frame: Optional[str] = None,
+    ) -> Result:
+        """给定14维关节角（deg）计算双臂6维位姿（m/deg），不读取关节反馈。
+
+        fk_frame 必须为FK模型基准对应的整机TF frame；data为双臂位姿及来源信息。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 get_arm_fk_result")
+
+    def get_arm_joint(self) -> Result:
+        """读取双臂14维关节反馈缓存（deg），左臂7个、右臂7个。"""
+        return Result.fail("当前 Hardware Adapter 不支持 get_arm_joint")
+
+    def set_arm_pose(
+        self, left_pose: List[float], right_pose: List[float], frame: str = "local",
+    ) -> Result:
+        """双臂必填位姿[x,y,z,yaw,pitch,roll]，位置m、角度deg；不等待。"""
+        return Result.fail("当前 Hardware Adapter 不支持 set_arm_pose")
+
+    def get_arm_pose(
+        self, frame: str = "local", source: str = "tf", fk_frame: Optional[str] = None,
+    ) -> Result:
+        """读取双臂位姿（m/deg），source可选tf/fk，不静默回退。
+
+        data包含left_pose、right_pose、frame、source；选择fk必须确认并提供
+        FK输出对应的TF frame，缺少坐标转换时失败；缓存无新鲜度保证。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持 get_arm_pose")
 
     @abstractmethod
     def send_arm_joint_trajectory(self, positions: List[float], time_sec: float = 0.0) -> Result:
@@ -266,62 +482,6 @@ class IHardware(ABC):
             7: 右臂笛卡尔局部系运动 (6维: x,y,z,yaw,pitch,roll)
             8: 左臂上肢关节运动 (7维: joint1-7)
             9: 右臂上肢关节运动 (7维: joint1-7)
-
-        .. note:: 角度单位由适配器的 ``angle_unit`` 配置决定，默认为度（deg）。Pose6D 对象内部始终使用弧度。
-        """
-        pass
-
-    @abstractmethod
-    def send_timed_left_arm_ee_world(self, pose: List[float], desire_time: float = 3.0) -> Result:
-        """
-        发送带时间参数的左臂末端世界系位姿指令 (planner_index=4, 6D)。
-
-        :param pose: 末端位姿 [x, y, z, yaw, pitch, roll]
-            位置：米；姿态：用户单位（由 angle_unit 配置决定，默认度）
-        :param desire_time: 期望执行时间（秒）
-        :return: Result，包含实际执行时间
-
-        .. note:: 角度单位由适配器的 ``angle_unit`` 配置决定，默认为度（deg）。Pose6D 对象内部始终使用弧度。
-        """
-        pass
-
-    @abstractmethod
-    def send_timed_right_arm_ee_world(self, pose: List[float], desire_time: float = 3.0) -> Result:
-        """
-        发送带时间参数的右臂末端世界系位姿指令 (planner_index=5, 6D)。
-
-        :param pose: 末端位姿 [x, y, z, yaw, pitch, roll]
-            位置：米；姿态：用户单位（由 angle_unit 配置决定，默认度）
-        :param desire_time: 期望执行时间（秒）
-        :return: Result，包含实际执行时间
-
-        .. note:: 角度单位由适配器的 ``angle_unit`` 配置决定，默认为度（deg）。Pose6D 对象内部始终使用弧度。
-        """
-        pass
-
-    @abstractmethod
-    def send_timed_left_arm_ee_local(self, pose: List[float], desire_time: float = 3.0) -> Result:
-        """
-        发送带时间参数的左臂末端局部系位姿指令 (planner_index=6, 6D)。
-
-        :param pose: 末端位姿 [x, y, z, yaw, pitch, roll]
-            位置：米；姿态：用户单位（由 angle_unit 配置决定，默认度）
-        :param desire_time: 期望执行时间（秒）
-        :return: Result，包含实际执行时间
-
-        .. note:: 角度单位由适配器的 ``angle_unit`` 配置决定，默认为度（deg）。Pose6D 对象内部始终使用弧度。
-        """
-        pass
-
-    @abstractmethod
-    def send_timed_right_arm_ee_local(self, pose: List[float], desire_time: float = 3.0) -> Result:
-        """
-        发送带时间参数的右臂末端局部系位姿指令 (planner_index=7, 6D)。
-
-        :param pose: 末端位姿 [x, y, z, yaw, pitch, roll]
-            位置：米；姿态：用户单位（由 angle_unit 配置决定，默认度）
-        :param desire_time: 期望执行时间（秒）
-        :return: Result，包含实际执行时间
 
         .. note:: 角度单位由适配器的 ``angle_unit`` 配置决定，默认为度（deg）。Pose6D 对象内部始终使用弧度。
         """
@@ -691,7 +851,7 @@ class IHardware(ABC):
         pass
     
     @abstractmethod
-    def get_mpc_control_mode(self) -> Optional[int]:
+    def get_mpc_control_mode_cached(self) -> Optional[int]:
         """获取当前MPC控制模式"""
         pass
     
@@ -710,7 +870,6 @@ class IHardware(ABC):
         """获取末端执行器位姿"""
         pass
 
-    @abstractmethod
     def get_ee_pose_reach_error(self, is_left: bool) -> Result:
         """
         查询末端位姿到达静差 (服务 /mobile_manipulator_ee_pose_reach_error)。
@@ -722,6 +881,6 @@ class IHardware(ABC):
               位置误差（米），姿态误差（弧度，ZYX 欧拉角顺序）
             - message: 详细信息
 
-        .. note:: 用于单次指令 / 在线连发后判断末端是否真正到位。
+        .. note:: 可选兼容契约，ROS1轮式实现已移除；ROS2实现保留。
         """
-        pass
+        return Result.fail("当前 Hardware Adapter 不支持 get_ee_pose_reach_error")

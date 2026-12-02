@@ -72,7 +72,7 @@ adapters/          硬件适配器层 — 按机器人平台实现 IHardware
   hardware/
     factory.py       HardwareFactory：根据 config['robot_type'] 创建适配器
     leju_wheeled/    LejuWheeledArmHardware（主力适配器，基于 mixin 组合）
-      mixins/        12 个 mixin：base_control, arm_control, torso_control,
+      mixins/        12 个 mixin：base_control, arm_control, torso,
                      end_effector, timed_command, state_feedback, mode_service,
                      sdk_control, lifecycle, force_control, ik_service,
                      navigation_chassis
@@ -83,19 +83,23 @@ adapters/          硬件适配器层 — 按机器人平台实现 IHardware
       camera_adapter.py   CameraAdapter(ICamera)
     leju_bipedal/    LejuBipedalHardware（初步框架）
 
-skills/            原子技能库（操作、运动、感知）
-  atomic/            按技能分目录，每个含 skill.py + 可选 params.py
-  base/skill_base.py 技能基类
-  manipulation/ motion/ perception/ policy_inference/  领域技能
-  templates/         技能模板
+skills/            原子技能库（按领域扁平组织）
+  skill_base.py      技能基类
+  manipulation/      手臂、末端执行器、抓放与码垛
+  state/             反馈、模式读写、IK/FK
+  motion/            头部、躯干、下肢、底盘与组合运动
+  perception/        感知算法、检测及伺服
+  utility/           编排辅助
+  haichen_internal/、zhaofeng_internal/  私有业务技能
+templates/         开发用技能模板
 
 orchestration/     PyTrees 行为树运行时
   main.py            通用入口见 apps/test_upper_init/run_behavior_tree_json.py
   engine/            BehaviorTreeFactory (JSON→树), BehaviorTreeController (50Hz tick)
-  nodes/             行为节点 (ChassisShortMove, LegShortMove, MoveArmBaseJointTrajectories 等)
+  nodes/             行为节点 (ChassisShortMove, LegShortMove, TimedArmJoint 等)
   scenarios/         树 + 黑板 JSON 配置（顶层可直接跑；scenarios_internal/ 下需显式指定）
   shared_hardware.py 全局 IHardware 单例，供所有树节点使用
-  tasks/             任务级行为（arm_test, arm_trajectory, smt_tray）
+  tasks/             任务级行为（arm_test、smt_tray）
   parser/            task_parser.py（场景 JSON 解析）
   services/          blackboard_service.py（黑板服务，树节点间共享数据）
   web_ui/            Web UI 场景配置 JSON（tree_main_web.json 等）

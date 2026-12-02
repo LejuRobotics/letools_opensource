@@ -14,7 +14,7 @@
 |---|---|
 | `LifecycleMixin` | 初始化与关闭流程 |
 | `BaseControlMixin` | 底盘速度 / 位置控制（ROS 话题） |
-| `TorsoControlMixin` | 躯干位姿控制 + 笛卡尔焦点设置 |
+| `TorsoMixin` | 躯干位姿控制 + 笛卡尔焦点设置 |
 | `ArmControlMixin` | 手臂关节 / 末端位姿 / 腿部关节 |
 | `TimedCommandMixin` | TimedCmd 路径（`_timed` 后缀 + `send_timed_*` + Ruckig / 离线轨迹 / IK） |
 | `ForceControlMixin` | 末端期望力控制（ROS 话题，对齐 LBForceController） |
@@ -83,7 +83,7 @@
 - 厂商方法（`_jiateng` / `_jibot` / `_sdk` / `_timed` 后缀）**不得溢出到上层**——它们是同层内的实现手段，不是跨层契约；
 - 适配器方法返回 `Result`，不把 ROS 异常直接抛给上层。
 
-已知越界（新增代码不得照做）：`skills/atomic/manipulation/*` 与部分 `refactored_sdk` 技能直接 import 了 `LejuWheeledArmHardware` / `adapters.vacuum_control` 等具体实现，见 `01-扩展总则与分层规范` 例外表 E1。
+已知越界（新增代码不得照做）：部分旧版操作与运动接口、真空工具及压力检测技能直接 import 了 `LejuWheeledArmHardware` / `adapters.vacuum_control` 等具体实现，见 `01-扩展总则与分层规范` 例外表 E1。
 
 ## 五、验证
 

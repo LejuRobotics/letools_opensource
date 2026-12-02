@@ -10,7 +10,7 @@ tick，底盘就会按三个误差量开始走。实际调试时需要在中间�
 
 为什么不复用 `WaitForEnter`
 ---------------------------
-`skills/atomic/refactored_sdk/wait_for_enter.py` 在 `on_execute()` 里**同步**调
+`skills/utility/wait_for_enter.py` 在 `on_execute()` 里**同步**调
 `input()`，会把行为树主循环（50 Hz）整个卡住。本树里视觉节点是靠 `update()`
 持续发数、发叠加图、发心跳的（`NodePalletServo` 的 `servo_error_heartbeat_s`），
 主循环一停，人看到的就是一屏**冻结的旧数据** —— 正好在确认一个早就过期的画面。

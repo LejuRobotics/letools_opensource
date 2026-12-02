@@ -16,7 +16,7 @@ detection_out: "/box/detection"
 
 
 # ONNX 权重。留空 = 用算法包给的默认路径
-# `skills/atomic/perception/carton_detect/models/carton_obb.onnx`
+# `skills/perception/carton_detect/models/carton_obb.onnx`
 # （**权重不进 git**，见该目录的 models/README.md）。
 model_path: ""
 

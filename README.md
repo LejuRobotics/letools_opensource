@@ -1,17 +1,12 @@
-<div align="center">
+# LeTools
 
-<h1 align="center">LeTools</h1>
+![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)
+![ROS](https://img.shields.io/badge/ROS-Noetic-22314E.svg)
+![Leju](https://img.shields.io/badge/Leju-Robotics-orange)
 
-[![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://www.python.org/)
-[![ROS](https://img.shields.io/badge/ROS-Noetic-22314E.svg)](http://wiki.ros.org/noetic)
-[![Leju](https://img.shields.io/badge/Leju-Robotics-orange)](https://www.lejurobot.com/zh)
+📖 乐聚Kuavo机器人上位机侧Python技能工具链框架
 
-📖 乐聚 Kuavo 机器人上位机侧 Python 技能工具链框架
-
-</div>
-
-本文中的相对路径（如 `apps/`、`orchestration/main.py`）
-一律相对 **LeTools 仓库根目录**；各命令需在仓库根目录下执行。
+本文中的相对路径一律以**仓库根目录**为基准，若代码块另有`cd`，则以切换后的目录为准。
 
 > ## 📚 文档导航
 >
@@ -75,12 +70,12 @@ drivers + infrastructure 底层 SDK / ROS / 相机 / 消息包
 ***
 
 ## 🛠️ 安装
+
 详细部署安装步骤请参考[03-安装步骤.md](docs/02-环境安装/03-安装步骤.md)
 
 **1. 安装 Python 依赖**
 
 ```bash
-cd ~/letools_opensource
 pip3 install -r requirements.txt                       # colorlog、py_trees、scipy>=1.4
 python3 -m pip install --upgrade "numpy>=1.19.5,<1.27.0"   # 保持 NumPy 1.x，原因见依赖版本清单
 ```
@@ -88,75 +83,46 @@ python3 -m pip install --upgrade "numpy>=1.19.5,<1.27.0"   # 保持 NumPy 1.x，
 **2. 编译 ROS 工作空间**
 
 ```bash
-cd ~/letools_opensource/infrastructure/ros_packages
-source /opt/ros/noetic/setup.bash
-catkin build
-source devel/setup.bash
+cd infrastructure/ros_packages
 ```
 
-> 如果暂时不需要 RealSense 相机，且视觉相关模块编译失败，可以先跳过：
->
-> ```bash
-> catkin config --skiplist \
-    detection_yolo_v8 \
-    ar_control \
-    kuavo_vision_object \
-    kuavo_yolo_point2d \
-    yolo_box_object_detection \
-    yolo_button_object_detection \
-    yolo_valve_object_detection \
-    orbbec_camera \
-    realsense2_camera \
-    kuavo_camera
-> catkin build
-> ```
+如果暂时不需要RealSense相机，且视觉相关模块编译失败，可以先跳过：
+
+```bash
+catkin config --skiplist \
+  detection_yolo_v8 \
+  ar_control \
+  kuavo_vision_object \
+  kuavo_yolo_point2d \
+  yolo_box_object_detection \
+  yolo_button_object_detection \
+  yolo_valve_object_detection \
+  orbbec_camera \
+  realsense2_camera \
+  kuavo_camera
+```
+
+编译
+
+```bash
+catkin build
+source devel/setup.bash
+cd ../..
+```
 
 **3. 安装 SDK**
 
 ```bash
-cd ~/letools_opensource
-chmod +x scripts/sdk_tools/install.sh
 ./scripts/sdk_tools/install.sh
 ```
 
-> 📌 SDK 版本由仓库自带的 `scripts/sdk_tools/sdk_version.env` 锁定，
-> 记录当前 LeTools 配套的 kuavo-ros-opensource 分支与 tag（如 `master` / `1.4.5`），
-> 每次 LeTools 发版时同步更新，确保用户安装到与当前版本匹配的 SDK。
+> 📌 SDK 版本由仓库自带的`scripts/sdk_tools/sdk_version.env`锁定，记录当前仓库配套的`kuavo-ros-opensource`仓库分支与tag（如`master`/`1.4.5`），也可按照`scripts/sdk_tools/sdk_config.sh.example`模板自行设定覆盖版本，前提是确保与`kuavo-ros-opensource`仓库保持一致。
 
 SDK 安装成功后验证：
 
 ```bash
 python3 -c 'from kuavo_humanoid_sdk import KuavoRobot; print("SDK Ready")'
 ```
-
-<details>
-<summary>📖 ROS 工作空间说明</summary>
-
-ROS 相关内容在 `infrastructure/ros_packages/`，典型 catkin 工作空间结构：
-
-```text
-ros_packages/
-├── src/       # ROS package 源码
-├── build/     # 编译中间文件
-├── devel/     # 编译产物和 setup.bash
-└── logs/      # 编译日志
-```
-
-ROS 中常见概念：
-
-| 概念      | 说明             | 常用命令                                      |
-| ------- | -------------- | ----------------------------------------- |
-| Node    | 独立运行的 ROS 程序   | `rosnode list`                            |
-| Topic   | 持续发布/订阅的数据通道   | `rostopic list`, `rostopic echo /topic`   |
-| Message | Topic 中传输的数据结构 | `rosmsg show <type>`                      |
-| Service | 一次请求一次响应的接口    | `rosservice list`, `rosservice call /srv` |
-| Action  | 带目标、反馈、结果的长任务  | `rostopic list` 查看 action 相关 topic        |
-| TF      | 坐标变换系统         | `rosrun tf tf_echo base_link camera_link` |
-| Launch  | 一次启动多个节点       | `roslaunch pkg file.launch`               |
-
-</details>
-
-> 🚀 仿真环境部署与运行见 [安装步骤](docs/02-环境安装/03-安装步骤.md)
 
 ***
 
@@ -168,12 +134,11 @@ ROS 中常见概念：
 
 ```bash
 python3 apps/test_upper_init/run_behavior_tree_json.py \
-  --scenario orchestration/scenarios/scenarios_internal/refactored_sdk_atomic_v1 \
+  --scenario orchestration/scenarios/instructional_case_01 \
   --dry-run --tick-once
 ```
 
-成功时输出末尾包含 `[apps][dry-run] tick 后根状态: Status.SUCCESS`（dry-run 的退出码只反映加载是否成功，不反映 tick 结果）。dry-run 只验证 import、JSON 结构和节点加载，不验证 ROS 服务与实际运动，
-详见 [01-最小可运行示例.md](docs/04-简单案例运行/01-最小可运行示例.md)。
+成功时输出末尾包含`[apps][dry-run] tick 后根状态: Status.SUCCESS`。
 
 ***
 
@@ -194,8 +159,7 @@ python3 apps/test_kuavo_5w_sdk_adapter/sdk/01_head/test_head_control.py
 
 ### 🔗 Step 3 — 理解调用链路
 
-<details>
-<summary>📝 单个动作如何被执行</summary>
+📝 单个动作如何被执行
 
 以"头部转动"为例：
 
@@ -211,33 +175,27 @@ adapters/hardware/leju_wheeled/services/sdk_manager/low_level_sdk_manager.py
 机器人仿真或真机头部执行动作
 ```
 
-</details>
+📝 行为树任务如何执行
 
-<details>
-<summary>📝 行为树任务如何执行</summary>
-
-以 `refactored_sdk_atomic_v1` 场景为例：
+以 `instructional_case_05` 场景为例：
 
 ```text
 apps/test_upper_init/run_behavior_tree_json.py
     ↓ 加载 scenario
-orchestration/scenarios/scenarios_internal/refactored_sdk_atomic_v1/py_tree.json
+orchestration/scenarios/instructional_case_05/py_tree.json
     ↓ 主树引用子树
-orchestration/scenarios/scenarios_internal/refactored_sdk_atomic_v1/py_tree_child.json
+orchestration/scenarios/instructional_case_05/py_tree_child.json
     ↓ BehaviorTreeFactory 动态导入节点类
 orchestration/nodes/*.py
     ↓ 节点创建并调用 Skill
-skills/atomic/refactored_sdk/*.py
+skills/<domain>/*.py
     ↓ Skill 调用 hardware.xxx()
 adapters/hardware/leju_wheeled/*.py
     ↓ SDK/ROS/TimedCmd
 机器人执行动作
 ```
 
-</details>
-
-<details>
-<summary>📝 三种硬件控制路径</summary>
+📝 三种硬件控制路径
 
 `LejuWheeledArmHardware` 支持三类控制方式：
 
@@ -247,17 +205,15 @@ adapters/hardware/leju_wheeled/*.py
 | SDK 直调   | `*_sdk`，如 `control_head_sdk`                  | Adapter 内部 SDK 管理服务 → `kuavo_humanoid_sdk` | 高频控制、SDK 示例、底层验证       |
 | TimedCmd | `*_timed`, `send_timed_*`                     | TimedCmdManager -> ROS 服务                | 带时间规划、多规划器、Ruckig、离线轨迹 |
 
-</details>
-
 > 📘 **推荐阅读顺序：** 新手建议按以下顺序阅读和运行：
 >
 > 1. [apps 测试与示例应用](docs/03-接口详细文档/06-apps-测试与示例应用.md)
 > 2. `apps/test_kuavo_5w_sdk_adapter/sdk/01_head/`，先跑头部示例
 > 3. `core/interfaces/i_hardware.py`，理解硬件能力边界
 > 4. `adapters/hardware/leju_wheeled/hardware.py`，理解 mixin 组合方式
-> 5. `skills/base/skill_base.py` 和 `skills/atomic/refactored_sdk/`
+> 5. `skills/skill_base.py` 和 `skills/`
 > 6. `orchestration/nodes/`，理解行为树节点如何调用技能
-> 7. `orchestration/scenarios/scenarios_internal/refactored_sdk_atomic_v1/readme.md`
+> 7. `orchestration/scenarios/instructional_case_05/README.md`
 > 8. `apps/test_upper_init/run_behavior_tree_json.py`，学习 JSON 行为树启动
 
 ***
@@ -281,12 +237,12 @@ LeTools
 │       ├── end_effector.py      # 末端执行器底层封装
 │       └── kuavo_humanoid_sdk/  # SDK submodule
 ├── skills/                      # 原子技能层
-│   ├── base/skill_base.py       # 技能生命周期基类
-│   └── atomic/
-│       ├── refactored_sdk/      # 当前推荐的新 SDK 技能（一文件一技能）
-│       ├── manipulation/        # 旧版操作技能
-│       ├── motion/              # 旧版运动技能
-│       └── perception/          # 感知技能
+│   ├── skill_base.py        技能生命周期、超时检查与执行异常处理
+│   ├── manipulation/        手臂、末端工具、抓放与码垛
+│   ├── state/               反馈、模式读写与 IK/FK
+│   ├── motion/              头部、躯干、下肢、底盘与组合运动
+│   ├── perception/          检测、位姿估计与伺服计算
+│   └── utility/             等待与编排辅助
 ├── orchestration/               # 行为树编排层
 │   ├── engine/                  # JSON -> PyTrees 工厂与控制器
 │   ├── nodes/                   # 行为树节点（一个节点调用一个 Skill）
@@ -313,8 +269,7 @@ LeTools
 
 > 📘 小结：`core` 定规则，`adapters` 接硬件，`drivers/infrastructure` 管底层通信，`skills` 封动作，`orchestration` 排任务，`apps` 负责把这些能力跑起来。
 
-<details>
-<summary>📖 目录与关键文件说明</summary>
+📖 目录与关键文件说明
 
 ### `core/` 核心领域层
 
@@ -353,7 +308,7 @@ LeTools
 | `adapters/hardware/leju_wheeled/mixins/lifecycle_mixin.py`                     | 初始化/关闭流程，创建 SDK manager、相机、感知、状态管理器                                      |
 | `adapters/hardware/leju_wheeled/mixins/base_control_mixin.py`                  | 底盘速度/位姿标准控制                                                              |
 | `adapters/hardware/leju_wheeled/mixins/arm_control_mixin.py`                   | 手臂末端/关节、腿部关节等标准控制                                                        |
-| `adapters/hardware/leju_wheeled/mixins/torso_control_mixin.py`                 | 躯干控制                                                                     |
+| `adapters/hardware/leju_wheeled/mixins/torso_mixin.py`                 | 躯干控制                                                                     |
 | `adapters/hardware/leju_wheeled/mixins/timed_command_mixin.py`                 | TimedCmd、Ruckig 参数、离线轨迹、IK 可达性                                           |
 | `adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py`                   | SDK 直调能力，提供 `*_sdk` 方法                                                   |
 | `adapters/hardware/leju_wheeled/mixins/mode_service_mixin.py`                  | MPC、快速模式、手臂控制模式服务                                                        |
@@ -384,22 +339,20 @@ LeTools
 
 | 路径                                                      | 作用                                                                    |
 | ------------------------------------------------------- | --------------------------------------------------------------------- |
-| `skills/base/skill_base.py`                             | 技能基类，提供 `initialize -> execute -> is_finished -> cancel` 生命周期、超时和异常处理 |
-| `skills/atomic/refactored_sdk/`                         | 当前主力 SDK 技能，一文件一技能                                                    |
-| `skills/atomic/refactored_sdk/base_pose_local.py`       | 底盘本体系相对位姿                                                             |
-| `skills/atomic/refactored_sdk/head_control_sdk.py`      | 头部控制                                                                  |
-| `skills/atomic/refactored_sdk/arm_joint_traj_sdk.py`    | 双臂 14 关节轨迹                                                            |
-| `skills/atomic/refactored_sdk/arm_ee_traj_local_sdk.py` | 手臂末端本体系轨迹                                                             |
-| `skills/atomic/refactored_sdk/arm_ee_traj_world_sdk.py` | 手臂末端世界系轨迹                                                             |
-| `skills/atomic/refactored_sdk/arm_reset_sdk.py`         | 手臂复位                                                                  |
-| `skills/atomic/refactored_sdk/leg_joint_sdk.py`         | 腿部关节控制                                                                |
-| `skills/atomic/refactored_sdk/torso_reset_sdk.py`       | 躯干复位                                                                  |
-| `skills/atomic/refactored_sdk/wait_seconds.py`          | 等待指定秒数                                                                |
-| `skills/atomic/refactored_sdk/wait_for_enter.py`        | 等待用户按 Enter                                                           |
-| `skills/atomic/manipulation/`                           | 旧版操作类技能：手臂、腿部、抓取、放置、躯干、速度等                                            |
-| `skills/atomic/motion/`                                 | 旧版运动技能：底盘速度、移动到位姿                                                     |
-| `skills/atomic/perception/`                             | 感知技能：相机捕获、二维码读取                                                       |
-| `skills/atomic/grasp_skill.py`                          | 旧版抓取技能                                                                |
+| `skills/skill_base.py`                             | 技能基类，提供 `initialize -> execute -> is_finished -> cancel` 生命周期、超时和异常处理 |
+| `skills/state/` | 状态反馈、模式读写、IK/FK 和到达检查 |
+| `skills/utility/` | 等待等编排辅助技能 |
+| `skills/motion/base_pose_local.py`       | 底盘本体系相对位姿                                                             |
+| `skills/motion/head_control_sdk.py`      | 头部控制                                                                  |
+| `skills/manipulation/arm_joint_traj_sdk.py`    | 双臂 14 关节轨迹                                                            |
+| `skills/manipulation/arm_reset_sdk.py`         | 手臂复位                                                                  |
+| `skills/motion/leg_joint_sdk.py`         | 腿部关节控制                                                                |
+| `skills/motion/torso_reset_sdk.py`       | 躯干复位                                                                  |
+| `skills/utility/wait_seconds.py`          | 等待指定秒数                                                                |
+| `skills/utility/wait_for_enter.py`        | 等待用户按 Enter                                                           |
+| `skills/manipulation/`                           | 手臂、末端执行器、抓取、放置和码垛                                            |
+| `skills/motion/`                                 | 头部、躯干、下肢、底盘和组合运动                                                     |
+| `skills/perception/`                             | 感知技能：相机捕获、二维码读取                                                       |
 
 ### `orchestration/` 行为树编排层
 
@@ -413,15 +366,15 @@ LeTools
 | `orchestration/engine/behavior_tree_factory.py`            | JSON -> PyTrees 的核心工厂，负责子树、参数、动态导入节点                              |
 | `orchestration/engine/behavior_tree_controller.py`         | 行为树控制器，负责加载树、tick、终态和服务                                           |
 | `orchestration/engine/behavior_tree_engine.py`             | 较基础的行为树运行封装                                                       |
-| `orchestration/engine/py_trees_compat.py`                  | 兼容不同 py\_trees 版本差异                                               |
+| `orchestration/engine/py_trees_compat.py`                  | 兼容不同 pytrees 版本差异                                                 |
 | `orchestration/nodes/base_node.py`                         | 行为节点基类，保存 label、params、blackboard 等                               |
-| `orchestration/nodes/*_sdk_move.py`                        | 新版 SDK 原子节点，通常一个节点对应一个 `refactored_sdk` 技能                        |
+| `orchestration/nodes/*_sdk_move.py`                        | 新版 SDK 原子节点，通常一个节点对应一个技能                        |
 | `orchestration/nodes/async_decorator.py`                   | 异步装饰器，让节点可在线程中执行，配合 Parallel 做真实并行                                |
 | `orchestration/nodes/wait_seconds.py`, `wait_for_enter.py` | 等待节点                                                              |
 | `orchestration/scenarios/`                                 | 行为树场景目录，每个场景包含 `py_tree.json`, `py_tree_child.json`, `board.json` |
-| `orchestration/tasks/`                                     | 任务级 YAML 配置，如 arm\_test、arm\_trajectory、smt\_tray                 |
+| `orchestration/tasks/`                                     | 任务级 YAML 配置，如 armtest、armtrajectory、smttray                       |
 | `orchestration/services/blackboard_service.py`             | 黑板读写服务封装                                                          |
-| `orchestration/utils/blackboard_utils.py`                  | JSON 黑板参数写入 py\_trees blackboard                                  |
+| `orchestration/utils/blackboard_utils.py`                  | JSON 黑板参数写入 pytrees blackboard                                    |
 | `orchestration/utils/manifest_decorators.py`               | 节点元数据装饰器，给前端/节点库使用                                                |
 | `orchestration/utils/node_utils.py`                        | 节点库、参数、类型、manifest 工具函数                                           |
 | `orchestration/web_ui/`                                    | 前端/Studio 使用的树和节点 JSON 数据                                         |
@@ -477,15 +430,12 @@ LeTools
 | `scripts/sdk_tools/remove.sh`                             | 卸载 SDK                        |
 | `scripts/sdk_tools/version.sh`                            | 查看、切换 SDK 版本                 |
 | `scripts/sdk_tools/sdk_version.env`                       | 配套 SDK 版本锁定清单               |
-| `scripts/run_arm_trajectory.sh`                           | 手臂轨迹运行脚本                      |
 | `scripts/run_camera_demo.sh`                              | 相机 demo 启动脚本                  |
 | `scripts/run_smt_tray.sh`                                 | SMT tray 场景启动脚本               |
 
 ### `docs/` 文档
 
 文档首页见 [`docs/README.md`](docs/README.md)（按 01–07 章组织，首页提供快速开始与二次开发两条阅读路线）。
-
-</details>
 
 ***
 
@@ -505,8 +455,7 @@ LeTools
 |   🌳 **行为树任务**  | 从 JSON 加载动作流程，支持顺序、并行、等待、黑板参数、子树复用                | `apps/test_upper_init/run_behavior_tree_json.py`               |
 | 📦 **ROS 基础设施** | 消息定义、相机驱动、TF 转发、YOLO/AprilTag、ROS 包编译             | `infrastructure/ros_packages/`                                 |
 
-<details>
-<summary>🔧 底盘运动 — 代码位置</summary>
+🔧 底盘运动 — 代码位置
 
 | 层级 | 文件/目录                                                                  | 作用                                                                      |
 | -- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -516,15 +465,12 @@ LeTools
 | 适配 | `adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py`           | SDK 直调底盘速度、世界/局部位置                                                      |
 | 适配 | `adapters/hardware/leju_wheeled/mixins/timed_command_mixin.py`         | 带时间底盘控制、Ruckig、多指令                                                      |
 | 适配 | `adapters/hardware/leju_wheeled/mixins/jibot/chassis_mixin.py`         | JiBot 底盘服务：相对移动、目标点移动、到达检查                                              |
-| 技能 | `skills/atomic/refactored_sdk/base_pose_local.py`                      | 底盘本体系相对位姿原子技能                                                           |
+| 技能 | `skills/motion/base_pose_local.py`                      | 底盘本体系相对位姿原子技能                                                           |
 | 节点 | `orchestration/nodes/base_pose_local_move.py`, `chassis_short_move.py` | 行为树底盘节点                                                                 |
 | 示例 | `apps/test_kuavo_5w_sdk_adapter/sdk/04_base/`                           | 底盘 SDK 验证脚本                                                             |
 | 示例 | `apps/jibot_adapter/`                                                          | JiBot 上位机服务迁移测试                                                         |
 
-</details>
-
-<details>
-<summary>🔧 手臂控制 — 代码位置</summary>
+🔧 手臂控制 — 代码位置
 
 | 层级     | 文件/目录                                                                      | 作用                                                   |
 | ------ | -------------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -534,46 +480,35 @@ LeTools
 | SDK 管理 | `adapters/hardware/leju_wheeled/services/sdk_manager/timed_cmd_manager.py` | TimedCmd 手臂/躯干/底盘规划服务封装                              |
 | 适配     | `adapters/hardware/leju_wheeled/mixins/arm_control_mixin.py`               | 标准手臂末端/关节控制                                          |
 | 适配     | `adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py`               | `send_arm_joint_traj_sdk`, `arm_reset`, 头部/下肢 SDK 路径 |
-| 技能     | `skills/atomic/refactored_sdk/arm_joint_traj_sdk.py`                       | 14 关节手臂轨迹技能                                          |
-| 技能     | `skills/atomic/refactored_sdk/arm_ee_traj_local_sdk.py`                    | 手臂末端本体系轨迹技能                                          |
-| 技能     | `skills/atomic/refactored_sdk/arm_ee_traj_world_sdk.py`                    | 手臂末端世界系轨迹技能                                          |
-| 技能     | `skills/atomic/refactored_sdk/arm_reset_sdk.py`                            | 手臂复位技能                                               |
+| 技能     | `skills/manipulation/arm_joint_traj_sdk.py`                       | 14 关节手臂轨迹技能                                          |
+| 技能     | `skills/manipulation/arm_reset_sdk.py`                            | 手臂复位技能                                               |
 | 节点     | `orchestration/nodes/arm_*_sdk_move.py`                                    | 行为树手臂节点                                              |
 | 示例     | `apps/test_kuavo_5w_sdk_adapter/sdk/02_arm/`                                | 手臂关节/末端/复位示例                                         |
 
-</details>
-
-<details>
-<summary>🔧 腿部和躯干 — 代码位置</summary>
+🔧 腿部和躯干 — 代码位置
 
 | 层级     | 文件/目录                                                                          | 作用                                            |
 | ------ | ------------------------------------------------------------------------------ | --------------------------------------------- |
 | 接口     | `core/interfaces/i_hardware.py`                                                | 定义腿部关节、躯干位姿、Timed 下肢/躯干接口                     |
 | SDK 管理 | `adapters/hardware/leju_wheeled/services/sdk_manager/low_level_sdk_manager.py` | 低层 SDK 控制：头部、腿部、底盘、模式等                        |
-| 适配     | `adapters/hardware/leju_wheeled/mixins/torso_control_mixin.py`                 | 标准躯干位姿和复位相关能力                                 |
+| 适配     | `adapters/hardware/leju_wheeled/mixins/torso_mixin.py`                 | 标准躯干位姿和复位相关能力                                 |
 | 适配     | `adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py`                   | `send_leg_joint_sdk`, `send_torso_pose_sdk` 等 |
-| 技能     | `skills/atomic/refactored_sdk/leg_joint_sdk.py`                                | 腿部关节技能                                        |
-| 技能     | `skills/atomic/refactored_sdk/torso_reset_sdk.py`                              | 躯干复位技能                                        |
+| 技能     | `skills/motion/leg_joint_sdk.py`                                | 腿部关节技能                                        |
+| 技能     | `skills/motion/torso_reset_sdk.py`                              | 躯干复位技能                                        |
 | 节点     | `orchestration/nodes/leg_joint_sdk_move.py`, `torso_reset_sdk_move.py`         | 行为树腿部/躯干节点                                    |
 | 示例     | `apps/test_kuavo_5w_sdk_adapter/sdk/03_lower_body/`                             | 腿部和躯干示例                                       |
 
-</details>
-
-<details>
-<summary>🔧 头部控制 — 代码位置</summary>
+🔧 头部控制 — 代码位置
 
 | 层级 | 文件/目录                                                          | 作用                            |
 | -- | -------------------------------------------------------------- | ----------------------------- |
 | 接口 | `core/interfaces/i_hardware.py`                                | 定义 `control_head(yaw, pitch)` |
 | 适配 | `adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py`   | `control_head_sdk` 调用底层 SDK   |
-| 技能 | `skills/atomic/refactored_sdk/head_control_sdk.py`             | 头部 yaw/pitch 原子技能             |
+| 技能 | `skills/motion/head_control_sdk.py`             | 头部 yaw/pitch 原子技能             |
 | 节点 | `orchestration/nodes/head_control_sdk_move.py`, `move_head.py` | 行为树头部节点                       |
 | 示例 | `apps/test_kuavo_5w_sdk_adapter/sdk/01_head/`                   | 头部控制示例                        |
 
-</details>
-
-<details>
-<summary>🔧 相机和视觉 — 代码位置</summary>
+🔧 相机和视觉 — 代码位置
 
 | 层级    | 文件/目录                                                                   | 作用                    |
 | ----- | ----------------------------------------------------------------------- | --------------------- |
@@ -581,17 +516,14 @@ LeTools
 | 数据    | `core/domain/camera.py`, `perception.py`, `tag.py`                      | 图像帧、相机状态、感知结果、Tag 位姿  |
 | 适配    | `adapters/hardware/leju_wheeled/camera_adapter.py`                      | 订阅/等待相机图像、深度、点云、TF、状态 |
 | 适配    | `adapters/hardware/leju_wheeled/perception_adapter.py`                  | AprilTag/二维码/目标检测结果封装 |
-| 技能    | `skills/atomic/perception/camera_capture/skill.py`                      | 相机捕获技能                |
-| 技能    | `skills/atomic/perception/read_qrcode/skill.py`                         | 二维码读取技能               |
+| 技能    | `skills/perception/camera_capture.py`                      | 相机捕获技能                |
+| 技能    | `skills/perception/read_qrcode/skill.py`                         | 二维码读取技能               |
 | ROS 包 | `infrastructure/ros_packages/src/OrbbecSDK_ROS1/`                       | Orbbec 相机驱动           |
 | ROS 包 | `infrastructure/ros_packages/src/ros_sensor_integration/ros_realsense/` | RealSense 相机驱动        |
 | ROS 包 | `infrastructure/ros_packages/src/ros_vision/`                           | AprilTag、YOLO、工业检测节点  |
 | 示例    | `apps/test_camera_adapter/`                                             | 相机适配层测试               |
 
-</details>
-
-<details>
-<summary>🔧 末端执行器、抓取和力控 — 代码位置</summary>
+🔧 末端执行器、抓取和力控 — 代码位置
 
 | 层级 | 文件/目录                                                                        | 作用                           |
 | -- | ---------------------------------------------------------------------------- | ---------------------------- |
@@ -599,12 +531,8 @@ LeTools
 | 驱动 | `drivers/leju/end_effector.py`                                               | 乐聚末端执行器底层封装                  |
 | 适配 | `adapters/hardware/leju_wheeled/mixins/end_effector_mixin.py`                | `control_end_effector` 等统一入口 |
 | 适配 | `adapters/hardware/leju_wheeled/mixins/force_control_mixin.py`               | 末端期望力、外力、挥空检测、接触力参数          |
-| 技能 | `skills/atomic/grasp_skill.py`, `skills/atomic/manipulation/pick/`, `place/` | 抓取/放置相关技能                    |
 
-</details>
-
-<details>
-<summary>🔧 模式切换和状态反馈 — 代码位置</summary>
+🔧 模式切换和状态反馈 — 代码位置
 
 | 层级   | 文件/目录                                                           | 作用                                           |
 | ---- | --------------------------------------------------------------- | -------------------------------------------- |
@@ -615,14 +543,11 @@ LeTools
 | 示例   | `apps/test_kuavo_5w_sdk_adapter/sdk/05_mode/`                    | 控制模式测试                                       |
 | 示例   | `apps/test_kuavo_5w_sdk_adapter/sdk/06_feedback/`                | 状态反馈测试                                       |
 
-</details>
-
 ***
 
 ## 🌳 行为树与扩展
 
-<details>
-<summary>📖 行为树 JSON 如何工作</summary>
+📖 行为树 JSON 如何工作
 
 一个标准场景目录通常包含：
 
@@ -662,7 +587,7 @@ JSON params
     ↓
 orchestration/nodes/head_control_sdk_move.py
     ↓ 构造 HeadControlSdkParams
-skills/atomic/refactored_sdk/head_control_sdk.py
+skills/motion/head_control_sdk.py
     ↓ 调用 hardware.control_head_sdk()
 adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py
     ↓ 调用 low_level_sdk_manager
@@ -671,10 +596,7 @@ adapters/hardware/leju_wheeled/services/sdk_manager/low_level_sdk_manager.py
 机器人执行头部动作
 ```
 
-</details>
-
-<details>
-<summary>📖 如何新增一个动作或任务</summary>
+📖 如何新增一个动作或任务
 
 ### 只新增任务流程
 
@@ -682,9 +604,9 @@ adapters/hardware/leju_wheeled/services/sdk_manager/low_level_sdk_manager.py
 
 ```bash
 mkdir -p orchestration/scenarios/my_scene
-cp orchestration/scenarios/scenarios_internal/refactored_sdk_atomic_v1/py_tree.json orchestration/scenarios/my_scene/
-cp orchestration/scenarios/scenarios_internal/refactored_sdk_atomic_v1/py_tree_child.json orchestration/scenarios/my_scene/
-cp orchestration/scenarios/scenarios_internal/refactored_sdk_atomic_v1/board.json orchestration/scenarios/my_scene/
+cp orchestration/scenarios/instructional_case_05/py_tree.json orchestration/scenarios/my_scene/
+cp orchestration/scenarios/instructional_case_05/py_tree_child.json orchestration/scenarios/my_scene/
+cp orchestration/scenarios/instructional_case_05/board.json orchestration/scenarios/my_scene/
 ```
 
 修改 JSON 后先 dry-run：
@@ -702,7 +624,7 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 1. 在 `core/interfaces/i_hardware.py` 确认是否已有硬件接口。
 2. 如果没有，在 `IHardware` 增加抽象方法。
 3. 在 `adapters/hardware/leju_wheeled/mixins/` 中实现具体硬件调用。
-4. 在 `skills/atomic/refactored_sdk/` 新增一个 Skill，继承 `SkillBase`。
+4. 在 `skills/` 新增一个 Skill，继承 `SkillBase`。
 5. 在 `orchestration/nodes/` 新增一个行为树节点，继承 `BaseAction`。
 6. 使用 `@define_manifest` 描述节点参数，方便前端/节点库识别。
 7. 在 `orchestration/scenarios/<scene>/py_tree.json` 引用新节点。
@@ -711,11 +633,9 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 推荐命名：
 
 ```text
-skills/atomic/refactored_sdk/my_action.py       # MyActionSkill
+skills/manipulation/my_action.py       # MyActionSkill
 orchestration/nodes/my_action_move.py           # MyActionMove
 ```
-
-</details>
 
 ***
 
@@ -725,8 +645,7 @@ orchestration/nodes/my_action_move.py           # MyActionMove
 
 以下是几个最常见的快速解决：
 
-<details>
-<summary>❓ catkin build 报找不到 empy</summary>
+❓ catkin build 报找不到 empy
 
 ```text
 Unable to find either executable 'empy' or Python module 'em'
@@ -742,10 +661,7 @@ catkin config --cmake-args -DEMPY_EXECUTABLE=/usr/bin/empy3
 catkin build
 ```
 
-</details>
-
-<details>
-<summary>❓ 已安装 python3-empy，但报 No module named 'catkin_pkg'</summary>
+❓ 已安装 python3-empy，但报 No module named 'catkin_pkg'
 
 如果日志中出现 `/home/<用户名>/anaconda3/bin/python3`，说明 conda Python 抢占了 ROS 编译环境。
 
@@ -759,10 +675,7 @@ catkin config --cmake-args -DPYTHON_EXECUTABLE=/usr/bin/python3 -DEMPY_EXECUTABL
 catkin build
 ```
 
-</details>
-
-<details>
-<summary>❓ realsense2_camera 编译失败</summary>
+❓ realsense2_camera 编译失败
 
 如果暂时不用 RealSense：
 
@@ -773,10 +686,7 @@ catkin build
 
 需要 RealSense 时再安装 `librealsense2-dev librealsense2-utils`，如果 apt 找不到包，需要先配置 Intel RealSense 源。
 
-</details>
-
-<details>
-<summary>❓ scripts/sdk_tools/install.sh 找不到</summary>
+❓ scripts/sdk_tools/install.sh 找不到
 
 `scripts/sdk_tools/install.sh` 在项目根目录下，不在 ROS 工作空间里。
 
@@ -786,10 +696,7 @@ chmod +x scripts/sdk_tools/install.sh
 ./scripts/sdk_tools/install.sh
 ```
 
-</details>
-
-<details>
-<summary>❓ SDK submodule 克隆超时</summary>
+❓ SDK submodule 克隆超时
 
 典型错误：
 
@@ -812,8 +719,6 @@ cd ~/LeTools
 ./scripts/sdk_tools/remove.sh --purge
 ./scripts/sdk_tools/install.sh
 ```
-
-</details>
 
 ***
 

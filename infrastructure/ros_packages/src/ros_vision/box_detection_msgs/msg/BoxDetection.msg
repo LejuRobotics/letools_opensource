@@ -61,7 +61,7 @@ string rejects
 #    **追加**的，老消费方不读即可 —— `corners_uv` 仍然是「选中的那一个」。
 #
 # 为什么需要：3~5 箱时托盘被箱子挡死，伺服要拿**上/侧邻居的框**当参照
-# （见 `skills/atomic/perception/pallet_servo/neighbor.py`）。而选箱那一步
+# （见 `skills/perception/pallet_servo/neighbor.py`）。而选箱那一步
 # （`pick_best`）只留了一个，其余候选要能从这条消息里带出去。
 #
 # NMS 之后、选箱**之前**的全部候选（**含** `corners_uv` 那一个）。
