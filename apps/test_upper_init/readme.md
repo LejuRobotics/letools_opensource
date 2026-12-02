@@ -139,7 +139,7 @@ orchestration
 ```
 ```
 skills 
-└──skills/atomic/refactored_sdk            
+└── skills/<domain>/
 ```
 
 
@@ -188,7 +188,7 @@ skills
 - 子树 JSON 的 `interface.inputs` 字段描述该子树需要的外部输入
 - 节点类自动从 `orchestration/nodes/` 发现:snake_case 文件名 → PascalCase 类名
 - 详细编排机制见 [行为树编排（orchestration）说明](../../docs/03-接口详细文档/05-orchestration-行为树编排.md)
-- 完整链路示例见各 scenario 自带 readme(如 [refactored_sdk_atomic_v1 § 完整链路示例](../../orchestration/scenarios/scenarios_internal/refactored_sdk_atomic_v1/readme.md#完整链路示例))
+- 完整链路示例见各 scenario 自带 readme(如 [instructional_case_05](../../orchestration/scenarios/instructional_case_05/README.md))
 
 ---
 

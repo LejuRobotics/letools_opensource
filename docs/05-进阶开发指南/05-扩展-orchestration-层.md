@@ -105,7 +105,7 @@ class BaseAction(Behaviour):
 
 | 场景 | board.json 中的键（示例） |
 |---|---|
-| `studio_smoke_v1` / `refactored_sdk_atomic_v1` | `ArmJointTrajectories` |
+| `instructional_case_01` | `head_left_yaw_deg`、`head_hold_duration_sec` 等 |
 | `grasp_mtbf` | 三段式，键在 `process[].key`：`repeat_count`、`mtbf_stop_requested`、`navigation_config`、`pick_tag_id`、`place_tag_id`、`tag_ids`、`use_virtual_tag`、`fallback_to_virtual`、`require_fresh_tag`、`real_tag_timeout_sec`、`box_size`、`pick_position_offset` |
 | `jibot_nav_v1` | 顶层为空对象 `{}`（参数在节点内或运行时注入） |
 
@@ -282,7 +282,7 @@ orchestration/nodes/head_control_sdk_move.py
    initialise(): 解析 Params，创建 HeadControlSdk Skill
    update():     调用 skill.execute()，按结果返回 SUCCESS/RUNNING
         ↓
-skills/atomic/refactored_sdk/head_control_sdk.py
+skills/motion/head_control_sdk.py
    hardware.control_head_sdk(yaw=30.0, pitch=0.0)
         ↓
 Adapter → SDK / ROS 话题 → 驱动头部物理关节
@@ -306,7 +306,7 @@ Adapter → SDK / ROS 话题 → 驱动头部物理关节
 ```bash
 # 【Dry-Run 语法检查】只校验 JSON 与节点加载，只 tick 一拍
 python3 apps/test_upper_init/run_behavior_tree_json.py \
-  --scenario orchestration/scenarios/scenarios_internal/studio_smoke_v1 \
+  --scenario orchestration/scenarios/instructional_case_01 \
   --dry-run --tick-once
 
 # 【仿真或真机实跑】（需预先启动 ROS 及运控站立链）
@@ -318,7 +318,7 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 
 ## 八、新建场景标准流程
 
-1. **复制基础模板**：复制 `studio_smoke_v1` 或 `refactored_sdk_atomic_v1` 目录，**勿直接从产线真机树改动**。
+1. **复制基础模板**：以 `instructional_case_01` 的 JSON 文件为基础新建场景目录。
 2. **配置黑板参数**：修改 `board.json` 中的 Tag ID、位姿目标及几何尺寸。
 3. **编排主树结构**：调整 `py_tree.json` 的 `childs` 数组顺序，确保使用的节点 `name` 均已实现。
 4. **抽离重复逻辑**：将多次复用的动作段落抽离至 `py_tree_child.json`。
@@ -338,12 +338,12 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 若现有节点无法满足需求，需按三层依次添加：
 
 ```text
-skills/atomic/refactored_sdk/<feature>.py   →  <Feature>Skill
+skills/<domain>/<feature>.py   →  <Feature>Skill
 orchestration/nodes/<feature>_move.py       →  <Feature>Move
 场景 JSON 的 name                            →  "<Feature>Move"
 ```
 
-1. **新增技能 Skill**：在 `skills/atomic/refactored_sdk/<feature>.py` 中定义 `<Feature>Params` 与继承自 `SkillBase` 的 `<Feature>Skill`；
+1. **新增技能 Skill**：在 `skills/<domain>/<feature>.py` 中定义 `<Feature>Params` 与继承自 `SkillBase` 的 `<Feature>Skill`；
 2. **新增节点 Node**：在 `orchestration/nodes/<feature>_move.py` 中继承 `BaseAction` 实现 `<Feature>Move`，加 `@define_manifest`，在 `initialise()` 建 Skill、`update()` 调 `execute()`；
 3. **在 JSON 中引用**：在场景 JSON 的 `name` 中填 `<Feature>Move`。
 
@@ -351,8 +351,8 @@ orchestration/nodes/<feature>_move.py       →  <Feature>Move
 
 推荐按以下顺序依次阅读仓库内置场景，**切勿直接修改产线复杂行为树**：
 
-1. `scenarios/scenarios_internal/studio_smoke_v1/`（冒烟测试）：最小主树结构（Enter 确认 → 底盘移动 → 蹲下 → 抬臂）。
-2. `scenarios/scenarios_internal/refactored_sdk_atomic_v1/`（原子技能演示）：学习子树引用、`Parallel` 与 `Async` 并发使用。
+1. `scenarios/instructional_case_01/` 演示头部命令与等待节点的顺序编排。
+2. `scenarios/instructional_case_05/` 演示主树引用多个子树，子树中有串行和并行阶段。
 3. `scenarios/grasp_mtbf/`（循环搬箱）：用公共节点编排地图导航、Tag 识别、关键点计算与八阶段抓放，可配置轮数。
 
 ## 十一、研发设计原则与易错点
@@ -384,14 +384,13 @@ orchestration/nodes/<feature>_move.py       →  <Feature>Move
 |---|---|---|---|
 | `wait_for_enter.py` | `WaitForEnter` | `wait_for_enter` | 全部场景（人工确认） |
 | `wait_seconds.py` | `WaitSeconds` | `wait_seconds` | 定时等待 |
-| `chassis_short_move.py` | `ChassisShortMove` | `chassis_velocity` | `studio_smoke_v1` |
-| `leg_short_move.py` | `LegShortMove` | `leg_control` | `studio_smoke_v1` |
-| `move_arm_base_joint_trajectories.py` | `MoveArmBaseJointTrajectories` | 旧版 `arm_control` | `studio_smoke_v1` |
-| `head_control_sdk_move.py` | `HeadControlSdkMove` | `head_control_sdk` | `refactored_sdk_atomic_v1` |
-| `arm_joint_traj_sdk_move.py` | `ArmJointTrajSdkMove` | `arm_joint_traj_sdk` | `refactored_sdk_atomic_v1`、`instructional_case_02` |
-| `arm_reset_sdk_move.py` | `ArmResetSdkMove` | `arm_reset_sdk` | `refactored_sdk_atomic_v1` |
-| `leg_joint_sdk_move.py` | `LegJointSdkMove` | `leg_joint_sdk` | `refactored_sdk_atomic_v1` |
-| `base_pose_local_move.py` | `BasePoseLocalMove` | `base_pose_local` | `refactored_sdk_atomic_v1` |
+| `chassis_short_move.py` | `ChassisShortMove` | `chassis_velocity` | — |
+| `leg_short_move.py` | `LegShortMove` | `leg_control` | — |
+| `head_control_sdk_move.py` | `HeadControlSdkMove` | `head_control_sdk` | — |
+| `arm_joint_traj_sdk_move.py` | `ArmJointTrajSdkMove` | `arm_joint_traj_sdk` | `instructional_case_02`、`instructional_case_05` |
+| `arm_reset_sdk_move.py` | `ArmResetSdkMove` | `arm_reset_sdk` | — |
+| `leg_joint_sdk_move.py` | `LegJointSdkMove` | `leg_joint_sdk` | — |
+| `base_pose_local_move.py` | `BasePoseLocalMove` | `base_pose_local` | — |
 | `chassis_navigation_move.py` | `ChassisNavigationMove` | — | 导航类场景 |
 | `node_wait_for_blackboard.py` | `NodeWaitForBlackboard` | — | 等待黑板（找 Tag 并行） |
 | `node_head_sequence.py` | `NodeHeadSequence` | — | 扫头序列 |

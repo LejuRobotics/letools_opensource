@@ -19,7 +19,7 @@
 默认话题 `/box_v2/detection`，发布者是本仓库的 `carton_obb` 包
 （v2 场景用 `carton_obb_v2.launch` 起自己的实例；v1 的 `/box/detection`
 仍归 v1，两条链路互不抢话题）
-（算法 2026-10-15 起在 `skills/atomic/perception/carton_detect/`，与托盘那条链同构：
+（算法 2026-10-15 起在 `skills/perception/carton_detect/`，与托盘那条链同构：
 **算法进 `skills/`、ROS 壳进 `infrastructure/`**）。
 它有**四角**，正好是伺服要的东西：
 

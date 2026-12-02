@@ -9,8 +9,8 @@
 
 三条硬规矩（DOCS-29）：
 
-1. **读事实源，不复制事实**：节点数从 ``@define_manifest`` 装饰器数出来，技能数从
-   ``skills/atomic/refactored_sdk/*.py`` 数出来，不把 57 / 33 / 11 / 107 写进断言。
+1. **读事实源，不复制事实**：节点数从 ``@define_manifest`` 装饰器数出来，技能模块从
+   ``skills/`` 的公开领域目录读取。
 2. **不读本机绝对路径**：一律从 ``Path(__file__).resolve().parents[1]`` 起算。
 3. **期望值当前就不成立时用 ``xfail`` 标注并写明阻塞项**，不放宽断言去迁就。
 
@@ -27,7 +27,6 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DOCS = REPO_ROOT / "docs"
 SKILLS = REPO_ROOT / "skills"
 NODES_DIR = REPO_ROOT / "orchestration" / "nodes"
-REFACTORED_SDK_DIR = SKILLS / "atomic" / "refactored_sdk"
 MIXINS_DIR = REPO_ROOT / "adapters" / "hardware" / "leju_wheeled" / "mixins"
 
 # ---------------------------------------------------------------------------
@@ -293,50 +292,53 @@ def test_nodes_manifest_sync():
 
 
 # ---------------------------------------------------------------------------
-# 守卫 5｜refactored_sdk 技能文件 ↔ 技能总表
+# 守卫 5｜公开领域模块 ↔ 技能总表
 # ---------------------------------------------------------------------------
 
 SKILLS_DOC = "docs/03-接口详细文档/04-skills-原子技能.md"
-SKILLS_TABLE_HEADING = "### refactored_sdk 技能总表"
-# 总表行形态：``| `arm_ee_traj_local_sdk.py` | `ArmEETrajLocalSdkSkill` | ... |``
-_SKILL_ROW_RE = re.compile(r"^\|\s*`([^`]+\.py)`\s*\|")
+SKILLS_TABLE_HEADINGS = {"### 常用技能与辅助模块", "### 旧版兼容模块"}
+_SKILL_ROW_RE = re.compile(r"^\|\s*`([^`]+/[^`]+\.py)`\s*\|")
 
 
-def _refactored_sdk_files():
-    """``skills/atomic/refactored_sdk/*.py``（不含 ``__init__.py``）文件名集合。"""
-    return {path.name for path in REFACTORED_SDK_DIR.glob("*.py") if path.name != "__init__.py"}
+def _public_skill_modules():
+    """技能总表覆盖公开领域直接定义的模块，感知算法包另设索引。"""
+    return {
+        path.relative_to(SKILLS).as_posix()
+        for domain in SKILLS.iterdir()
+        if domain.is_dir() and not domain.name.endswith("_internal") and not domain.name.startswith("_")
+        for path in domain.glob("*.py")
+        if path.name != "__init__.py"
+    }
 
 
 def _skills_table_rows():
-    """技能总表里被列出的 **.py 名 → 行号**；只取该小节，不误收别处的表格行。"""
+    """取得技能表列出的模块相对路径及行号。"""
     lines = (REPO_ROOT / SKILLS_DOC).read_text(encoding="utf-8").splitlines()
     rows = {}
     in_section = False
     for lineno, line in enumerate(lines, 1):
-        if line.startswith("### "):
-            in_section = line.startswith(SKILLS_TABLE_HEADING)
+        if _HEADING_RE.match(line):
+            in_section = line.strip() in SKILLS_TABLE_HEADINGS
             continue
         if not in_section:
             continue
         match = _SKILL_ROW_RE.match(line)
         if match:
+            assert match.group(1) not in rows, f"{SKILLS_DOC}:{lineno} 重复列出 {match.group(1)}"
             rows[match.group(1)] = lineno
     return rows
 
 
 @pytest.mark.unit
-def test_skills_refactored_sdk_table():
-    """技能总表列出的文件集合必须与 ``refactored_sdk/`` 实际文件集合双向相等。
-
-    没有技能类的 ``__init__.py`` 不入表，也不算源；只比文件集合，不比方法签名——
-    表格里的「Adapter 调用」「功能」两列是描述，不是可机械核对的契约。
-    """
-    files = _refactored_sdk_files()
+def test_public_skills_table():
+    """技能总表和公开领域模块集合须双向相等。"""
+    files = _public_skill_modules()
     rows = _skills_table_rows()
+    assert files and rows, "技能源码或文档总表为空"
     only_doc = sorted(set(rows) - files)
     only_src = sorted(files - set(rows))
     assert not (only_doc or only_src), (
-        f"{SKILLS_DOC} 技能总表与 {REFACTORED_SDK_DIR.relative_to(REPO_ROOT).as_posix()}/ 不一致"
+        f"{SKILLS_DOC} 技能总表与 skills/ 下的公开模块不一致"
         f"（文档 {len(rows)} 行 / 源码 {len(files)} 个文件，期望：双向差集为空）：\n"
         + "\n".join(f"  仅文档有：{name}（第 {rows[name]} 行），源码里没有这个文件" for name in only_doc)
         + "\n".join(f"  仅源码有：{name}，总表未列出" for name in only_src)

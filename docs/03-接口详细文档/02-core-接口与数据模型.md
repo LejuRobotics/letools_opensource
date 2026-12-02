@@ -53,7 +53,6 @@ core 层是 LeTools 的**共同语言层**：它定义接口、领域数据模�
 | Timed | `send_timed_torso_pose` | `send_timed_torso_pose(x, z, yaw, pitch, desire_time) -> Result` | 指定时长躯干位姿 | `IHardware` 抽象 |
 | Timed | `send_timed_leg_joint` | `send_timed_leg_joint(joint_angles[4], desire_time) -> Result` | 指定时长腿关节 | `IHardware` 抽象 |
 | Timed | `send_timed_left_arm_joint` / `send_timed_right_arm_joint` | `send_timed_*_arm_joint(joint_angles[7], desire_time) -> Result` | 单臂 7 关节时序 | `IHardware` 抽象 |
-| Timed | `send_timed_left_arm_ee_world` / `send_timed_right_arm_ee_world` / `send_timed_left_arm_ee_local` / `send_timed_right_arm_ee_local` | `send_timed_*_arm_ee_{world,local}(pose[6], desire_time=3.0) -> Result` | 单臂末端位姿 `[x, y, z, yaw, pitch, roll]`（planner_index 4/5/6/7；位置米，姿态按 `angle_unit`） | `IHardware` 抽象 |
 | Timed | `timed_arm_pose` | `timed_arm_pose(left_pose=None, right_pose=None, desire_time=None, frame='local', is_sync=True) -> Result` | 单/双臂末端位姿（m/deg）。`local`、`base`、`base_link` 对应 `6/7`，`world`、`odom` 对应 `4/5` | `IHardware` |
 | Timed | `timed_multi_command` | `timed_multi_command(commands, desire_time=None, is_sync=True) -> Result` | 一批包含一个躯干目标和至少一侧手臂目标（m/deg）。双臂位姿须同系 | `IHardware` |
 | Timed | `send_timed_multi_commands` | `send_timed_multi_commands(commands: List[dict], is_sync=False) -> Result` | 多规划器并发（含 `planner_index`/`desire_time`/`cmd_vec`） | `IHardware` 抽象 |
@@ -95,7 +94,7 @@ core 层是 LeTools 的**共同语言层**：它定义接口、领域数据模�
 | Skill | `cancel` | `cancel() -> Result` | 中断技能，确保进入安全状态 | `core.interfaces.i_skill` |
 | Skill | `is_finished` | `is_finished() -> bool` | 是否已结束（无论成功或失败） | `core.interfaces.i_skill` |
 
-`ISkill` 是 `ABC`，五个成员全部 `@abstractmethod`。实际编写技能时通常继承 `skills.base.skill_base.SkillBase`（它实现了 `ISkill` 并额外提供超时检查），详见 `04-skills-原子技能.md`。
+`ISkill` 是 `ABC`，五个成员全部 `@abstractmethod`。实际编写技能时通常继承 `skills.skill_base.SkillBase`（它实现了 `ISkill` 并额外提供超时检查），详见 `04-skills-原子技能.md`。
 
 ### `ICamera` / `IPerception`
 

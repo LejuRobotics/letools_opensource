@@ -2,42 +2,34 @@
 
 > Skill 是**可以被行为树复用的机器人动作单元**。它比 `hardware.xxx()` 更接近业务动作，又比一整棵行为树更小。
 
-skills 层主要负责业务逻辑：参数校验、调用硬件接口、判断何时结束。总表中列出的 `ArmEePoseJibotSkill` 等技能存在话题直发例外；判断调用路径请看各技能实现，不要仅凭所在目录推断。
+skills 层主要负责业务逻辑：参数校验、调用硬件接口、判断何时结束。各技能的调用路径以源码和下表为准。
 
 ## 04.01 命名空间与类索引
 
-| 点分路径 | 实体 | 说明 |
-|---|---|---|
-| `skills.base.skill_base` | `SkillBase` | 所有技能的基类（实现 `ISkill`，附带超时与异常兜底） |
-| `skills.atomic.refactored_sdk` | 65 个顶层 Python 文件 | **当前主力**：扁平结构，包含技能及场景辅助模块；具体控制路径见下方总表 |
-| `skills.atomic.manipulation.*` | 14 个目录 | **旧版**技能（`studio_smoke_v1` 场景使用） |
-| `skills.atomic.motion.chassis_velocity` / `move_to_pose` | 2 个技能 | **旧版**运动技能 |
-| `skills.atomic.perception.*` | `camera_capture` / `read_qrcode` / `pallet_*` / `box_frame` | 感知技能（非 SDK 路径） |
-| `skills.atomic.grasp_skill` | `GraspSkill` | 旧版抓取（**不继承** `SkillBase`） |
-| `orchestration.shared_hardware` | `get_shared_hardware()` | 硬件单例注入点 |
-
-### 数量口径
-
-| 口径 | 数量 |
+| Python 命名空间 | 功能 |
 |---|---|
-| `refactored_sdk/` 顶层 `.py`（不含 `__init__.py`） | **68** |
-| `manipulation/*/skill.py` | 14 |
-| `motion/*/skill.py` | 2 |
-| `perception/*/skill.py` | 4（另有若干 `algorithm.py` 纯计算模块） |
+| `skills.skill_base` | `SkillBase` 实现 `ISkill` 生命周期，提供超时检查与执行异常处理 |
+| `skills.manipulation` | 手臂、末端执行器、抓放与码垛 |
+| `skills.state` | 状态反馈、模式读写、IK/FK 和到达检查 |
+| `skills.motion` | 头部、躯干、下肢、底盘及组合运动 |
+| `skills.perception` | 检测、位姿估计和伺服计算 |
+| `skills.utility` | 等待等编排辅助能力 |
+
+行为树节点通过 `orchestration.shared_hardware.get_shared_hardware()` 注入适配器。公开领域下有 71 个直接定义的 Python 模块（不含包初始化文件），其中 61 个列于常用技能及辅助模块表，10 个列于旧版兼容模块表。复杂感知流程使用包结构放置算法、模型和测试，见 [感知与伺服](原子技能库/05-感知与伺服.md)。
 
 `SetArmJoint`、`SetArmJointTraj`、`SetArmPose`、`SetArmPoseTraj`、`TimedArmJoint`、`TimedArmPose` 六种控制技能及对应节点只处理单次发送调用，不做反馈到位检查。调用返回后缓存结果，`is_finished()` 表示调用已结束，成功不保证机械臂到位。Timed 技能不按服务返回的 `actual_time` 等待；同步 SDK 轨迹仍阻塞到发送调用返回，但不追加反馈轮询。既有模式准备、`get_arm_joint()` / `get_arm_pose()` 查询接口保持不变；`timeout` 仍是技能生命周期超时，不是到位等待时长。
 
 ### `SkillBase` —— 技能基类
 
-`skills.base.skill_base.SkillBase` 继承 `core.interfaces.i_skill.ISkill`（`ISkill` 的五个成员全是 `@abstractmethod`，见 `02-core-接口与数据模型.md`）。`SkillBase` 把它们实现为「模板方法 + 钩子」，子类只写钩子。
+`skills.skill_base.SkillBase` 继承 `core.interfaces.i_skill.ISkill`（`ISkill` 的五个成员全是 `@abstractmethod`，见 `02-core-接口与数据模型.md`）。`SkillBase` 把它们实现为「模板方法 + 钩子」，子类只写钩子。
 
 | 路径 | API | 签名 | 说明 | 所属层 |
 |---|---|---|---|---|
-| Skill | `name` | `name -> str` | 技能唯一标识（构造时传入，property） | `skills.base.skill_base` |
-| Skill | `initialize` | `initialize(params: SkillParams) -> Result` | 记录 `params` 与 `_start_time`，转发给 `on_initialize` | `skills.base.skill_base` |
-| Skill | `execute` | `execute() -> Result` | **先查超时**，再 `try: on_execute() except → Result.fail(str(e))` | `skills.base.skill_base` |
-| Skill | `cancel` | `cancel() -> Result` | 打 WARNING 日志后转发 `on_cancel` | `skills.base.skill_base` |
-| Skill | `is_finished` | `is_finished() -> bool` | 转发 `on_is_finished` | `skills.base.skill_base` |
+| Skill | `name` | `name -> str` | 技能唯一标识（构造时传入，property） | `skills.skill_base` |
+| Skill | `initialize` | `initialize(params: SkillParams) -> Result` | 记录 `params` 与 `_start_time`，转发给 `on_initialize` | `skills.skill_base` |
+| Skill | `execute` | `execute() -> Result` | **先查超时**，再 `try: on_execute() except → Result.fail(str(e))` | `skills.skill_base` |
+| Skill | `cancel` | `cancel() -> Result` | 打 WARNING 日志后转发 `on_cancel` | `skills.skill_base` |
+| Skill | `is_finished` | `is_finished() -> bool` | 转发 `on_is_finished` | `skills.skill_base` |
 | — | `on_initialize` | `on_initialize(params) -> Result` | 钩子，默认 `Result.ok()` | 子类覆写 |
 | — | `on_execute` | `on_execute() -> Result` | 钩子，默认 `raise NotImplementedError` | 子类覆写 |
 | — | `on_cancel` | `on_cancel() -> Result` | 钩子，默认 `Result.ok()` | 子类覆写 |
@@ -64,7 +56,7 @@ def execute(self) -> Result:
 
 ### `hardware` 注入约定
 
-多数 `refactored_sdk` 硬件技能在构造时收一个 `IHardware`，并把它存到 `self.hardware`：
+多数硬件技能在构造时收一个 `IHardware`，并把它存到 `self.hardware`：
 
 ```python
 class HeadControlSdkSkill(SkillBase):
@@ -81,77 +73,73 @@ class HeadControlSdkSkill(SkillBase):
 
 ## 04.02 类与方法详表
 
-### refactored_sdk 技能总表
+### 常用技能与辅助模块
 
-「Params」列是该技能的参数 dataclass；「Adapter 调用」列是它真正打到的适配器方法。路径基准：总表中的技能文件名相对仓库根目录下的 `skills/atomic/refactored_sdk/`，不是命令执行目录；本文其余带目录的项目路径均相对仓库根目录。
+「Params」列是该技能的参数 dataclass；「Adapter 调用」列是它真正打到的适配器方法。表中模块路径相对仓库根目录下的 `skills/`。本文其他项目路径以仓库根目录为基准。
 
 | 技能文件 | Skill 类 | Params | Adapter 调用 | 功能 |
 |---|---|---|---|---|
-| `timed_arm_joint.py` | `TimedArmJointSkill` | `TimedArmJointParams` | `timed_arm_joint()` | 单/双臂 7 维关节目标（固定度，TimedCmd multi planner 8/9），不等待到位 |
-| `timed_arm_pose.py` | `TimedArmPoseSkill` | `TimedArmPoseParams` | `timed_arm_pose()` | 单/双臂 6 维末端目标（m/deg）。局部系 `local`（默认）、`base`、`base_link` 用 planner `6/7`，世界系 `world`、`odom` 用 `4/5` |
-| `arm_joint_traj_sdk.py` | `ArmJointTrajSdkSkill` | `ArmJointTrajSdkParams` | `send_arm_joint_traj_sdk()` | 手臂 14 关节多关键点轨迹 |
-| `reset_arm.py` | `ResetArmSkill` | `ResetArmParams` | `set_arm_control_mode()` | 请求模式 1，等待操作者指定的时长，再请求模式 2 |
-| `arm_reset_sdk.py` | `ArmResetSdkSkill` | `ArmResetSdkParams` | `arm_reset()` | 手臂归位 |
-| `set_arm_joint.py` | `SetArmJointSkill` | `SetArmJointParams` | `set_arm_joint()` | 双臂 14 维关节单目标发送（固定度） |
-| `set_arm_joint_traj.py` | `SetArmJointTrajSkill` | `SetArmJointTrajParams` | `set_arm_joint_traj()` | SDK ArmAPI双臂关节轨迹（固定deg，总时间重采样） |
-| `set_arm_pose_traj.py` | `SetArmPoseTrajSkill` | `SetArmPoseTrajParams` | `set_arm_pose_traj()` | SDK ArmAPI轮式双臂末端轨迹（m/deg） |
-| `get_arm_joint.py` | `GetArmJointSkill` | `GetArmJointParams` | `get_arm_joint()` | 读取双臂 14 维关节反馈（固定度） |
-| `set_arm_control_mode.py` | `SetArmControlModeSkill` | `SetArmControlModeParams` | `set_arm_control_mode()` | 设置手臂模式（整数 0/1/2，无默认模式） |
-| `get_arm_control_mode.py` | `GetArmControlModeSkill` | `GetArmControlModeParams` | `get_arm_control_mode()` | 查询手臂模式及名称，不切换模式 |
-| `set_arm_pose.py` | `SetArmPoseSkill` | `SetArmPoseParams` | `set_arm_pose()` | 同时发送双臂末端位姿（米 / ZYX 欧拉角度） |
-| `get_arm_pose.py` | `GetArmPoseSkill` | `GetArmPoseParams` | `get_arm_pose()` | 读取双臂末端位姿（TF / FK，米 / 度） |
-| `get_arm_ik_result.py` | `GetArmIkResultSkill` | `GetArmIkResultParams` | `get_arm_ik_result()` | 双臂目标位姿求 14 维关节解（度，不发送运动） |
-| `get_arm_fk_result.py` | `GetArmFkResultSkill` | `GetArmFkResultParams` | `get_arm_fk_result()` | 给定 14 维关节计算双臂位姿（不读实时反馈） |
-| `arm_ee_dual_timed.py` | `ArmEEDualTimedSkill` | `ArmEEDualTimedParams` | `send_arm_ee_world_timed` / `_local_timed` | 双臂单次末端位姿（双 planner 并发） |
-| `arm_ee_single_timed.py` | `ArmEESingleTimedSkill` | `ArmEESingleTimedParams` | `send_left/right_arm_ee_*_timed` | 单臂单次末端位姿 |
-| `arm_ee_local_relative_timed.py` | `ArmEELocalRelativeTimedSkill` | `ArmEELocalRelativeTimedParams` | 相对补偿 TimedCmd | 双臂末端 local 相对补偿 |
-| `arm_ee_offline_traj.py` | `ArmEEOfflineTrajSkill` | `ArmEEOfflineTrajParams` | `set_offline_trajectory` + `enable_offline_trajectory` | 离线时间最优轨迹 |
-| `arm_ee_pose_jibot.py` | `ArmEePoseJibotSkill` | `ArmEePoseJibotParams` | `send_ee_pose` / `send_both_ee_poses` | 末端位姿（**话题直发**，非 SDK） |
-| `arm_ee_setup_jibot.py` | `ArmEESetupJibotSkill` | `ArmEESetupJibotParams` | MPC 前置 + `set_focus_ee` + 预建 Publisher | 末端控制前置设置 |
-| `base_move_relative_jibot.py` | `BaseMoveRelativeJibotSkill` | `BaseMoveRelativeJibotParams` | `base_move_relative_jibot()` | JiBot 底盘相对移动 |
-| `base_move_to_target_jibot.py` | `BaseMoveToTargetJibotSkill` | `BaseMoveToTargetJibotParams` | `base_move_to_target_jibot()` | JiBot 底盘绝对目标移动 |
-| `base_pose_local.py` | `BasePoseLocalSkill` | `BasePoseLocalParams` | `send_base_pose(frame=LOCAL)` | 底盘相对位姿（适配器内部等到达） |
-| `chassis_stop.py` | `ChassisStopSkill` | `ChassisStopParams` | `enable_vel_control_jibot()` | 底盘停止（切换速度控制权限） |
-| `chassis_servo_calc.py` | `ChassisServoCalcSkill` | `ChassisServoCalcParams` | 无（纯计算） | 视觉偏差 → 位置增量 / 速度指令 |
-| `chassis_servo_exec.py` | `ChassisServoExecSkill` | `ChassisServoExecParams` | `base_move_relative_jibot()` / `send_base_velocity_tick()` / `send_base_cmd_vel_tick()` | 伺服指令下发底盘（异步，等到达由节点做） |
-| `chassis_servo_judge.py` | `ChassisServoJudgeSkill` | `ChassisServoJudgeParams` | 无（纯计算） | 收敛 / 继续 / 超限失败判决 |
-| `check_arrived_jibot.py` | `CheckArrivedJibotSkill` | `CheckArrivedJibotParams` | `check_arrived_jibot()` | JiBot 到达检查 |
-| `check_distance_to_target.py` | `CheckDistanceToTargetSkill` | `CheckDistanceToTargetParams` | 读黑板 / 状态 | 检查到目标距离 |
-| `head_control_sdk.py` | `HeadControlSdkSkill` | `HeadControlSdkParams` | `control_head_sdk()` | 头部（SDK 直调） |
-| `get_head_pose.py` | `GetHeadPoseSkill` | `GetHeadPoseParams` | `get_head_pose()` | 获取头部姿态（yaw/pitch，度） |
-| `set_head_pose.py` | `SetHeadPoseSkill` | `SetHeadPoseParams` | `set_head_pose()` | 设置头部姿态（yaw/pitch，度） |
-| `leg_joint_sdk.py` | `LegJointSdkSkill` | `LegJointSdkParams` | `send_leg_joint_sdk()` | 下肢关节（SDK） |
-| `leg_joint_timed.py` | `LegJointTimedSkill` | `LegJointTimedParams` | `send_leg_joint_timed()` | 下肢关节（TimedCmd，服务端 Ruckig） |
-| `set_torso_joint.py` | `SetTorsoJointSkill` | `SetTorsoJointParams` | `set_torso_joint()` | 单帧4关节deg；不切模式、不插值、不等待 |
-| `set_torso_pose.py` | `SetTorsoPoseSkill` | `SetTorsoPoseParams` | `set_torso_pose()` | 单帧[x,z,yaw,pitch]，m/deg；y/roll固定为0，无TF变换、不等待 |
-| `timed_torso_joint.py` | `TimedTorsoJointSkill` | `TimedTorsoJointParams` | `timed_torso_joint()` | 4关节固定deg，MultiCmd planner3，返回规划时长，不等待 |
-| `timed_torso_pose.py` | `TimedTorsoPoseSkill` | `TimedTorsoPoseParams` | `timed_torso_pose()` | [x,z,yaw,pitch]固定m/deg，MultiCmd planner2，不等待 |
-| `timed_multi_command.py` | `TimedMultiCommandSkill` | `TimedMultiCommandParams` | `timed_multi_command()` | 一次提交一个躯干目标及至少一侧手臂目标。每臂可选择世界系位姿、局部系位姿或关节角，两臂位姿必须同系 |
-| `get_torso_joint.py` | `GetTorsoJointSkill` | `GetTorsoJointParams` | `get_torso_joint()` | 4关节反馈，固定deg，缓存新鲜度不保证 |
-| `set_torso_joint_traj.py` | `SetTorsoJointTrajSkill` | `SetTorsoJointTrajParams` | `set_torso_joint_traj()` | SDK TorsoAPI同步轨迹，4维deg，自动插入当前起点、切MPC ArmOnly不恢复 |
-| `get_torso_pose.py` | `GetTorsoPoseSkill` | `GetTorsoPoseParams` | `get_torso_pose()` | waist_yaw_link相对base_link的当前TF，m/deg |
-| `get_torso_pose_initial.py` | `GetTorsoPoseInitialSkill` | `GetTorsoPoseInitialParams` | `get_torso_pose_initial()` | ROS初始目标，m/deg，服务不带frame |
-| `reset_torso.py` | `ResetTorsoSkill` | `ResetTorsoParams` | `reset_torso()` | ROS复位请求接受结果，不等待到位 |
-| `timed_torso_ruckig_params.py` | `TimedTorsoRuckigParamsSkill` | `TimedTorsoRuckigParams` | `timed_torso_ruckig_params()` | 四维pose/joint持久规划限制，ROS planner2/3，不发目标 |
-| `set_mpc_control_mode.py` | `SetMpcControlModeSkill` | `SetMpcControlModeParams` | `set_mpc_control_mode()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
-| `get_mpc_control_mode.py` | `GetMpcControlModeSkill` | `GetMpcControlModeParams` | `get_mpc_control_mode()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
-| `torso_reset_sdk.py` | `TorsoResetSdkSkill` | `TorsoResetSdkParams` | `reset_torso_to_initial()` | 躯干复位（ROS Service） |
-| `grasp_ring.py` | `GraspRingSkill` | `GraspRingParams` | `send_ee_pose` + `control_end_effector` | 抓圆环：读位姿 → FK → 预抓 → 下抓 → 抬起 |
-| `place_ring.py` | `PlaceRingSkill` | `PlaceRingParams` | 同上 | 放圆环 |
-| `ring_real_action.py` | `RingRealActionSkill` | `RingRealActionParams` | 由传入的动作调用 | 在线程中执行实机圆环动作，支持协作取消 |
-| `ring_real_carry.py` | `RingRealCarrySkill` | 无独立 Params | 通过传入的机器人对象控制 | 圆环搬运的手臂、躯干和底盘动作 |
-| `ring_real_context.py` | `RingRealContext`（非 Skill） | 无 | 无 | 保存本轮抓取结果和左臂保持姿态 |
-| `ring_real_place.py` | `RingRealPlaceSkill` | 无独立 Params | 通过传入的机器人对象控制 | 圆环放置、开爪、后撤和归位 |
-| `ring_real_prepare.py` | `RingRealPrepareSkill` | 无独立 Params | 通过传入的机器人对象控制 | 圆环抓取前的躯干、夹爪、头部和手臂准备 |
-| `vacuum_485.py` | `Vacuum485Skill` | `Vacuum485Params` | `adapters.vacuum_485` | 气泵继电器（吸/吹/断电） |
-| `vacuum_control.py` | `VacuumControlSkill` | `VacuumControlParams` | `adapters.vacuum_control` | 气泵吸/放 |
-| `pressure_drop_detection.py` | `PressureDropDetectionSkill` | 同名 Params | 压力传感器 | 压力骤降检测 |
-| `inference_control_skill.py` | `InferenceControlSkill` | `InferenceControlParams` | 外部推理服务 | VLA 推理控制 |
-| `wait_seconds.py` | `WaitSecondsSkill` | `WaitSecondsParams` | 无（纯编排） | 等待指定秒数 |
-| `wait_for_enter.py` | `WaitForEnterSkill` | `WaitForEnterParams` | 无（纯编排） | 等待人工按 Enter |
-| `palletizing_line_mpc.py` | `PalletizingLineMpcSkill` | `PalletizingLineMpcParams` | `set_offline_trajectory` + `enable_offline_trajectory` | 码垛直线搬运（MPC 离线轨迹，默认 10 段） |
-| `palletizing_line_mpc_restore.py` | `PalletizingLineMpcRestoreSkill` | `PalletizingLineMpcRestoreParams` | 继承原 MPC 调用；另调 `get_arm_joint_positions` + `get_leg_joint_positions` + `send_arm_joint_trajectory` + `send_leg_joint_command` | 搬运前记录双臂与下肢 18 关节，完成、失败或异常后恢复并读回验证；默认 `prepare_pose=False` |
-| `palletizing_line_ik.py` | `PalletizingLineIkSkill` | `PalletizingLineIkParams` | `solve_ik` + `publish_arm_joint_setpoint`（逐帧）；预备姿态 `send_arm_joint_trajectory` | 码垛直线搬运（逐帧 IK，默认 `ik_rate=40 Hz`，默认 10 段直线；`approach_distance=0` 时 8 段） |
+| `manipulation/timed_arm_joint.py` | `TimedArmJointSkill` | `TimedArmJointParams` | `timed_arm_joint()` | 单/双臂 7 维关节目标（固定度，TimedCmd multi planner 8/9），不等待到位 |
+| `manipulation/timed_arm_pose.py` | `TimedArmPoseSkill` | `TimedArmPoseParams` | `timed_arm_pose()` | 单/双臂 6 维末端目标（m/deg）。局部系 `local`（默认）、`base`、`base_link` 用 planner `6/7`，世界系 `world`、`odom` 用 `4/5` |
+| `manipulation/arm_joint_traj_sdk.py` | `ArmJointTrajSdkSkill` | `ArmJointTrajSdkParams` | `send_arm_joint_traj_sdk()` | 手臂 14 关节多关键点轨迹 |
+| `manipulation/reset_arm.py` | `ResetArmSkill` | `ResetArmParams` | `set_arm_control_mode()` | 请求模式 1，等待操作者指定的时长，再请求模式 2 |
+| `manipulation/arm_reset_sdk.py` | `ArmResetSdkSkill` | `ArmResetSdkParams` | `arm_reset()` | 手臂归位 |
+| `manipulation/set_arm_joint.py` | `SetArmJointSkill` | `SetArmJointParams` | `set_arm_joint()` | 双臂 14 维关节单目标发送（固定度） |
+| `manipulation/set_arm_joint_traj.py` | `SetArmJointTrajSkill` | `SetArmJointTrajParams` | `set_arm_joint_traj()` | SDK ArmAPI双臂关节轨迹（固定deg，总时间重采样） |
+| `manipulation/set_arm_pose_traj.py` | `SetArmPoseTrajSkill` | `SetArmPoseTrajParams` | `set_arm_pose_traj()` | SDK ArmAPI轮式双臂末端轨迹（m/deg） |
+| `state/get_arm_joint.py` | `GetArmJointSkill` | `GetArmJointParams` | `get_arm_joint()` | 读取双臂 14 维关节反馈（固定度） |
+| `state/set_arm_control_mode.py` | `SetArmControlModeSkill` | `SetArmControlModeParams` | `set_arm_control_mode()` | 设置手臂模式（整数 0/1/2，无默认模式） |
+| `state/get_arm_control_mode.py` | `GetArmControlModeSkill` | `GetArmControlModeParams` | `get_arm_control_mode()` | 查询手臂模式及名称，不切换模式 |
+| `manipulation/set_arm_pose.py` | `SetArmPoseSkill` | `SetArmPoseParams` | `set_arm_pose()` | 同时发送双臂末端位姿（米 / ZYX 欧拉角度） |
+| `state/get_arm_pose.py` | `GetArmPoseSkill` | `GetArmPoseParams` | `get_arm_pose()` | 读取双臂末端位姿（TF / FK，米 / 度） |
+| `state/get_arm_ik_result.py` | `GetArmIkResultSkill` | `GetArmIkResultParams` | `get_arm_ik_result()` | 双臂目标位姿求 14 维关节解（度，不发送运动） |
+| `state/get_arm_fk_result.py` | `GetArmFkResultSkill` | `GetArmFkResultParams` | `get_arm_fk_result()` | 给定 14 维关节计算双臂位姿（不读实时反馈） |
+| `manipulation/arm_ee_dual_timed.py` | `ArmEEDualTimedSkill` | `ArmEEDualTimedParams` | `send_arm_ee_world_timed` / `_local_timed` | 双臂单次末端位姿（双 planner 并发） |
+| `manipulation/arm_ee_local_relative_timed.py` | `ArmEELocalRelativeTimedSkill` | `ArmEELocalRelativeTimedParams` | 相对补偿 TimedCmd | 双臂末端 local 相对补偿 |
+| `motion/base_move_relative_jibot.py` | `BaseMoveRelativeJibotSkill` | `BaseMoveRelativeJibotParams` | `base_move_relative_jibot()` | JiBot 底盘相对移动 |
+| `motion/base_move_to_target_jibot.py` | `BaseMoveToTargetJibotSkill` | `BaseMoveToTargetJibotParams` | `base_move_to_target_jibot()` | JiBot 底盘绝对目标移动 |
+| `motion/base_pose_local.py` | `BasePoseLocalSkill` | `BasePoseLocalParams` | `send_base_pose(frame=LOCAL)` | 底盘相对位姿（适配器内部等到达） |
+| `motion/chassis_stop.py` | `ChassisStopSkill` | `ChassisStopParams` | `enable_vel_control_jibot()` | 底盘停止（切换速度控制权限） |
+| `motion/chassis_servo_calc.py` | `ChassisServoCalcSkill` | `ChassisServoCalcParams` | 无（纯计算） | 视觉偏差 → 位置增量 / 速度指令 |
+| `motion/chassis_servo_exec.py` | `ChassisServoExecSkill` | `ChassisServoExecParams` | `base_move_relative_jibot()` / `send_base_velocity_tick()` / `send_base_cmd_vel_tick()` | 伺服指令下发底盘（异步，等到达由节点做） |
+| `motion/chassis_servo_judge.py` | `ChassisServoJudgeSkill` | `ChassisServoJudgeParams` | 无（纯计算） | 收敛 / 继续 / 超限失败判决 |
+| `state/check_arrived_jibot.py` | `CheckArrivedJibotSkill` | `CheckArrivedJibotParams` | `check_arrived_jibot()` | JiBot 到达检查 |
+| `state/check_distance_to_target.py` | `CheckDistanceToTargetSkill` | `CheckDistanceToTargetParams` | 读黑板 / 状态 | 检查到目标距离 |
+| `motion/head_control_sdk.py` | `HeadControlSdkSkill` | `HeadControlSdkParams` | `control_head_sdk()` | 头部（SDK 直调） |
+| `state/get_head_pose.py` | `GetHeadPoseSkill` | `GetHeadPoseParams` | `get_head_pose()` | 获取头部姿态（yaw/pitch，度） |
+| `motion/set_head_pose.py` | `SetHeadPoseSkill` | `SetHeadPoseParams` | `set_head_pose()` | 设置头部姿态（yaw/pitch，度） |
+| `motion/leg_joint_sdk.py` | `LegJointSdkSkill` | `LegJointSdkParams` | `send_leg_joint_sdk()` | 下肢关节（SDK） |
+| `motion/leg_joint_timed.py` | `LegJointTimedSkill` | `LegJointTimedParams` | `send_leg_joint_timed()` | 下肢关节（TimedCmd，服务端 Ruckig） |
+| `motion/set_torso_joint.py` | `SetTorsoJointSkill` | `SetTorsoJointParams` | `set_torso_joint()` | 单帧4关节deg；不切模式、不插值、不等待 |
+| `motion/set_torso_pose.py` | `SetTorsoPoseSkill` | `SetTorsoPoseParams` | `set_torso_pose()` | 单帧[x,z,yaw,pitch]，m/deg；y/roll固定为0，无TF变换、不等待 |
+| `motion/timed_torso_joint.py` | `TimedTorsoJointSkill` | `TimedTorsoJointParams` | `timed_torso_joint()` | 4关节固定deg，MultiCmd planner3，返回规划时长，不等待 |
+| `motion/timed_torso_pose.py` | `TimedTorsoPoseSkill` | `TimedTorsoPoseParams` | `timed_torso_pose()` | [x,z,yaw,pitch]固定m/deg，MultiCmd planner2，不等待 |
+| `motion/timed_multi_command.py` | `TimedMultiCommandSkill` | `TimedMultiCommandParams` | `timed_multi_command()` | 一次提交一个躯干目标及至少一侧手臂目标。每臂可选择世界系位姿、局部系位姿或关节角，两臂位姿必须同系 |
+| `state/get_torso_joint.py` | `GetTorsoJointSkill` | `GetTorsoJointParams` | `get_torso_joint()` | 4关节反馈，固定deg，缓存新鲜度不保证 |
+| `motion/set_torso_joint_traj.py` | `SetTorsoJointTrajSkill` | `SetTorsoJointTrajParams` | `set_torso_joint_traj()` | SDK TorsoAPI同步轨迹，4维deg，自动插入当前起点、切MPC ArmOnly不恢复 |
+| `state/get_torso_pose.py` | `GetTorsoPoseSkill` | `GetTorsoPoseParams` | `get_torso_pose()` | waist_yaw_link相对base_link的当前TF，m/deg |
+| `state/get_torso_pose_initial.py` | `GetTorsoPoseInitialSkill` | `GetTorsoPoseInitialParams` | `get_torso_pose_initial()` | ROS初始目标，m/deg，服务不带frame |
+| `motion/reset_torso.py` | `ResetTorsoSkill` | `ResetTorsoParams` | `reset_torso()` | ROS复位请求接受结果，不等待到位 |
+| `motion/timed_torso_ruckig_params.py` | `TimedTorsoRuckigParamsSkill` | `TimedTorsoRuckigParams` | `timed_torso_ruckig_params()` | 四维pose/joint持久规划限制，ROS planner2/3，不发目标 |
+| `state/set_mpc_control_mode.py` | `SetMpcControlModeSkill` | `SetMpcControlModeParams` | `set_mpc_control_mode()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
+| `state/get_mpc_control_mode.py` | `GetMpcControlModeSkill` | `GetMpcControlModeParams` | `get_mpc_control_mode()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
+| `motion/torso_reset_sdk.py` | `TorsoResetSdkSkill` | `TorsoResetSdkParams` | `reset_torso_to_initial()` | 躯干复位（ROS Service） |
+| `manipulation/grasp_ring.py` | `GraspRingSkill` | `GraspRingParams` | `send_ee_pose`、SDK FK 与夹爪 ROS 话题 | 抓圆环：读位姿 → FK → 预抓 → 下抓 → 抬起 |
+| `manipulation/place_ring.py` | `PlaceRingSkill` | `PlaceRingParams` | 末端运动、反馈与夹爪 ROS 话题 | 放圆环 |
+| `manipulation/ring_real_action.py` | `RingRealActionSkill` | `RingRealActionParams` | 由传入的动作调用 | 在线程中执行实机圆环动作，支持协作取消 |
+| `manipulation/ring_real_carry.py` | `RingRealCarrySkill` | 无独立 Params | 通过传入的机器人对象控制 | 圆环搬运的手臂、躯干和底盘动作 |
+| `manipulation/ring_real_context.py` | `RingRealContext`（非 Skill） | 无 | 无 | 保存本轮抓取结果和左臂保持姿态 |
+| `manipulation/ring_real_place.py` | `RingRealPlaceSkill` | 无独立 Params | 通过传入的机器人对象控制 | 圆环放置、开爪、后撤和归位 |
+| `manipulation/ring_real_prepare.py` | `RingRealPrepareSkill` | 无独立 Params | 通过传入的机器人对象控制 | 圆环抓取前的躯干、夹爪、头部和手臂准备 |
+| `manipulation/vacuum_485.py` | `Vacuum485Skill` | `Vacuum485Params` | `adapters.vacuum_485` | 气泵继电器（吸/吹/断电） |
+| `manipulation/vacuum_control.py` | `VacuumControlSkill` | `VacuumControlParams` | `adapters.vacuum_control` | 气泵吸/放 |
+| `state/pressure_drop_detection.py` | `PressureDropDetectionSkill` | 同名 Params | 压力传感器 | 压力骤降检测 |
+| `manipulation/inference_control_skill.py` | `InferenceControlSkill` | `InferenceControlParams` | 外部推理服务 | VLA 推理控制 |
+| `utility/wait_seconds.py` | `WaitSecondsSkill` | `WaitSecondsParams` | 无（纯编排） | 等待指定秒数 |
+| `utility/wait_for_enter.py` | `WaitForEnterSkill` | `WaitForEnterParams` | 无（纯编排） | 等待人工按 Enter |
+| `manipulation/palletizing_line_mpc.py` | `PalletizingLineMpcSkill` | `PalletizingLineMpcParams` | `set_offline_trajectory` + `enable_offline_trajectory` | 码垛直线搬运（MPC 离线轨迹，默认 10 段） |
+| `manipulation/palletizing_line_mpc_restore.py` | `PalletizingLineMpcRestoreSkill` | `PalletizingLineMpcRestoreParams` | 继承原 MPC 调用；另调 `get_arm_joint_positions` + `get_leg_joint_positions` + `send_arm_joint_trajectory` + `send_leg_joint_command` | 搬运前记录双臂与下肢 18 关节，完成、失败或异常后恢复并读回验证；默认 `prepare_pose=False` |
+| `manipulation/palletizing_line_ik.py` | `PalletizingLineIkSkill` | `PalletizingLineIkParams` | `solve_ik` + `publish_arm_joint_setpoint`（逐帧）；预备姿态 `send_arm_joint_trajectory` | 码垛直线搬运（逐帧 IK，默认 `ik_rate=40 Hz`，默认 10 段直线；`approach_distance=0` 时 8 段） |
 
 `palletizing_line_ik` 的「10 段」是默认值：`build_palletizing_path()` 在 `approach_distance > 0` 时生成 10 段（含接近 `approach` 与撤离 `retreat` 两段）；`approach_distance=0` 时这两段不生成，只剩 8 段。路径段数随该参数变化，不是固定常量。
 
@@ -163,39 +151,25 @@ class HeadControlSdkSkill(SkillBase):
 
 `palletizing_line_mpc` 原技能仍只做 `set_offline_trajectory` + `enable_offline_trajectory`，结束还原由入口负责。`palletizing_line_mpc_restore` 通过继承复用同一搬运实现，在原技能的每个返回路径外增加 18 关节恢复；恢复命令之后必须重新读取双臂和下肢角度，超过 `restore_arm_tolerance_deg` / `restore_leg_tolerance` 即返回失败，不能把发送成功当作恢复到位。
 
-### manipulation 旧版技能
+### 旧版兼容模块
 
-旧版技能目录结构是「一个技能一个目录」（`skill.py` + 可选 `params.py`），基类不统一：部分继承 `SkillBase`，部分直接实现 `ISkill`，参数也有独立 dataclass。
+下表按当前模块位置列出旧接口。使用现有调用时，先核对各技能的参数与硬件能力。
 
-| 目录 | Skill 类 | 基类 | 说明 |
+| 模块路径 | Skill 类 | 基类 | 说明 |
 |---|---|---|---|
-| `arm_control/` | `ArmControlSkill` | `SkillBase` | 手臂关节轨迹（度），对齐 `test_arm_joint.py` |
-| `arm_trajectory/` | `ArmTrajectorySkill` | `ISkill` | 自定义关节名 + 时间点 + 角度表 |
-| `head_control/` | `HeadControlSkill` | `SkillBase` | 头部单步 |
-| `leg_control/` | `LegControlSkill` | `SkillBase` | 腿部控制 |
-| `leg_joint_control/` | `LegJointControlSkill` | `ISkill` | 腿部关节 |
-| `pick/` | `PickSkill` | `SkillBase` | 抓取（视觉可选） |
-| `place/` | `PlaceSkill` | `ISkill` | 放置 |
-| `pos_base_control/` | `PosBaseControlSkill` | `ISkill` | 本体系位姿 |
-| `pos_world_control/` | `PosWorldControlSkill` | `ISkill` | 世界系位姿 |
-| `simple_two_arm_publisher_joint/` | `TwoArmJointSweepSkill` | `ISkill` | 双臂关节扫掠 |
-| `simple_two_arm_publisher_local/` | `SimpleTwoArmPublisherLocalSkill` | `ISkill` | 双臂本体系发布（带自定义 IK 参数） |
-| `torso_pose_control/` | `TorsoPoseControlSkill` | `ISkill` | 躯干位姿序列 |
-| `two_arm_hand_pose_control/` | `TwoArmHandPoseControlSkill` | `ISkill` | 双臂手部位姿（带自定义 IK 参数） |
-| `vel_control/` | `VelControlSkill` | `ISkill` | 底盘速度 |
+| `motion/head_control.py` | `HeadControlSkill` | `SkillBase` | 头部单步 |
+| `motion/leg_control.py` | `LegControlSkill` | `SkillBase` | 腿部控制 |
+| `motion/leg_joint_control.py` | `LegJointControlSkill` | `ISkill` | 腿部关节 |
+| `motion/pos_base_control.py` | `PosBaseControlSkill` | `ISkill` | 本体系位姿 |
+| `motion/pos_world_control.py` | `PosWorldControlSkill` | `ISkill` | 世界系位姿 |
+| `motion/torso_pose_control.py` | `TorsoPoseControlSkill` | `ISkill` | 躯干位姿序列 |
+| `motion/vel_control.py` | `VelControlSkill` | `ISkill` | 底盘速度 |
+| `motion/chassis_velocity.py` | `ChassisVelocitySkill` | `SkillBase` | 短时底盘速度控制 |
+| `motion/move_to_pose.py` | `MoveToPoseSkill` | — | 旧运动接口，依赖已移除的 `IMotionSkill` |
+| `perception/camera_capture.py` | `CameraCaptureSkill` | `ISkill` | 旧相机取帧入口 |
 
-### 新旧架构对比
+在新增技能所属的领域目录下创建模块，通过具体模块导入技能类与参数类。
 
-| 方面 | `refactored_sdk/`（新） | `manipulation/` `motion/`（旧） |
-|---|---|---|
-| 基类 | 统一 `SkillBase` | 部分 `SkillBase`，部分自定义 `ISkill` |
-| 硬件路径 | 按技能选择 SDK、TimedCmd、话题、服务或纯计算 | 混合 ROS 话题 / 服务 / SDK |
-| 参数 | `@dataclass Params(SkillParams)` | 各自定义 |
-| 目录结构 | 扁平，一文件一技能 | 嵌套，一技能一目录 |
-| 对应节点 | `orchestration/nodes/` 统一薄封装 | 部分在 `nodes/`，部分自建 |
-| 使用场景 | `refactored_sdk_atomic_v1` / `_arm_v1` | `studio_smoke_v1` |
-
-**新技能一律写进 `refactored_sdk/`。**
 
 ## 04.03 参数说明
 
@@ -220,17 +194,10 @@ class HeadControlSdkSkill(SkillBase):
 | | `focus_ee` / `focus_z` | `bool` | `False` | 是否抢占笛卡尔 / Z 轴跟踪焦点 |
 | | `prepare_arm_control` / `release_arm_control` | `bool` | `True` | 是否自动做手臂外部控制前置 / 收尾 |
 | | `timeout` | `float` | `30.0` | |
-| `ArmEESingleTimedParams` | `side` | `str` | `'left'` | `left` / `right` |
-| | `frame` | `str` | `'world'` | |
-| | `pose` | `List[float]` | 6 维默认姿态 | 度 |
-| | `desire_time` | `float` | `3.0` | |
 | `ArmEEBurstTimedParams` | `side` / `frame` | `str` | `'left'` / `'world'` | |
 | | `waypoints` | `List[List[float]]` | 内置默认航点 | 逐点连发 |
 | `ArmEELocalRelativeTimedParams` | `offset_x` / `offset_y` / `offset_z` | `float` | 见 manifest | local 相对偏移 |
 | | `fixed_yaw` / `fixed_pitch` / `fixed_roll` | `float` | `0.0` / `-90.0` / `0.0` | 姿态锁死值 |
-| `ArmEEOfflineTrajParams` | `traj` | `List[List[float]]` | — | 轨迹点 |
-| | `times` | `List[float]` | — | 时间戳 |
-| | `total_time` | `float` | — | 总时长 |
 
 **SDK 轨迹族**
 
@@ -418,7 +385,7 @@ while not skill.is_finished():
 
 ```python
 from adapters.hardware.factory import HardwareFactory
-from skills.atomic.refactored_sdk.head_control_sdk import (
+from skills.motion.head_control_sdk import (
     HeadControlSdkParams, HeadControlSdkSkill,
 )
 
@@ -448,7 +415,7 @@ finally:
 
 ```python
 import time
-from skills.atomic.refactored_sdk.wait_seconds import (
+from skills.utility.wait_seconds import (
     WaitSecondsParams, WaitSecondsSkill,
 )
 
@@ -469,13 +436,13 @@ while not skill.is_finished():
 
 ```text
 1. 先确认 hardware 有没有对应能力（send_*_sdk / send_*_timed / send_*）。
-2. 在 skills/atomic/refactored_sdk/ 新增 xxx.py，继承 SkillBase。
+2. 在对应领域目录 `skills/<domain>/` 新增 `xxx.py`，继承 SkillBase。
 3. 定义 @dataclass XxxParams(SkillParams)，字段带默认值。
 4. on_execute() 里 getattr(self.hardware, "method", None) 取方法并调用。
    不要自己写 rospy.Publisher / ServiceProxy。
 5. 要放进行为树，再去 orchestration/nodes/ 写一个薄节点
    （负责 JSON 参数解析 + py_trees 状态转换）。
-6. 不要往 skills/atomic/refactored_sdk/__init__.py 加聚合导入 ——
+6. 领域包的 `__init__.py` 避免聚合导入 ——
    行为树构建阶段会并行 import 叶子节点模块，聚合导入会放大 import 锁竞争，
    某些 Python 版本/线程时序下触发 _DeadlockError。
 ```

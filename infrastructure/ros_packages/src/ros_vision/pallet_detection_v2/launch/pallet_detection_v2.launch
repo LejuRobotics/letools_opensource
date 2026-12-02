@@ -1,6 +1,6 @@
 <launch>
     <!-- 木托盘台面坐标系：彩色 + 深度 + camera_info → /pallet_v2/detection -->
-    <!-- 算法在 LeTools 的 skills/atomic/perception/pallet_detect/ 里 -->
+    <!-- 算法在 LeTools 的 skills/perception/pallet_detect/ 里 -->
 
     <arg name="image_color"   default="/camera/color/image_raw"/>
     <arg name="image_depth"   default="/camera/depth/image_raw"/>
@@ -20,7 +20,7 @@
          它定死**面内转角种子 θ0**；给错**明确偏 90°** 且不报错，换场景必须确认。
          ⚠️ **不能改成"两个候选都试、用残差挑"**：关键点四边形的宽高比 ≈ 1，
          "哪条边是长边"在框上不可分，靠数据投票会让同一场景不同帧投出不同结果。见
-         skills/atomic/perception/pallet_detect/solve_edges._seed_from_long_side。 -->
+         skills/perception/pallet_detect/solve_edges._seed_from_long_side。 -->
     <arg name="long_side_parallel" default="false"/>
 
     <!-- 法向：空串 = 从 TF 查（部署默认）。给 "x,y,z" 则直接用、不查 TF。

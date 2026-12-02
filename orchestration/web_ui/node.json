@@ -427,13 +427,67 @@
         "drag": false,
         "children": [
           {
+            "name": "WaitSeconds",
+            "label": "等待(秒)",
+            "parentName": "studio_smoke",
+            "inputs": [
+              {
+                "key": "duration_sec",
+                "label": "等待秒数",
+                "purpose": "CUSTOM",
+                "type": "float",
+                "order": 1
+              },
+              {
+                "key": "settle_time",
+                "label": "额外等待秒数，与duration_sec相加",
+                "purpose": "CUSTOM",
+                "type": "float",
+                "order": 2
+              }
+            ],
+            "order": 1,
+            "drag": true,
+            "initBoard": [],
+            "readBoard": [],
+            "writeBoard": [],
+            "children": []
+          },
+          {
+            "name": "SetHeadPose",
+            "label": "设置头部姿态",
+            "parentName": "studio_smoke",
+            "inputs": [
+              {
+                "key": "yaw",
+                "label": "yaw（deg）。",
+                "purpose": "CUSTOM",
+                "type": "float",
+                "order": 1
+              },
+              {
+                "key": "pitch",
+                "label": "pitch（deg）。",
+                "purpose": "CUSTOM",
+                "type": "float",
+                "order": 2
+              }
+            ],
+            "order": 2,
+            "drag": true,
+            "initBoard": [],
+            "readBoard": [],
+            "writeBoard": [],
+            "children": []
+          },
+          {
             "name": "ChassisShortMove",
             "label": "底盘短动",
             "parentName": "studio_smoke",
             "inputs": [
               {
                 "key": "vx",
-                "label": "m/s",
+                "label": "m/s（对齐 test_cmd_vel_base 前进）",
                 "purpose": "CUSTOM",
                 "type": "float",
                 "order": 1
@@ -460,56 +514,10 @@
                 "order": 4
               }
             ],
-            "order": 1,
-            "drag": true,
-            "initBoard": [],
-            "readBoard": [],
-            "writeBoard": [],
-            "children": []
-          },
-          {
-            "name": "WaitForEnter",
-            "label": "按Enter继续",
-            "parentName": "studio_smoke",
-            "inputs": [
-              {
-                "key": "message",
-                "label": "暂停时的提示信息",
-                "purpose": "CUSTOM",
-                "type": "string",
-                "order": 1
-              }
-            ],
-            "order": 2,
-            "drag": true,
-            "initBoard": [],
-            "readBoard": [],
-            "writeBoard": [],
-            "children": []
-          },
-          {
-            "name": "MoveArmBaseJointTrajectories",
-            "label": "手臂关节轨迹运动",
-            "parentName": "studio_smoke",
-            "inputs": [
-              {
-                "key": "use_board_trajectory",
-                "label": "true 时用黑板末帧走 arm_control",
-                "purpose": "CUSTOM",
-                "type": "string",
-                "order": 1
-              }
-            ],
             "order": 3,
             "drag": true,
             "initBoard": [],
-            "readBoard": [
-              {
-                "key": "ArmJointTrajectories",
-                "remark": "times + q_frames（度）",
-                "type": "dict"
-              }
-            ],
+            "readBoard": [],
             "writeBoard": [],
             "children": []
           },
@@ -526,15 +534,15 @@
                 "order": 1
               },
               {
-                "key": "yaw_rad",
-                "label": "smoke 模式 yaw（弧度）",
+                "key": "yaw_deg",
+                "label": "smoke 模式 yaw（度）",
                 "purpose": "CUSTOM",
                 "type": "float",
                 "order": 2
               },
               {
-                "key": "pitch_rad",
-                "label": "smoke 模式 pitch（弧度）",
+                "key": "pitch_deg",
+                "label": "smoke 模式 pitch（度）",
                 "purpose": "CUSTOM",
                 "type": "float",
                 "order": 3
@@ -578,6 +586,26 @@
                 "type": "list"
               }
             ],
+            "writeBoard": [],
+            "children": []
+          },
+          {
+            "name": "WaitForEnter",
+            "label": "按Enter继续",
+            "parentName": "studio_smoke",
+            "inputs": [
+              {
+                "key": "message",
+                "label": "暂停时的提示信息",
+                "purpose": "CUSTOM",
+                "type": "string",
+                "order": 1
+              }
+            ],
+            "order": 5,
+            "drag": true,
+            "initBoard": [],
+            "readBoard": [],
             "writeBoard": [],
             "children": []
           }

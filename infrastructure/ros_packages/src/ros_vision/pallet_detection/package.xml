@@ -5,7 +5,7 @@
   <description>
     木托盘台面坐标系检测：彩色图 + 对齐深度图 → /pallet/detection。
 
-    算法核心在 LeTools 的 skills/atomic/perception/pallet_detect/（纯函数，
+    算法核心在 LeTools 的 skills/perception/pallet_detect/（纯函数，
     不 import ROS）；本包只是把它接到话题上。
 
     ⚠️ 上游还要有 pallet_detection_msgs（同一个工作区里编译）。

@@ -10,16 +10,15 @@
 | 文件 | 类名 | 对应 Skill | 场景使用 |
 |------|------|-----------|---------|
 | `timed_arm_joint.py` | `TimedArmJoint` | `timed_arm_joint` | `instructional_case_02` 阶段 1、`03` 各阶段、`05` 快照 |
-| `arm_joint_traj_sdk_move.py` | `ArmJointTrajSdkMove` | `arm_joint_traj_sdk` | `atomic_v1`、`arm_v1`、`instructional_case_02` 阶段 2–5、`05` 快照 |
+| `arm_joint_traj_sdk_move.py` | `ArmJointTrajSdkMove` | `arm_joint_traj_sdk` | `arm_v1`、`instructional_case_02` 阶段 2–5、`05` 快照 |
 | `arm_reset_sdk_move.py` | `ArmResetSdkMove` | `arm_reset_sdk` | `arm_v1` |
-| `move_arm_base_joint_trajectories.py` | `MoveArmBaseJointTrajectories` | 旧版 arm_control | `smoke_v1` |
 
 ### 底盘
 
 | 文件 | 类名 | 对应 Skill | 场景使用 |
 |------|------|-----------|---------|
-| `base_pose_local_move.py` | `BasePoseLocalMove` | `base_pose_local` | `atomic_v1` |
-| `chassis_short_move.py` | `ChassisShortMove` | `chassis_velocity` (旧版) | `smoke_v1` |
+| `base_pose_local_move.py` | `BasePoseLocalMove` | `base_pose_local` | `jibot_nav_v1_sim` |
+| `chassis_short_move.py` | `ChassisShortMove` | `chassis_velocity` (旧版) | — |
 | `base_move_relative_jibot_move.py` | `BaseMoveRelativeJibotMove` | `base_move_relative_jibot_sdk` | `instructional_case_04`、`05` 快照等 |
 | `node_enable_vel_control.py` | `NodeEnableVelControl` | 无（直接调用权限接口） | `instructional_case_04`、`05` 快照等 |
 
@@ -28,10 +27,10 @@
 | 文件 | 类名 | 对应 Skill | 场景使用 |
 |------|------|-----------|---------|
 | `set_head_pose.py` | `SetHeadPose` | `set_head_pose` | `instructional_case_01` 至 `05`、`grasp_mtbf` |
-| `head_control_sdk_move.py` | `HeadControlSdkMove` | `head_control_sdk` | `atomic_v1`、`jibot_nav_v1` 等 |
+| `head_control_sdk_move.py` | `HeadControlSdkMove` | `head_control_sdk` | `jibot_nav_v1` 等 |
 | `move_head.py` | `MoveHead` | 旧版 head_control | **未使用** ❌ |
-| `leg_joint_sdk_move.py` | `LegJointSdkMove` | `leg_joint_sdk` | `atomic_v1` |
-| `leg_short_move.py` | `LegShortMove` | `leg_control` (旧版) | `smoke_v1` |
+| `leg_joint_sdk_move.py` | `LegJointSdkMove` | `leg_joint_sdk` | `jibot_nav_v1`、`jibot_nav_v1_sim` 等 |
+| `leg_short_move.py` | `LegShortMove` | `leg_control` (旧版) | — |
 
 ### 通用 TimedCmd
 
@@ -45,8 +44,8 @@
 | 文件 | 类名 | 对应 Skill | 场景使用 |
 |------|------|-----------|---------|
 | `wait_for_enter.py` | `WaitForEnter` | `wait_for_enter` | 全部场景 |
-| `wait_seconds.py` | `WaitSeconds` | `wait_seconds` | `atomic_v1`、`instructional_case_01`、`02`、`03`、`05`（含手臂独立等待与案例间 2 秒等待） |
-| `async_decorator.py` | `Async` | 无（装饰器） | `atomic_v1` |
+| `wait_seconds.py` | `WaitSeconds` | `wait_seconds` | `instructional_case_01`、`02`、`03`、`05`（含手臂独立等待与案例间 2 秒等待） |
+| `async_decorator.py` | `Async` | 无（装饰器） | `haicheng_box_internal` |
 
 ### 示教场景返回边界
 

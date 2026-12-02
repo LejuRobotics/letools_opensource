@@ -16,7 +16,7 @@ Node（继承 Behaviour）      ← 「动作在行为树里的一次实例」�
 
 | 层 | 代码位置 | 基类 | 输入 | 输出 | 是否知道行为树 |
 |---|---|---|---|---|---|
-| Skill | `skills/atomic/refactored_sdk/<feature>.py` | `SkillBase`（实现 `ISkill`） | `SkillParams` | `Result` + `is_finished()` | **不知道**（零 py_trees 依赖） |
+| Skill | `skills/<domain>/<feature>.py` | `SkillBase`（实现 `ISkill`） | `SkillParams` | `Result` + `is_finished()` | **不知道**（零 py_trees 依赖） |
 | Node | `orchestration/nodes/<feature>_move.py` | `BaseAction`（`orchestration.nodes.base_node`，继承 `py_trees.behaviour.Behaviour`） | `(name, label, namespace, params)` dict | `py_trees.common.Status` | 知道 |
 | 场景 | `orchestration/scenarios/<场景>/py_tree.json` | — | — | — | 就是它 |
 
@@ -108,7 +108,7 @@ def update(self):
 ① adapters 层确认能力存在
    hw.control_head_sdk(yaw=0, pitch=0) 已在 → 无需改 adapters
 
-② 写 Skill：skills/atomic/refactored_sdk/head_control_sdk.py
+② 写 Skill：skills/motion/head_control_sdk.py
    （若已有同类技能，直接复用，跳到 ③）
 
 ③ 写 Node：orchestration/nodes/head_control_sdk_move.py
@@ -127,7 +127,7 @@ def update(self):
 关键点：
 
 - **`name` 写类名**（`HeadControlSdkMove`），工厂会把它解析成 `orchestration/nodes/head_control_sdk_move.py` —— 索引构建时同时注册 snake_case 与 PascalCase 两种键（`_snake_to_pascal`）。
-- **不要往 `skills/atomic/refactored_sdk/__init__.py` 加聚合导入**：行为树构建阶段会并行 import 叶子节点模块，聚合导入会放大 import 锁竞争，某些 Python 版本/线程时序下触发 `_DeadlockError`。
+- **不要往 `skills/<domain>/__init__.py` 加聚合导入**：行为树构建阶段会并行 import 叶子节点模块，聚合导入会放大 import 锁竞争，某些 Python 版本/线程时序下触发 `_DeadlockError`。
 - 参数在 `@define_manifest` 里声明一次，前端节点面板与运行时校验都读它；`params=[...]` 的 `default` 类型要写成字符串（如 `"0.0"`），JSON 里 `value` 也是字符串。
 
 ## 10.05 三层与三条控制路径的交叉
@@ -147,7 +147,7 @@ def update(self):
 result = getattr(self.hardware, "send_arm_ee_world_timed", None)
 ```
 
-`refactored_sdk/` 目录名下**同时**存在 `_sdk` 技能、`_timed` 技能和标准接口技能（`arm_ee_pose_jibot.py` 走 `send_ee_pose`）—— 目录名不代表路径。因此：
+同一个技能领域可包含 `_sdk` 技能、`_timed` 技能和调用标准接口的技能。沿技能调用的适配器方法确定实际控制路径。
 
 > **先按本篇定层级（Skill / Node / 场景），再按 `09` 在那个 Skill 里定路径。**
 

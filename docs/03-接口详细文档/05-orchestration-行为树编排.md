@@ -260,9 +260,9 @@ python3 orchestration/main.py --dry-run --tick-once
 python3 orchestration/main.py
 
 # 指定场景
-python3 orchestration/main.py \
-  --tree orchestration/scenarios/scenarios_internal/refactored_sdk_atomic_v1/py_tree.json \
-  --board orchestration/scenarios/scenarios_internal/refactored_sdk_atomic_v1/board.json
+python3 apps/test_upper_init/run_behavior_tree_json.py \
+  --scenario orchestration/scenarios/instructional_case_05 \
+  --dry-run --tick-once
 ```
 
 命令行参数：
@@ -297,7 +297,7 @@ python3 orchestration/main.py \
 
 ### 新建场景标准流程
 
-1. **复制基础模板**：复制 `studio_smoke_v1` 或 `refactored_sdk_atomic_v1`，不要直接改产线真机树。
+1. **复制基础模板**：用 `instructional_case_01` 的 JSON 配置作为起点。
 2. **配置黑板参数**：改 `board.json` 的 Tag ID、位姿目标、几何尺寸。
 3. **编排主树**：调整 `py_tree.json` 的 `childs` 顺序，确认每个 `name` 都已实现。
 4. **抽离重复逻辑**：多次复用的段落写进 `py_tree_child.json`。
@@ -306,7 +306,7 @@ python3 orchestration/main.py \
 
 ### 新增一个动作节点（三层）
 
-1. **技能**：`skills/atomic/refactored_sdk/<feature>.py` 定义 `<Feature>Params` 与 `<Feature>Skill`（见 `04-skills-原子技能.md`）。
+1. **技能**：`skills/<domain>/<feature>.py` 定义 `<Feature>Params` 与 `<Feature>Skill`（见 `04-skills-原子技能.md`）。
 2. **节点**：`orchestration/nodes/<feature>_move.py` 继承 `BaseAction`，实现 `<Feature>Move`。
 3. **JSON**：场景里 `"name": "<Feature>Move"`。
 
@@ -383,7 +383,7 @@ JSON                               Node                             Skill
 
 ```
 □ 1. 创建原子技能
-     skills/atomic/refactored_sdk/<功能名>.py
+     skills/<domain>/<功能名>.py
        ├── <功能名>Params(SkillParams)   ← dataclass，字段 = 可传参数
        └── <功能名>Skill(SkillBase)
              ├── on_initialize() → 校验参数

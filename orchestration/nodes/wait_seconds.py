@@ -49,7 +49,7 @@ class WaitSeconds(BaseAction):
         # （场景里是 `86400`）就**必然**超时退化成 FAILURE ——
         # `Parallel(success_on_one)` 于是把整棵树判 FAILURE，`start_all.sh`
         # 跟着收摊。现场表现就是"跑着跑着自己退出了"。
-        # 实测（`skills/atomic/refactored_sdk/wait_seconds.py`）：
+        # 实测（`skills/utility/wait_seconds.py`）：
         #   duration=86400 timeout=120   -> execute 返回 fail("Timeout") + ERROR 日志
         #   duration=86400 timeout=86400 -> ok
         try:

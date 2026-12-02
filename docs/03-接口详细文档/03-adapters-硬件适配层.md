@@ -73,14 +73,13 @@ hw.shutdown()
 | 标准 | `send_arm_ee_joint_space` | `send_arm_ee_joint_space(left_joints_7, right_joints_7) -> Result` | 双臂关节空间（`frame=5`，不做 IK） | `ArmControlMixin` |
 | 标准 | `send_arm_joint_trajectory` | `send_arm_joint_trajectory(positions[14], time_sec=0.0) -> Result` | 双臂 14 关节轨迹，**阻塞等待到位** → `/kuavo_arm_traj` | `IHardware` / `ArmControlMixin` |
 | 标准 | `publish_arm_joint_setpoint` | `publish_arm_joint_setpoint(positions_deg[14]) -> Result` | 双臂 14 关节设定点，**非阻塞**，只发布不等待到位 → `/kuavo_arm_traj` | `IHardware` / `ArmControlMixin` |
-| 标准 | `send_joint_trajectory` | `send_joint_trajectory(joint_names, time_points, joint_angles_list) -> Result` | 自定义关节名/时间点的多段轨迹 | `ArmControlMixin` |
 | 标准 | `arm_reset` | `arm_reset() -> Result` | 手臂归位，自动处理 MPC 模式设置与恢复 | `ArmSDKManager` |
 | SDK | `send_arm_joint_positions_sdk` | `send_arm_joint_positions_sdk(joint_angles[14]) -> Result` | 单次关节位置，需上层 100Hz 循环 | `SDKControlMixin` |
 | SDK | `send_arm_joint_traj_sdk` | `send_arm_joint_traj_sdk(joint_traj, total_time=3.0) -> Result` | 14 关节多关键点轨迹 | `SDKControlMixin` |
 | Timed | `send_arm_ee_world_timed` | `send_arm_ee_world_timed(left_pose[6], right_pose[6], desire_time=3.0) -> Result` | 双臂末端世界系 TimedCmd（planner 4+5） | `TimedCommandMixin` |
 | Timed | `send_arm_ee_local_timed` | `send_arm_ee_local_timed(left_pose[6], right_pose[6], desire_time=3.0) -> Result` | 双臂末端本体系 TimedCmd（planner 6+7） | `TimedCommandMixin` |
-| Timed | `send_left_arm_ee_world_timed` / `send_right_arm_ee_world_timed` | `send_timed_*_arm_ee_world(pose[6], desire_time=3.0) -> Result` | 单臂末端世界系 | `TimedCommandMixin` |
-| Timed | `send_left_arm_ee_local_timed` / `send_right_arm_ee_local_timed` | `send_timed_*_arm_ee_local(pose[6], desire_time=3.0) -> Result` | 单臂末端本体系 | `TimedCommandMixin` |
+| Timed | `send_left_arm_ee_world_timed` / `send_right_arm_ee_world_timed` | `send_*_arm_ee_world_timed(pose[6], desire_time=3.0) -> Result` | 单臂末端世界系 | `TimedCommandMixin` |
+| Timed | `send_left_arm_ee_local_timed` / `send_right_arm_ee_local_timed` | `send_*_arm_ee_local_timed(pose[6], desire_time=3.0) -> Result` | 单臂末端本体系 | `TimedCommandMixin` |
 | Timed | `send_timed_left_arm_joint` / `send_timed_right_arm_joint` | `send_timed_*_arm_joint(joint_angles[7], desire_time) -> Result` | 单臂 7 关节 TimedCmd | `IHardware` / `TimedCommandMixin` |
 | Timed | `send_timed_multi_commands` | `send_timed_multi_commands(commands: List[dict], is_sync=False) -> Result` | 多规划器并发 TimedCmd，每项含 `planner_index` / `desire_time` / `cmd_vec` | `IHardware` / `TimedCommandMixin` |
 

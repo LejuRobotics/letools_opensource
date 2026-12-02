@@ -5,7 +5,7 @@
 
 轮臂末端独立控制 - 双臂单次末端位姿（planner 4+5/6+7），躯干/底盘保持不动。
 
-对齐 test_arm_ee_single_timed.py：
+执行顺序：
   set_control_mode(3) → focus_ee=False → 手臂不复位 → send_arm_ee_*_timed → set_arm_control_mode(0) 释放末端保持
 
 【前置条件】

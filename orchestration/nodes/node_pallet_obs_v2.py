@@ -388,7 +388,7 @@ def parse_pallet_message(msg) -> Optional[dict]:
 # 那个函数的 docstring 自己写着：「这段判据在同一个文件上已经回归过两次
 # （容差误拒正常点击、`det≈0` 与镜面共用一句话）」。再抄一份就是第三次。
 #
-# 而且它就在 `skills/atomic/perception/pallet_servo/algorithm.py` 里 ——
+# 而且它就在 `skills/perception/pallet_servo/algorithm.py` 里 ——
 # **本文件已经 import 了同一个模块的 `parse_bool_param`**，把它加进那个 import
 # 列表即可，一行新 import 都不用。
 def handedness_bad(T: np.ndarray) -> Optional[str]:

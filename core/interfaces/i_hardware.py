@@ -488,62 +488,6 @@ class IHardware(ABC):
         pass
 
     @abstractmethod
-    def send_timed_left_arm_ee_world(self, pose: List[float], desire_time: float = 3.0) -> Result:
-        """
-        发送带时间参数的左臂末端世界系位姿指令 (planner_index=4, 6D)。
-
-        :param pose: 末端位姿 [x, y, z, yaw, pitch, roll]
-            位置：米；姿态：用户单位（由 angle_unit 配置决定，默认度）
-        :param desire_time: 期望执行时间（秒）
-        :return: Result，包含实际执行时间
-
-        .. note:: 角度单位由适配器的 ``angle_unit`` 配置决定，默认为度（deg）。Pose6D 对象内部始终使用弧度。
-        """
-        pass
-
-    @abstractmethod
-    def send_timed_right_arm_ee_world(self, pose: List[float], desire_time: float = 3.0) -> Result:
-        """
-        发送带时间参数的右臂末端世界系位姿指令 (planner_index=5, 6D)。
-
-        :param pose: 末端位姿 [x, y, z, yaw, pitch, roll]
-            位置：米；姿态：用户单位（由 angle_unit 配置决定，默认度）
-        :param desire_time: 期望执行时间（秒）
-        :return: Result，包含实际执行时间
-
-        .. note:: 角度单位由适配器的 ``angle_unit`` 配置决定，默认为度（deg）。Pose6D 对象内部始终使用弧度。
-        """
-        pass
-
-    @abstractmethod
-    def send_timed_left_arm_ee_local(self, pose: List[float], desire_time: float = 3.0) -> Result:
-        """
-        发送带时间参数的左臂末端局部系位姿指令 (planner_index=6, 6D)。
-
-        :param pose: 末端位姿 [x, y, z, yaw, pitch, roll]
-            位置：米；姿态：用户单位（由 angle_unit 配置决定，默认度）
-        :param desire_time: 期望执行时间（秒）
-        :return: Result，包含实际执行时间
-
-        .. note:: 角度单位由适配器的 ``angle_unit`` 配置决定，默认为度（deg）。Pose6D 对象内部始终使用弧度。
-        """
-        pass
-
-    @abstractmethod
-    def send_timed_right_arm_ee_local(self, pose: List[float], desire_time: float = 3.0) -> Result:
-        """
-        发送带时间参数的右臂末端局部系位姿指令 (planner_index=7, 6D)。
-
-        :param pose: 末端位姿 [x, y, z, yaw, pitch, roll]
-            位置：米；姿态：用户单位（由 angle_unit 配置决定，默认度）
-        :param desire_time: 期望执行时间（秒）
-        :return: Result，包含实际执行时间
-
-        .. note:: 角度单位由适配器的 ``angle_unit`` 配置决定，默认为度（deg）。Pose6D 对象内部始终使用弧度。
-        """
-        pass
-
-    @abstractmethod
     def set_ruckig_planner_params(self, planner_index: int,
                                   is_sync: bool,
                                   velocity_max: List[float],

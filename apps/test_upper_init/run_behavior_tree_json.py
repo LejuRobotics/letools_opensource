@@ -67,7 +67,7 @@ def _load_board_into_blackboard(blackboard_client, board_path: str):
         return
 
     # 兼容两种 board 结构：
-    # 1) 扁平 dict（如 studio_smoke_v1/refactored_sdk_atomic_v1）—— 顶层键直接进黑板
+    # 1) 扁平 dict（如 instructional_case_03）—— 顶层键直接进黑板
     # 2) 分组 list（顶层是「组名 → 带 key/remark/type/value 的条目数组」）
     try:
         with open(board_path, "r", encoding="utf-8") as f:

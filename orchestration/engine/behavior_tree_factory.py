@@ -1160,6 +1160,8 @@ class BehaviorTreeFactory:
             override_params: 覆盖参数，传递给子节点
         """
         child_nodes = [None] * len(child_configs)  # 预分配列表，保持顺序
+        # 先注册旧技能导入路径，避免工作线程同时首次加载 skills。
+        importlib.import_module("skills")
 
         # 使用线程池并行构建 (传递 override_params)
         with ThreadPoolExecutor(max_workers=min(len(child_configs), 8)) as executor:

@@ -4,7 +4,7 @@
 
 **分层**（架构硬约束，与托盘那条链同构）：
 
-    skills/atomic/perception/carton_detect/obb_decoder.py
+    skills/perception/carton_detect/obb_decoder.py
                               纯函数、零状态、**不 import ROS / ultralytics** ← 算法核心
     carton_obb_detect.py      本文件：只做搬运（订阅 / 推理 / 出队 / 填消息 / 发布）
 
