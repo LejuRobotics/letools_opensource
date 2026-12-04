@@ -1,0 +1,4 @@
+# Add to the GPU server's OpenPI .venv after uv sync.
+# Model, Torch and CUDA dependencies come from the matching OpenPI project.
+PyYAML>=6,<7
+pyzmq>=25,<28

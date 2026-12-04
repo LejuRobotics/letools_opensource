@@ -1,14 +1,14 @@
 {
   "_使用说明": {
     "入口": "apps/test_upper_init/run_behavior_tree_json.py --scenario orchestration/scenarios/grasp_ring_pick_place_real；独立入口也支持读取本配置。",
-    "流程": "prepare预抓取 → grasp抓取 → carry搬运 → place放置及归位。",
+    "流程": "prepare预抓取 → grasp抓取 → carry搬运 → place放置及归位。循环各轮返程复用第一轮准备动作前记录的底盘起点和朝向，重新启动行为树时重新记录。",
     "选择": "inference_backend: act、pi05 或 skip；place_backend: standard 或 real_ring。ACT真机后端使用 act_runtime 的独立模型。",
     "执行": "通用启动器正常模式会执行真实运动；--dry-run --tick-once 仅测试加载。各参数仍受程序和机器人URDF检查。",
     "硬编码": "底盘加减速系数、部分反馈检查、头部单次25度限制及PI05其他部署参数仍在代码或部署YAML中。",
     "单位": "未特别说明时长度为米，关节及姿态角度为度，时间为秒。",
     "record_runtime": "是否保留圆环阶段日志和结果，默认false；false使用流程结束后清理的临时交接文件，true保存在runtime/grasp_ring_pick_place_real。SDK等组件自身日志由各自配置控制。",
     "data_type": "类型写在各段 _说明 和顶层 _data_type 中，供阅读；不改变运行时校验。int 为整数，float 为浮点数（可带小数），bool 为 true/false，string 为带双引号的文本，array<float> 为数值数组，array<array<float>> 为多组数值数组。关节角度和速度等数值按 float 标注，即使部分默认值写作整数也可使用小数。",
-    "transition_timing": "场景阶段交接的确认窗口，单位秒；正常双臂收尾三段合计0.3秒，归位三段合计0.2秒；服务调用、采样间隔及实际稳定等待另计。切换前后发送不提供下位机缓存回读确认。"
+    "transition_timing": "场景阶段交接确认窗口，单位秒；预抓取及搬运双臂收尾三段合计0.25秒，归位三段合计0.2秒；实际反馈、服务及调度等待另计。切换前后发送不提供下位机缓存回读确认。"
   },
   "_路径说明": {
     "deployment_root": "[data_type: string] LeTools 主仓库根目录；点号 . 表示当前仓库，场景中其他相对路径以此为基准。",
@@ -87,10 +87,11 @@
     "grasp.effort_detector.handoff_max_opening_change_percent": "float",
     "grasp.effort_detector.min_position_percent": "float",
     "grasp.effort_detector.direction": "string",
-    "grasp.position_detector": "object",
+    "grasp.position_detector": "[data_type: object] 模型闭合目标保持 hold_s 秒，右爪实测闭合超过 min_measured_closure_percent 且最近 hold_s 秒最大值与最小值之差不超过 range_percent 个百分点，同时要求新鲜反馈和有效夹爪状态。目标明显上升重新计时，明显回落等待下一次闭合。",
     "grasp.position_detector.enabled": "bool",
     "grasp.position_detector.min_percent": "float",
     "grasp.position_detector.max_percent": "float",
+    "grasp.position_detector.min_measured_closure_percent": "float",
     "grasp.position_detector.range_percent": "float",
     "grasp.position_detector.hold_s": "float",
     "grasp.position_detector.handoff_max_opening_change_percent": "float",
@@ -100,11 +101,11 @@
     "carry.base_local_m_deg": "array<float>",
     "carry.max_stage_s": "int",
     "carry.return_to_grasp": "bool",
-    "carry.posture_observation_s": "float",
     "place": "object",
     "place.ee_endpoint_hold_s": "float",
     "pi05_registered_publishers": "object<array<string>>",
     "place.move_duration_s": "float",
+    "place.hold_torso_during_forward": "bool",
     "place.open_percent": "float",
     "place.retreat_m": "float",
     "place.retreat_pitch_offset_deg": "float",
@@ -121,6 +122,7 @@
     "integrated": "object",
     "integrated.head_yaw_pitch_deg": "array<float>",
     "integrated.base_linear_speed_m_s": "float",
+    "integrated.parallel_initial_and_base": "bool",
     "integrated.base_angular_speed_rad_s": "float",
     "integrated.place_forward_m": "float",
     "integrated.place_height_m": "float",
@@ -142,6 +144,7 @@
     "integrated.carry_torso_speed_deg_s": "float",
     "integrated.base_backward_m": "float",
     "integrated.base_forward_m": "float",
+    "integrated.base_return_position_tolerance_m": "float",
     "integrated.place_height_mode": "string",
     "pi05_sdk": "string",
     "relocatable_paths": "bool",
@@ -155,11 +158,11 @@
     "pi05_runtime.control_rate_hz": "int",
     "pi05_runtime.max_episode_steps": "int",
     "pi05_runtime.task_prompt": "string",
+    "pi05_runtime.server_host": "string",
     "runtime_config": "bool",
     "inference_backend": "string",
     "place_backend": "string",
     "real_ring_options": "object",
-    "real_ring_options.keep_claws_current": "bool",
     "real_ring_options.hold_left_current": "bool",
     "real_ring_options.no_soft_pause": "bool",
     "real_ring_options.allow_held_object": "bool",
@@ -191,7 +194,27 @@
     "transition_timing.home_torso_endpoint_s": "float",
     "transition_timing.base_endpoint_s": "float",
     "transition_timing.base_stop_stream_s": "float",
-    "claw_task.release_settle_s": "float"
+    "claw_task.release_settle_s": "float",
+    "grasp.position_detector.command_condition_required": "bool",
+    "grasp.position_detector.command_min_percent": "float",
+    "grasp.position_detector.command_max_percent": "float",
+    "grasp.fast_control_release": "bool",
+    "integrated.base_start_acceleration_m_s2": "float",
+    "integrated.base_cruise_acceleration_m_s2": "float",
+    "integrated.base_start_acceleration_duration_s": "float",
+    "integrated.base_deceleration_start_m": "float",
+    "integrated.base_yaw_progress_feedforward": "bool",
+    "integrated.base_yaw_completion_progress": "float",
+    "integrated.base_smooth_arrival": "bool",
+    "integrated.base_terminal_linear_deceleration_m_s2": "float",
+    "integrated.base_terminal_angular_deceleration_rad_s2": "float",
+    "grasp.position_detector.command_only": "bool",
+    "integrated.home_after_base_return": "bool",
+    "integrated.place_head_yaw_pitch_deg": "array<float>",
+    "integrated.retreat_head_yaw_pitch_deg": "array<float>",
+    "integrated.place_head_speed_deg_s": "float",
+    "integrated.retreat_head_speed_deg_s": "float",
+    "grasp.position_detector.command_drop_margin_percent": "float"
   },
   "schema": 1,
   "environment": "real",
@@ -244,7 +267,7 @@
   "prepare": {
     "_说明": {
       "arm_waypoints_deg": "[data_type: array<array<float>>] 预抓取双臂途经点：第一个为基于 grasp_mtbf initial 调整的双臂姿态，第二个为圆环预抓取姿态。每点14个角度，依次左臂l1-l7、右臂r1-r7，单位度；预抓取左右臂均按配置执行，不自动避障。",
-      "claw_percent": "[data_type: array<float>] 左右夹爪目标百分比，0张开、100闭合；--keep-claws-current 时跳过命令。",
+      "claw_percent": "[data_type: array<float>] 每轮预抓取时左右夹爪的目标闭合百分比，0 表示全开，100 表示全闭。",
       "max_stage_s": "[data_type: int] 预抓取阶段监督超时，秒。"
     },
     "arm_waypoints_deg": [
@@ -272,13 +295,13 @@
         -69.1184476455917,
         -9.658788217594825,
         1.5973205257387584,
-        -50.6796,
-        -43.5633,
-        80.0717,
-        -97.3885,
-        37.399,
-        -12.5567,
-        -5.5054
+        -59.27565387,
+        -30.47342418,
+        70.40797777,
+        -72.99396233,
+        38.46022451,
+        7.84725671,
+        -24.18213195
       ]
     ],
     "claw_percent": [
@@ -306,7 +329,8 @@
       "frame_header_max_age_s": "[data_type: float] 图像时间戳检查阈值，秒；是否使用取决于入口。",
       "max_stage_s": "[data_type: int] 抓取阶段监督时间，秒；模型模式另计启动及交接时间。",
       "effort_detector": "[data_type: object] 实验性抓取辅助判断：右爪实测闭合度60%～97%，effort方向由direction选择；negative表示effort< -threshold，持续hold_s。仍保留state=3和停止后的交接检查。",
-      "position_detector": "[data_type: object] 实验性右爪位置稳定判断：位置位于min_percent～max_percent，连续hold_s内最大变化≤range_percent；不代表一定抓住物体。"
+      "position_detector": "[data_type: object] 模型闭合目标与夹爪实测稳定同时计时。实测窗口内闭合度须高于 min_measured_closure_percent，最大值与最小值之差不超过 range_percent 个百分点。",
+      "fast_control_release": "[data_type: bool] 圆环专用两段停止：客户端关闭下发并恢复控制链、断开所属ROS节点，父进程确认发布者消失和KEEP新反馈后继续；剩余推理清理由本轮持有，轮末必须确认退出。未确认或失败不放行。"
     },
     "timeout_s": 50.0,
     "timeout_enabled": true,
@@ -335,21 +359,27 @@
     },
     "position_detector": {
       "enabled": true,
-      "min_percent": 75.0,
-      "max_percent": 99.5,
-      "range_percent": 2.0,
+      "min_percent": 0.0,
+      "max_percent": 100.0,
+      "min_measured_closure_percent": 50.0,
+      "range_percent": 6.0,
       "hold_s": 1.5,
-      "handoff_max_opening_change_percent": 3.0
-    }
+      "handoff_max_opening_change_percent": 3.0,
+      "command_condition_required": true,
+      "command_min_percent": 80.0,
+      "command_max_percent": 99.5,
+      "command_only": true,
+      "command_drop_margin_percent": 3.0
+    },
+    "fast_control_release": true
   },
   "carry": {
     "_说明": {
       "arm_waypoints_deg": "[data_type: array<array<float>>] 推理结束后依次执行：预抓取姿态、initial 搬运姿态。每点14个角度，左臂l1-l7后接右臂r1-r7，单位度。",
       "torso_deg": "[data_type: array<float>] 搬运躯干目标；双臂从预抓取路点向 initial 运动时与双臂同时规划，头部同时回正。",
-      "base_local_m_deg": "[data_type: array<float>] 相对搬运起点的底盘目标 [x米,y米,yaw度]。",
+      "base_local_m_deg": "[data_type: array<float>] 相对本轮搬运起点的底盘目标[x米,y米,yaw度]；后退1米、向左1米、旋转+90°。返程使用本轮实际去程记录，最终回第一次起点和朝向。",
       "max_stage_s": "[data_type: int] 搬运阶段监督超时，秒。",
-      "posture_observation_s": "[data_type: float] 搬运姿态到位并完成稳定检查后，额外持续观察的时间，秒；范围0.2～10，未配置时为5。",
-      "return_to_grasp": "[data_type: bool] 放置和归位完成后直接返回本轮搬运的里程计起点和朝向；无有效起点时退出。",
+      "return_to_grasp": "[data_type: bool] 放置后按去程记录返回固定起点和朝向。",
       "move_left_to_initial": "[data_type: bool] 双臂依次执行所有搬运路点，最后到 initial 后记录左臂实测姿态以供后续保持。"
     },
     "arm_waypoints_deg": [
@@ -361,13 +391,13 @@
         -69.1184476455917,
         -9.658788217594825,
         1.5973205257387584,
-        -50.6796,
-        -43.5633,
-        80.0717,
-        -97.3885,
-        37.399,
-        -12.5567,
-        -5.5054
+        -59.27565387,
+        -30.47342418,
+        70.40797777,
+        -72.99396233,
+        38.46022451,
+        7.84725671,
+        -24.18213195
       ],
       [
         58.4751,
@@ -394,11 +424,10 @@
     ],
     "base_local_m_deg": [
       -1.0,
-      -1.0,
-      -90.0
+      1.0,
+      90.0
     ],
     "max_stage_s": 1200,
-    "posture_observation_s": 0.2,
     "return_to_grasp": true,
     "move_left_to_initial": true
   },
@@ -406,6 +435,7 @@
     "_说明": {
       "ee_endpoint_hold_s": "[data_type: float] 放置前伸和后撤的末端实测连续到位确认0.2秒；缺省0.75秒，不等同于关节静止。",
       "move_duration_s": "[data_type: float] 右臂前伸请求的规划时间，秒；必须为有限正数，控制器返回的实际规划时间可能不同。",
+      "hold_torso_during_forward": "[data_type: bool] 放置前伸时，将最新实测的腿腰关节角度和右手末端目标同步提交给运控。",
       "open_percent": "[data_type: float] 放置时右夹爪目标，百分比；当前集成校验要求0。",
       "retreat_m": "[data_type: float] 右手后撤距离，米。",
       "retreat_pitch_offset_deg": "[data_type: float] 后撤时末端俯仰增量，度。",
@@ -415,11 +445,12 @@
       "home_both_after_initial": "[data_type: bool] 归位时先保持左臂并让右臂到首个路点，再解除左臂保持并执行后续双臂路点。"
     },
     "ee_endpoint_hold_s": 0.2,
-    "move_duration_s": 1.5,
+    "move_duration_s": 1.2,
+    "hold_torso_during_forward": true,
     "open_percent": 0.0,
     "retreat_m": 0.2,
     "retreat_pitch_offset_deg": 0.0,
-    "retreat_duration_s": 1.5,
+    "retreat_duration_s": 1.2,
     "return_waypoints_deg": [
       [
         58.4751,
@@ -461,31 +492,32 @@
     "_说明": {
       "enabled": "[data_type: bool] 是否启用任务开爪准备检查。",
       "open_max_percent": "[data_type: array<float>] 左右夹爪准备就绪时允许的最大实测闭合百分比，不代表精确达到目标。",
-      "settle_s": "[data_type: float] 预抓取夹爪任务稳定持续0.3秒，需要不同时间戳的新反馈。",
+      "settle_s": "[data_type: float] 预抓取双夹爪共同稳定确认持续0.2秒，需要两侧均满足条件及不同时间戳的新反馈。",
       "range_percent": "[data_type: float] 稳定窗口内允许的反馈变化范围，百分点。",
       "position_tolerance_percent": "[data_type: float] 夹爪任务目标允许的残差，百分点。",
       "accept_open_residual": "[data_type: bool] 是否允许按任务开爪范围接受残余闭合。",
-      "release_settle_s": "[data_type: float] 放置开爪任务稳定持续0.2秒，保留反馈、状态及范围检查。"
+      "release_settle_s": "[data_type: float] 放置开爪稳定窗口0.05秒，最低2条不同时间戳的有效反馈，实际间隔须覆盖窗口，保留新鲜度及位置变化检查；预抓取仍最低3条。"
     },
     "enabled": true,
     "open_max_percent": [
       20.0,
       20.0
     ],
-    "settle_s": 0.3,
+    "settle_s": 0.2,
     "range_percent": 0.3,
     "position_tolerance_percent": 6.0,
     "accept_open_residual": true,
-    "release_settle_s": 0.2
+    "release_settle_s": 0.05
   },
   "integrated": {
     "_说明": {
       "head_yaw_pitch_deg": "[data_type: array<float>] 头部目标 [偏航,俯仰]，度；本机正俯仰为低头方向。",
       "base_linear_speed_m_s": "[data_type: float] 搬运底盘平移速度上限，米/秒；必须为有限正数，按现场实际能力设置。",
+      "parallel_initial_and_base": "[data_type: bool] 去程和返程均在收臂回 initial 的规划被接受后允许底盘起步。两者到位、底盘停稳并完成 KEEP 交接后进入下一阶段。",
       "base_angular_speed_rad_s": "[data_type: float] 搬运底盘旋转速度上限，弧度/秒；必须为有限正数，按现场实际能力设置。",
       "place_forward_m": "[data_type: float] 相对放置模式下右手沿局部x方向的偏移，米。",
       "place_height_m": "[data_type: float] 固定高度模式下的右手局部z目标，米。",
-      "return_arm_speed_deg_s": "[data_type: float] 手臂归位规划速度上限，度/秒。",
+      "return_arm_speed_deg_s": "[data_type: float] 归位前段手臂规划速度上限120度/秒；接管后从最新实测位置规划。",
       "home_torso_speed_deg_s": "[data_type: float] 躯干归位规划速度上限，度/秒。",
       "home_torso_deg": "[data_type: array<float>] 归位躯干目标 [knee,leg,waist_pitch,waist_yaw]，度。",
       "prepare_torso_deg": "[data_type: array<float>] 预抓取躯干目标 [knee,leg,waist_pitch,waist_yaw]，度。",
@@ -505,20 +537,37 @@
       "base_forward_m": "[data_type: float] 主底盘行程后增加的前进距离，米；0为不执行。",
       "place_height_mode": "[data_type: string] fixed使用place_height_m；current保持当前高度，仅用于相对位置模式。",
       "release_wait_for_still": "[data_type: bool] 放置到位后开爪前后是否检查手臂稳定；false 时手臂仍可能在运动。",
-      "home_final_arm_speed_deg_s": "[data_type: float] 归位最后一个双臂路点的规划速度，度/秒；此前归位路点使用 return_arm_speed_deg_s。",
+      "home_final_arm_speed_deg_s": "[data_type: float] 归位末段手臂规划速度上限120度/秒；到位及KEEP新反馈检查保留。",
       "place_tool_rotation_deg": "[data_type: float] 放置前伸目标相对原末端姿态绕末端局部Z轴的旋转角，单位度。",
+      "base_return_position_tolerance_m": "[data_type: float] 返程到第一轮固定底盘起点的位置容差，米；0.001为1毫米，误差小于等于1毫米才到位；停稳后再次复核里程计位置。",
       "base_countdown_s": "[data_type: int] 底盘启动前倒计时秒数，0～30。",
-      "place_base_pitch_deg": "[data_type: float] 放置前伸在末端局部Z旋转后，绕底盘Y轴附加俯仰角，单位度；正值使当前右爪向下俯仰。"
+      "place_base_pitch_deg": "[data_type: float] 放置前伸在末端局部Z旋转后，绕底盘Y轴附加俯仰角，单位度；正值使当前右爪向下俯仰。",
+      "base_start_acceleration_m_s2": "[data_type: float] 底盘起步段的平移指令加速度上限，米/秒²。",
+      "base_cruise_acceleration_m_s2": "[data_type: float] 起步段结束后的平移指令加速度上限，米/秒²。",
+      "base_start_acceleration_duration_s": "[data_type: float] 起步较缓的速度上限爬升段持续1秒，每个底盘运动段重新起算。",
+      "base_deceleration_start_m": "[data_type: float] 去程和返程共用的平移减速距离。达到平移速度上限后，剩余距离小于该值时按剩余距离降低指令速度。",
+      "base_outbound_position_tolerance_m": "[data_type: float] 去程终点平移容差，米；此前硬编码0.03导致每次稳定停在约2.4厘米，收紧到0.01后进入容差速度由2.8厘米/秒降到1.2厘米/秒；保留速度上限和终点复核。",
+      "base_yaw_progress_feedforward": "[data_type: bool] 平移进度同步角速度与角度误差修正叠加；去程、返程均适用，保留角速度上限和最终朝向确认。",
+      "base_yaw_completion_progress": "[data_type: float] 去程和返程的目标朝向在平移达到该比例时达到终点朝向。接近该进度时平滑降低目标角速度，到位以实测朝向为准。",
+      "base_smooth_arrival": "[data_type: bool] 平移及旋转均进入原容差后平滑减速；减速期间越出容差恢复修正，指令归零及实测停止后才结束。",
+      "base_terminal_linear_deceleration_m_s2": "[data_type: float] 终点平移速度指令减速率0.20m/s²；按矢量限制，不代表硬件实测加速度保证。",
+      "base_terminal_angular_deceleration_rad_s2": "[data_type: float] 终点角速度指令减速率0.8rad/s²；保留角速度上限和实测停止确认。",
+      "home_after_base_return": "[data_type: bool] 中间轮次保持 initial，最后一轮在返程停稳后执行剩余归位路点。",
+      "place_head_yaw_pitch_deg": "[data_type: array<float>] [yaw,pitch]，度。放置前伸时头部同步下俯25°；末端及头部都到位后才进入开爪。",
+      "retreat_head_yaw_pitch_deg": "[data_type: array<float>] [yaw,pitch]，度。放置后撤时头部同步回0°；两者完成后才进入KEEP和归程。",
+      "place_head_speed_deg_s": "[data_type: float] 放置前伸的头部插值速度。省略时使用 head_speed_deg_s。",
+      "retreat_head_speed_deg_s": "[data_type: float] 放置后撤的头部插值速度。省略时使用前伸速度。"
     },
     "head_yaw_pitch_deg": [
       0.0,
       25.0
     ],
-    "base_linear_speed_m_s": 0.4,
-    "base_angular_speed_rad_s": 0.6,
+    "parallel_initial_and_base": true,
+    "base_linear_speed_m_s": 0.53,
+    "base_angular_speed_rad_s": 1.12,
     "place_forward_m": 0.3,
-    "place_height_m": 0.8,
-    "return_arm_speed_deg_s": 90.0,
+    "place_height_m": 0.81,
+    "return_arm_speed_deg_s": 120.0,
     "home_torso_speed_deg_s": 8.0,
     "home_torso_deg": [
       0.507,
@@ -548,18 +597,40 @@
       -2.693,
       -29.8902
     ],
-    "prepare_arm_speed_deg_s": 90.0,
+    "prepare_arm_speed_deg_s": 120.0,
     "prepare_torso_speed_deg_s": 15.0,
-    "carry_arm_speed_deg_s": 90.0,
+    "carry_arm_speed_deg_s": 120.0,
     "carry_torso_speed_deg_s": 10.0,
     "base_backward_m": 0.0,
     "base_forward_m": 0.0,
+    "base_return_position_tolerance_m": 0.001,
     "place_height_mode": "fixed",
     "release_wait_for_still": false,
-    "home_final_arm_speed_deg_s": 90.0,
+    "home_final_arm_speed_deg_s": 120.0,
     "place_tool_rotation_deg": 0.0,
     "base_countdown_s": 0,
-    "place_base_pitch_deg": 0.0
+    "place_base_pitch_deg": 0.0,
+    "base_start_acceleration_m_s2": 0.30,
+    "base_cruise_acceleration_m_s2": 0.45,
+    "base_start_acceleration_duration_s": 1.0,
+    "base_deceleration_start_m": 0.20,
+    "base_outbound_position_tolerance_m": 0.01,
+    "base_yaw_progress_feedforward": true,
+    "base_yaw_completion_progress": 0.85,
+    "base_smooth_arrival": true,
+    "base_terminal_linear_deceleration_m_s2": 0.2,
+    "base_terminal_angular_deceleration_rad_s2": 0.8,
+    "place_head_speed_deg_s": 25.0,
+    "retreat_head_speed_deg_s": 30.0,
+    "home_after_base_return": true,
+    "place_head_yaw_pitch_deg": [
+      0.0,
+      25.0
+    ],
+    "retreat_head_yaw_pitch_deg": [
+      0.0,
+      0.0
+    ]
   },
   "pi05_sdk": "existing",
   "relocatable_paths": true,
@@ -593,11 +664,13 @@
       "ros_rate_hz": "[data_type: int] PI05模型观测和策略步频，Hz，不是手臂速度。",
       "control_rate_hz": "[data_type: int] PI05动作插值与控制频率，Hz，不是手臂速度。",
       "max_episode_steps": "[data_type: int] PI05每次任务的最大模型步数。",
-      "task_prompt": "[data_type: string] 发送给模型的任务文本。"
+      "task_prompt": "[data_type: string] 发送给模型的任务文本。",
+      "server_host": "[data_type: string] PI05 推理服务器的 IP 地址或主机名。"
     },
     "ros_rate_hz": 10,
     "control_rate_hz": 100,
     "max_episode_steps": 20000,
+    "server_host": "192.168.26.10",
     "task_prompt": "grab the steel hoop and put it on the right plane"
   },
   "runtime_config": true,
@@ -605,12 +678,10 @@
   "place_backend": "real_ring",
   "real_ring_options": {
     "_说明": {
-      "keep_claws_current": "[data_type: bool] 预抓取不发送双夹爪命令。",
       "hold_left_current": "[data_type: bool] 搬运及放置期间保持左臂；若设置 move_left_to_initial，先让左臂到搬运路点再保持。",
       "no_soft_pause": "[data_type: bool] 失败时不请求整机软暂停；仍需现场确认停止。",
       "allow_held_object": "[data_type: bool] 模型开始时允许右夹爪已持物；模型仍可能控制夹爪。"
     },
-    "keep_claws_current": true,
     "hold_left_current": true,
     "no_soft_pause": true,
     "allow_held_object": false
@@ -628,36 +699,44 @@
   "record_runtime": false,
   "transition_timing": {
     "external_before_s": 0.3,
-    "external_after_s": 0.3,
-    "pi05_before_s": 0.3,
+    "external_after_s": 0.2,
+    "pi05_before_s": 0.2,
     "arm_endpoint_s": 0.1,
-    "arm_keep_before_s": 0.1,
-    "arm_keep_after_s": 0.1,
+    "arm_keep_before_s": 0.075,
+    "arm_keep_after_s": 0.075,
     "home_arm_endpoint_s": 0.05,
     "home_arm_keep_before_s": 0.075,
     "home_arm_keep_after_s": 0.075,
-    "body_still_s": 0.2,
+    "body_still_s": 0.15,
     "body_still_timeout_s": 2.0,
     "prepare_torso_endpoint_s": 0.3,
     "home_torso_endpoint_s": 0.2,
-    "base_endpoint_s": 0.2,
-    "base_stop_stream_s": 0.2
+    "base_endpoint_s": 0.05,
+    "base_stop_stream_s": 0.05
   },
   "_transition_timing说明": {
     "external_before_s": "[data_type: float] native手臂切换模式前发送实测姿态0.3秒。",
-    "external_after_s": "[data_type: float] native手臂切换两层模式后发送实测姿态0.3秒。",
-    "pi05_before_s": "[data_type: float] PI05切模式前在KEEP中发送实测双臂姿态0.3秒。",
+    "external_after_s": "[data_type: float] native切换两层模式后预发布实测姿态0.2秒；切换前仍为0.3秒。",
+    "pi05_before_s": "[data_type: float] PI05切模式前在KEEP中发送实测双臂姿态0.2秒。",
     "arm_endpoint_s": "[data_type: float] 预抓取和搬运双臂末路点连续到位0.1秒。",
-    "arm_keep_before_s": "[data_type: float] 预抓取和搬运KEEP前稳定窗口0.1秒，最长等待3秒。",
-    "arm_keep_after_s": "[data_type: float] 预抓取和搬运KEEP后稳定窗口0.1秒。",
+    "arm_keep_before_s": "[data_type: float] 预抓取和搬运KEEP前稳定窗口0.075秒，最长等待3秒。",
+    "arm_keep_after_s": "[data_type: float] 预抓取和搬运KEEP后稳定窗口0.075秒。",
     "home_arm_endpoint_s": "[data_type: float] 归位双臂末路点连续到位0.05秒。",
     "home_arm_keep_before_s": "[data_type: float] 归位KEEP前稳定窗口0.075秒。",
     "home_arm_keep_after_s": "[data_type: float] 归位KEEP后稳定窗口0.075秒。",
-    "body_still_s": "[data_type: float] 整机、底盘和默认关节稳定窗口0.2秒；允许复用符合要求的新鲜反馈，推理结束交接重新采样。",
+    "body_still_s": "[data_type: float] 整机、底盘和默认关节稳定窗口0.15秒；需足量不同时间的新鲜反馈，保留漂移及趋势检查；推理结束交接重新采样。",
     "body_still_timeout_s": "[data_type: float] 整机稳定检查最长2秒，失败中止。",
     "prepare_torso_endpoint_s": "[data_type: float] 预抓取躯干连续到位0.3秒。",
     "home_torso_endpoint_s": "[data_type: float] 归位躯干连续到位0.2秒。",
-    "base_endpoint_s": "[data_type: float] 底盘去程和返程末端到位且停稳持续0.2秒。",
-    "base_stop_stream_s": "[data_type: float] 底盘正常结束持续零速发送0.2秒；失败或中断仍为2秒。"
+    "base_endpoint_s": "[data_type: float] 底盘末端到位和停稳窗口0.05秒；位置、朝向及速度条件仍须全部满足。",
+    "base_stop_stream_s": "[data_type: float] 底盘正常收尾零速发送0.05秒，失败或中断仍为2秒；零速后继续复核实测停止及返程位置。"
+  },
+  "real_ring_loop": {
+    "rounds": 2,
+    "wait_s": 0.01
+  },
+  "_real_ring_loop说明": {
+    "rounds": "正整数，总执行轮数；默认1。失败或停止即结束，超时续跑不计抓取成功。",
+    "wait_s": "非负秒数；本轮放置、归位、返程和会话清理完成后开始等待，再创建下一轮会话。循环要求real_ring放置和底盘返程。"
   }
 }

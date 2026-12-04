@@ -1,41 +1,80 @@
 {
   "tree": {
-    "name": "Sequence",
+    "name": "Parallel",
     "label": "real_ring_pick_place",
     "params": {
-      "memory": {
-        "value": "True",
-        "source": "CUSTOM",
-        "data_type": "string"
-      }
+      "policy": {"source": "CUSTOM", "value": "success_on_all", "data_type": "string"}
     },
     "childs": [
       {
-        "name": "prepare.json",
-        "label": "prepare",
-        "params": {},
+        "name": "RealRingRuntime",
+        "label": "圆环会话与停止清理",
+        "params": {
+          "stage": {"source": "CUSTOM", "value": "session", "data_type": "string"},
+          "rounds": {
+            "source": "READ_BOARD",
+            "board_key": "real_ring_loop.rounds",
+            "data_type": "int"
+          }
+        },
         "childs": [],
         "childBoard": []
       },
       {
-        "name": "grasp.json",
-        "label": "grasp",
-        "params": {},
-        "childs": [],
-        "childBoard": []
-      },
-      {
-        "name": "carry.json",
-        "label": "carry",
-        "params": {},
-        "childs": [],
-        "childBoard": []
-      },
-      {
-        "name": "place.json",
-        "label": "place",
-        "params": {},
-        "childs": [],
+        "name": "RepeatUntil",
+        "label": "按配置完成轮次",
+        "params": {
+          "condition_key": {"source": "CUSTOM", "value": "real_ring_rounds_complete", "data_type": "string"},
+          "check_before_iteration": {"source": "CUSTOM", "value": true, "data_type": "bool"},
+          "wait_for_child_completion": {"source": "CUSTOM", "value": true, "data_type": "bool"}
+        },
+        "childs": [
+          {
+            "name": "Sequence",
+            "label": "圆环单轮",
+            "params": {
+              "memory": {"source": "CUSTOM", "value": true, "data_type": "bool"}
+            },
+            "childs": [
+              {
+                "name": "prepare.json",
+                "label": "预抓取",
+                "params": {},
+                "childs": [],
+                "childBoard": []
+              },
+              {
+                "name": "grasp.json",
+                "label": "模型推理与抓取",
+                "params": {},
+                "childs": [],
+                "childBoard": []
+              },
+              {
+                "name": "carry.json",
+                "label": "收臂与去程搬运",
+                "params": {},
+                "childs": [],
+                "childBoard": []
+              },
+              {
+                "name": "place.json",
+                "label": "前伸放置并开爪",
+                "params": {},
+                "childs": [],
+                "childBoard": []
+              },
+              {
+                "name": "return.json",
+                "label": "后撤、返程与归位",
+                "params": {},
+                "childs": [],
+                "childBoard": []
+              }
+            ],
+            "childBoard": []
+          }
+        ],
         "childBoard": []
       }
     ],

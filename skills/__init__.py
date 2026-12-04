@@ -12,8 +12,8 @@ _FORMER_SDK_DOMAINS = {
     "manipulation": (
         "arm_ee_dual_timed arm_ee_local_relative_timed arm_joint_traj_sdk arm_reset_sdk grasp_ring "
         "inference_control_skill palletizing_line_ik palletizing_line_mpc palletizing_line_mpc_restore "
-        "place_ring reset_arm ring_real_action ring_real_carry ring_real_context ring_real_place "
-        "ring_real_prepare set_arm_joint set_arm_joint_traj set_arm_pose set_arm_pose_traj "
+        "place_ring reset_arm "
+        "set_arm_joint set_arm_joint_traj set_arm_pose set_arm_pose_traj "
         "timed_arm_joint timed_arm_pose vacuum_485 vacuum_control"
     ).split(),
     "motion": (

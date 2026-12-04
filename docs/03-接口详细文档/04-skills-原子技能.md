@@ -15,7 +15,7 @@ skills 层主要负责业务逻辑：参数校验、调用硬件接口、判断�
 | `skills.perception` | 检测、位姿估计和伺服计算 |
 | `skills.utility` | 等待等编排辅助能力 |
 
-行为树节点通过 `orchestration.shared_hardware.get_shared_hardware()` 注入适配器。公开领域下有 71 个直接定义的 Python 模块（不含包初始化文件），其中 61 个列于常用技能及辅助模块表，10 个列于旧版兼容模块表。复杂感知流程使用包结构放置算法、模型和测试，见 [感知与伺服](原子技能库/05-感知与伺服.md)。
+行为树节点通过 `orchestration.shared_hardware.get_shared_hardware()` 注入适配器。公开领域下有 66 个直接定义的 Python 模块（不含包初始化文件），其中 56 个列于常用技能及辅助模块表，10 个列于旧版兼容模块表。复杂感知流程使用包结构放置算法、模型和测试，见 [感知与伺服](原子技能库/05-感知与伺服.md)。
 
 `SetArmJoint`、`SetArmJointTraj`、`SetArmPose`、`SetArmPoseTraj`、`TimedArmJoint`、`TimedArmPose` 六种控制技能及对应节点只处理单次发送调用，不做反馈到位检查。调用返回后缓存结果，`is_finished()` 表示调用已结束，成功不保证机械臂到位。Timed 技能不按服务返回的 `actual_time` 等待；同步 SDK 轨迹仍阻塞到发送调用返回，但不追加反馈轮询。既有模式准备、`get_arm_joint()` / `get_arm_pose()` 查询接口保持不变；`timeout` 仍是技能生命周期超时，不是到位等待时长。
 
@@ -126,11 +126,6 @@ class HeadControlSdkSkill(SkillBase):
 | `motion/torso_reset_sdk.py` | `TorsoResetSdkSkill` | `TorsoResetSdkParams` | `reset_torso_to_initial()` | 躯干复位（ROS Service） |
 | `manipulation/grasp_ring.py` | `GraspRingSkill` | `GraspRingParams` | `send_ee_pose`、SDK FK 与夹爪 ROS 话题 | 抓圆环：读位姿 → FK → 预抓 → 下抓 → 抬起 |
 | `manipulation/place_ring.py` | `PlaceRingSkill` | `PlaceRingParams` | 末端运动、反馈与夹爪 ROS 话题 | 放圆环 |
-| `manipulation/ring_real_action.py` | `RingRealActionSkill` | `RingRealActionParams` | 由传入的动作调用 | 在线程中执行实机圆环动作，支持协作取消 |
-| `manipulation/ring_real_carry.py` | `RingRealCarrySkill` | 无独立 Params | 通过传入的机器人对象控制 | 圆环搬运的手臂、躯干和底盘动作 |
-| `manipulation/ring_real_context.py` | `RingRealContext`（非 Skill） | 无 | 无 | 保存本轮抓取结果和左臂保持姿态 |
-| `manipulation/ring_real_place.py` | `RingRealPlaceSkill` | 无独立 Params | 通过传入的机器人对象控制 | 圆环放置、开爪、后撤和归位 |
-| `manipulation/ring_real_prepare.py` | `RingRealPrepareSkill` | 无独立 Params | 通过传入的机器人对象控制 | 圆环抓取前的躯干、夹爪、头部和手臂准备 |
 | `manipulation/vacuum_485.py` | `Vacuum485Skill` | `Vacuum485Params` | `adapters.vacuum_485` | 气泵继电器（吸/吹/断电） |
 | `manipulation/vacuum_control.py` | `VacuumControlSkill` | `VacuumControlParams` | `adapters.vacuum_control` | 气泵吸/放 |
 | `state/pressure_drop_detection.py` | `PressureDropDetectionSkill` | 同名 Params | 压力传感器 | 压力骤降检测 |

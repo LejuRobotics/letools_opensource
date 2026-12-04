@@ -1,209 +1,56 @@
 {
   "prepare.json": {
     "tree": {
-      "name": "Sequence",
-      "label": "prepare_sequence",
+      "name": "RealRingRuntime",
+      "label": "预抓取",
       "params": {
-        "memory": {
-          "value": "True",
-          "source": "CUSTOM",
-          "data_type": "string"
-        }
+        "stage": {"source": "CUSTOM", "value": "prepare", "data_type": "string"}
       },
-      "childs": [
-        {
-          "name": "RealRingStage",
-          "label": "prepare_torso",
-          "params": {
-            "stage": {
-              "value": "prepare",
-              "source": "CUSTOM",
-              "data_type": "string"
-            },
-            "real_backend": {
-              "value": "integrated",
-              "source": "CUSTOM",
-              "data_type": "string"
-            },
-            "action": {
-              "value": "torso",
-              "source": "CUSTOM",
-              "data_type": "string"
-            }
-          },
-          "childs": [],
-          "childBoard": []
-        },
-        {
-          "name": "RealRingStage",
-          "label": "prepare_claws",
-          "params": {
-            "stage": {
-              "value": "prepare",
-              "source": "CUSTOM",
-              "data_type": "string"
-            },
-            "real_backend": {
-              "value": "integrated",
-              "source": "CUSTOM",
-              "data_type": "string"
-            },
-            "action": {
-              "value": "claws",
-              "source": "CUSTOM",
-              "data_type": "string"
-            }
-          },
-          "childs": [],
-          "childBoard": []
-        },
-        {
-          "name": "RealRingStage",
-          "label": "prepare_arms",
-          "params": {
-            "stage": {
-              "value": "prepare",
-              "source": "CUSTOM",
-              "data_type": "string"
-            },
-            "real_backend": {
-              "value": "integrated",
-              "source": "CUSTOM",
-              "data_type": "string"
-            },
-            "action": {
-              "value": "arms",
-              "source": "CUSTOM",
-              "data_type": "string"
-            }
-          },
-          "childs": [],
-          "childBoard": []
-        }
-      ],
+      "childs": [],
       "childBoard": []
     }
   },
   "grasp.json": {
     "tree": {
-      "name": "Sequence",
-      "label": "grasp_sequence",
+      "name": "RealRingRuntime",
+      "label": "模型推理与抓取",
       "params": {
-        "memory": {
-          "value": "True",
-          "source": "CUSTOM",
-          "data_type": "string"
-        }
+        "stage": {"source": "CUSTOM", "value": "grasp", "data_type": "string"}
       },
-      "childs": [
-        {
-          "name": "InferenceControl",
-          "label": "grasp",
-          "params": {
-            "inference_backend": {
-              "source": "READ_BOARD",
-              "board_key": "inference_backend"
-            },
-            "execution_mode": {
-              "value": "real",
-              "source": "CUSTOM",
-              "data_type": "string"
-            }
-          },
-          "childs": [],
-          "childBoard": []
-        }
-      ],
+      "childs": [],
       "childBoard": []
     }
   },
   "carry.json": {
     "tree": {
-      "name": "Sequence",
-      "label": "carry_sequence",
+      "name": "RealRingRuntime",
+      "label": "收臂与去程搬运",
       "params": {
-        "memory": {
-          "value": "True",
-          "source": "CUSTOM",
-          "data_type": "string"
-        }
+        "stage": {"source": "CUSTOM", "value": "carry", "data_type": "string"}
       },
-      "childs": [
-        {
-          "name": "RealRingStage",
-          "label": "carry_arms",
-          "params": {
-            "stage": {
-              "value": "carry",
-              "source": "CUSTOM",
-              "data_type": "string"
-            },
-            "real_backend": {
-              "value": "integrated",
-              "source": "CUSTOM",
-              "data_type": "string"
-            },
-            "action": {
-              "value": "arms",
-              "source": "CUSTOM",
-              "data_type": "string"
-            }
-          },
-          "childs": [],
-          "childBoard": []
-        },
-        {
-          "name": "RealRingStage",
-          "label": "carry_base",
-          "params": {
-            "stage": {
-              "value": "carry",
-              "source": "CUSTOM",
-              "data_type": "string"
-            },
-            "real_backend": {
-              "value": "integrated",
-              "source": "CUSTOM",
-              "data_type": "string"
-            },
-            "action": {
-              "value": "base",
-              "source": "CUSTOM",
-              "data_type": "string"
-            }
-          },
-          "childs": [],
-          "childBoard": []
-        }
-      ],
+      "childs": [],
       "childBoard": []
     }
   },
   "place.json": {
     "tree": {
-      "name": "Sequence",
-      "label": "place_sequence",
+      "name": "RealRingRuntime",
+      "label": "前伸放置并开爪",
       "params": {
-        "memory": {
-          "value": "True",
-          "source": "CUSTOM",
-          "data_type": "string"
-        }
+        "stage": {"source": "CUSTOM", "value": "place", "data_type": "string"}
       },
-      "childs": [
-        {
-          "name": "PlaceRingMove",
-          "label": "place",
-          "params": {
-            "place_backend": {
-              "source": "READ_BOARD",
-              "board_key": "place_backend"
-            }
-          },
-          "childs": [],
-          "childBoard": []
-        }
-      ],
+      "childs": [],
+      "childBoard": []
+    }
+  },
+  "return.json": {
+    "tree": {
+      "name": "RealRingRuntime",
+      "label": "后撤、返程与归位",
+      "params": {
+        "stage": {"source": "CUSTOM", "value": "return", "data_type": "string"}
+      },
+      "childs": [],
       "childBoard": []
     }
   }
