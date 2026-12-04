@@ -217,19 +217,22 @@ def test_reentering_wait_rejects_previously_accepted_tag():
     assert not board.exists("latest_tag_1_xyz")
 
 
-def test_parallel_wait_then_perception_accepts_new_frame_on_next_tick():
+@pytest.mark.parametrize("detection_ids", [[2], [1, 2]])
+def test_parallel_wait_then_perception_accepts_new_frame_on_next_tick(detection_ids):
     import py_trees
     from py_trees.common import ParallelPolicy
 
     wait = NodeWaitForBlackboard("w", "wait", "ns", {
-        "tag_id": 1, "fallback_to_virtual": False, "require_fresh_tag": True,
+        "tag_id": 2, "fallback_to_virtual": False, "require_fresh_tag": True,
     })
-    percep = NodePercep("p", "percep", "ns", {"tag_ids": [1]})
+    percep = NodePercep("p", "percep", "ns", {"tag_ids": [1, 2]})
     root = py_trees.composites.Parallel("detect", policy=ParallelPolicy.SuccessOnOne(), children=[wait, percep])
     tree = py_trees.trees.BehaviourTree(root)
-    tag = TagDetection(1, Pose6D(x=0.7, y=0.0, z=1.1), timestamp=100.5)
     hardware = MagicMock()
-    hardware.perception.get_tag_detections.return_value = [tag]
+    hardware.perception.get_tag_detections.return_value = [
+        TagDetection(tag_id, Pose6D(x=0.5 + 0.1 * tag_id, y=0.0, z=1.1), timestamp=100.5)
+        for tag_id in detection_ids
+    ]
     with patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=100.0), \
          patch("orchestration.nodes.node_percep.get_shared_hardware", return_value=hardware):
         tree.tick()
@@ -237,7 +240,7 @@ def test_parallel_wait_then_perception_accepts_new_frame_on_next_tick():
         with patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=101.0):
             tree.tick()
     assert root.status == Status.SUCCESS
-    assert wait.global_blackboard.get("latest_tag_1_xyz") == [0.7, 0.0, 1.1]
+    assert wait.global_blackboard.get("latest_tag_2_xyz") == [0.7, 0.0, 1.1]
 
 
 def test_freshness_uses_ros_clock_and_timeout_uses_monotonic_clock():
