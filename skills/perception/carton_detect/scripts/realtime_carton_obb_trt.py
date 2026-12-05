@@ -340,13 +340,11 @@ def normalize_scores(values, higher_is_better):
 
 
 def filter_top_layer_detections(valid_detections, prefer_top_layer, depth_margin_m):
-    """Keep only the nearest depth cluster (current top carton layer).
+    """Keep only the nearest depth cluster when base-frame height is unavailable.
 
-    Head-camera depth is smaller for the upper stack layer. A plain
-    ``min_depth + margin`` band is too loose when layer height is about the
-    same as the margin: both layers survive, then bottom-center scoring picks
-    the lower-layer box. Instead, sort by depth and cut at the first gap larger
-    than ``depth_margin_m``.
+    Head-camera depth is not physical height: a higher box farther from a
+    forward-looking camera can have a larger depth. Prefer
+    ``filter_top_layer_by_base_z`` whenever a base-frame projection exists.
     """
     if (
         not prefer_top_layer
@@ -367,6 +365,47 @@ def filter_top_layer_detections(valid_detections, prefer_top_layer, depth_margin
     return cluster
 
 
+def attach_base_z(valid_detections, project_base):
+    """Store each detection's base-frame height. Failed projections stay unset."""
+    for item in valid_detections:
+        base_z_m = None
+        try:
+            point = project_base(item["rect"][0], float(item["distance_m"]))
+        except Exception:
+            point = None
+        if point is not None:
+            z_value = float(point[2])
+            if math.isfinite(z_value):
+                base_z_m = z_value
+        item["base_z_m"] = base_z_m
+
+
+def filter_top_layer_by_base_z(valid_detections, z_margin_m):
+    """Keep boxes within ``z_margin_m`` of the highest base-frame center.
+
+    Same band rule as the top-sequence service: physical height, not camera
+    depth. Boxes whose projection failed are left out of the top layer.
+    """
+    measured = [
+        item
+        for item in valid_detections
+        if item.get("base_z_m") is not None and math.isfinite(float(item["base_z_m"]))
+    ]
+    if not measured:
+        return []
+    if (
+        z_margin_m is None
+        or not math.isfinite(z_margin_m)
+        or z_margin_m < 0.0
+    ):
+        return []
+    max_z = max(float(item["base_z_m"]) for item in measured)
+    floor_z = max_z - float(z_margin_m)
+    return [
+        item for item in measured if float(item["base_z_m"]) >= floor_z
+    ]
+
+
 def select_best_obb(
     detections,
     depth_m,
@@ -382,6 +421,8 @@ def select_best_obb(
     area_weight,
     prefer_top_layer=True,
     top_layer_depth_margin_m=0.06,
+    project_base=None,
+    top_layer_z_margin_m=0.09,
 ):
     depth_readings = []
     valid_detections = []
@@ -423,11 +464,21 @@ def select_best_obb(
     if not valid_detections:
         return [], depth_readings, score_details, []
 
-    scoring_detections = filter_top_layer_detections(
-        valid_detections,
-        prefer_top_layer,
-        top_layer_depth_margin_m,
-    )
+    if project_base is not None:
+        attach_base_z(valid_detections, project_base)
+        if prefer_top_layer:
+            scoring_detections = filter_top_layer_by_base_z(
+                valid_detections,
+                top_layer_z_margin_m,
+            )
+        else:
+            scoring_detections = valid_detections
+    else:
+        scoring_detections = filter_top_layer_detections(
+            valid_detections,
+            prefer_top_layer,
+            top_layer_depth_margin_m,
+        )
     if not scoring_detections:
         return [], depth_readings, score_details, []
 
@@ -470,9 +521,10 @@ def select_best_obb(
             float(depth_score),
             float(bottom_score),
             float(area_score),
+            item.get("base_z_m"),
         )
         scored_detections.append(scored_detection)
-        score_details[item["index"]] = scored_detection[3:]
+        score_details[item["index"]] = scored_detection[3:7]
 
     best = max(scored_detections, key=lambda detection: detection[3])
     return [best], depth_readings, score_details, scored_detections
@@ -1201,8 +1253,13 @@ class CartonObbServoService:
             control_timeout=args.servo_control_timeout,
         )
 
-    def _select_target(self, detections, source_shape, depth_m):
+    def _select_target(self, detections, source_shape, depth_m, color_stamp):
         args = self.args
+        projector = self.position_projector
+
+        def project_base(center, distance_m):
+            return projector.project(center, float(distance_m), color_stamp)
+
         _, depth_readings, _, candidates = select_best_obb(
             detections,
             depth_m,
@@ -1218,6 +1275,8 @@ class CartonObbServoService:
             args.area_weight,
             prefer_top_layer=args.prefer_top_layer,
             top_layer_depth_margin_m=args.top_layer_depth_margin,
+            project_base=project_base,
+            top_layer_z_margin_m=args.top_layer_z_margin,
         )
         return candidates, depth_readings
 
@@ -1384,6 +1443,7 @@ class CartonObbServoService:
                         detections,
                         source_shape,
                         depth_m,
+                        color_stamp,
                     )
                 selected = tracker.select(candidates)
                 debug_frame_count += 1
@@ -1395,6 +1455,13 @@ class CartonObbServoService:
                         for distance in depth_readings
                         if distance is not None
                     ]
+                    candidate_base_z = [
+                        None if len(item) < 8 or item[7] is None else round(float(item[7]), 3)
+                        for item in candidates
+                    ]
+                    selected_base_z = None
+                    if selected is not None and len(selected) >= 8 and selected[7] is not None:
+                        selected_base_z = round(float(selected[7]), 3)
                     print(
                         "Servo select debug: "
                         f"obb={len(detections)} "
@@ -1402,9 +1469,11 @@ class CartonObbServoService:
                         f"candidates={len(candidates)} "
                         f"depths={[round(v, 3) for v in sorted(valid_depths)]} "
                         f"prefer_top_layer={args.prefer_top_layer} "
-                        f"gap_margin={args.top_layer_depth_margin:.3f}m "
+                        f"z_margin={args.top_layer_z_margin:.3f}m "
+                        f"candidate_base_z={candidate_base_z} "
                         f"selected_depth="
-                        f"{None if selected is None else round(selected[2], 3)}",
+                        f"{None if selected is None else round(selected[2], 3)} "
+                        f"selected_base_z={selected_base_z}",
                         flush=True,
                     )
                 angle_error_deg = None
@@ -2195,24 +2264,35 @@ def parse_args():
         action="store_true",
         default=True,
         help=(
-            "Pre-filter OBBs to the nearest depth band before scoring "
-            "(default: enabled; pick upper stack layer first)"
+            "Before scoring, keep only boxes within --top-layer-z-margin of "
+            "the highest base_link center when a camera projection is "
+            "available (default: enabled). Without a projection, fall back "
+            "to the nearest camera-depth cluster."
         ),
     )
     parser.add_argument(
         "--no-prefer-top-layer",
         dest="prefer_top_layer",
         action="store_false",
-        help="Disable nearest-depth top-layer pre-filter",
+        help="Disable the top-layer pre-filter and score every valid box",
     )
     parser.add_argument(
         "--top-layer-depth-margin",
         type=float,
         default=0.06,
         help=(
-            "Split depth-sorted OBBs into layers at the first gap larger than "
-            "this value in meters; keep only the nearest cluster "
-            "(default: 0.06)"
+            "Fallback layer gap in camera depth meters, used only when "
+            "base-frame projection is unavailable (default: 0.06)"
+        ),
+    )
+    parser.add_argument(
+        "--top-layer-z-margin",
+        type=float,
+        default=0.09,
+        help=(
+            "Keep boxes whose base_link z is within this many meters of the "
+            "highest center. Same band as top_sequence layer_z_threshold_m "
+            "(default: 0.09)"
         ),
     )
     parser.add_argument(
@@ -2280,7 +2360,7 @@ def parse_args():
     parser.add_argument(
         "--servo-deadband",
         type=float,
-        default=1.0,
+        default=2.0,
         help="Stop when the filtered OBB angle is within this range in degrees",
     )
     parser.add_argument(
@@ -2381,7 +2461,7 @@ def parse_args():
     parser.add_argument(
         "--servo-position-deadband",
         type=float,
-        default=0.01,
+        default=0.02,
         help="Carton XY position deadband in meters",
     )
     parser.add_argument(
@@ -2479,6 +2559,11 @@ def parse_args():
         or args.top_layer_depth_margin < 0.0
     ):
         parser.error("--top-layer-depth-margin must be a non-negative finite number")
+    if (
+        not math.isfinite(args.top_layer_z_margin)
+        or args.top_layer_z_margin < 0.0
+    ):
+        parser.error("--top-layer-z-margin must be a non-negative finite number")
     if args.servo_kp <= 0.0:
         parser.error("--servo-kp must be positive")
     if args.servo_deadband < 0.0 or args.servo_max_yaw_rate <= 0.0:
@@ -2574,6 +2659,13 @@ def main():
         try:
             server = CartonObbServoService(args)
             print(f"Servo service    : {args.servo_service_name}")
+            if args.prefer_top_layer:
+                print(
+                    "Top-layer filter : base_link z "
+                    f"(margin={args.top_layer_z_margin:.3f}m)"
+                )
+            else:
+                print("Top-layer filter : DISABLED")
             print(f"Inference service: {args.inference_service}")
             print(
                 "Response frame   : "
@@ -2623,8 +2715,10 @@ def main():
         )
         if args.prefer_top_layer:
             print(
-                "Top-layer filter : ENABLED "
-                f"(margin={args.top_layer_depth_margin:.3f}m)"
+                "Top-layer filter : base_link z "
+                f"(margin={args.top_layer_z_margin:.3f}m); "
+                "depth-gap fallback "
+                f"{args.top_layer_depth_margin:.3f}m without projection"
             )
         else:
             print("Top-layer filter : DISABLED")
@@ -2760,6 +2854,15 @@ def main():
             depth_m, depth_stamp = depth_subscriber.latest()
             depth_age = abs(color_stamp - depth_stamp)
             if depth_m is not None and depth_age <= args.max_depth_age:
+                project_base = None
+                if position_projector is not None:
+                    def project_base(center, distance_m, stamp=color_stamp):
+                        return position_projector.project(
+                            center,
+                            float(distance_m),
+                            stamp,
+                        )
+
                 (
                     selected_detections,
                     depth_readings,
@@ -2780,6 +2883,8 @@ def main():
                     args.area_weight,
                     prefer_top_layer=args.prefer_top_layer,
                     top_layer_depth_margin_m=args.top_layer_depth_margin,
+                    project_base=project_base,
+                    top_layer_z_margin_m=args.top_layer_z_margin,
                 )
             else:
                 selected_detections = []

@@ -521,10 +521,10 @@ class NodeBoxObsV2(BaseAction):
             self._subscriber = rospy.Subscriber(
                 self._topic, msg_class, self._on_message,
                 queue_size=self._queue_size, tcp_nodelay=True)
-            logger.info("NodeBoxObsV2 订阅 %s（%s）→ 写 %s(+_version)"
-                        "；require_valid=%s max_spread_px=%g",
-                        self._topic, self._msg_type, self._box_key,
-                        self._require_valid, self._max_spread)
+            logger.debug("NodeBoxObsV2 订阅 %s（%s）→ 写 %s(+_version)"
+                         "；require_valid=%s max_spread_px=%g",
+                         self._topic, self._msg_type, self._box_key,
+                         self._require_valid, self._max_spread)
         except Exception as exc:                     # noqa: BLE001
             # **绝不把异常抛出 `initialise()`**：py_trees 的 `tick()` 不接这个钩子
             # 抛出的异常，抛出去就是整棵树连每帧日志一起没。同 inject 节点的纪律。

@@ -337,9 +337,9 @@ class NodeServoErrorFromTopic(BaseAction):
             self._subscriber = rospy.Subscriber(
                 self._topic, msg_class, self._on_message,
                 queue_size=self._queue_size, tcp_nodelay=True)
-            logger.info("NodeServoErrorFromTopic 订阅 %s（%s）→ 写 %s(+_version)；"
-                        "stale_after_sec=%g",
-                        self._topic, self._msg_type, self._obs_key, self._stale_after)
+            logger.debug("NodeServoErrorFromTopic 订阅 %s（%s）→ 写 %s(+_version)；"
+                         "stale_after_sec=%g",
+                         self._topic, self._msg_type, self._obs_key, self._stale_after)
         except Exception as exc:                     # noqa: BLE001
             # **绝不把异常抛出 `initialise()`**：py_trees 的 `tick()` 不接这个钩子
             # 抛出的异常，抛出去就是整棵树连每帧日志一起没。同 inject 节点的纪律。
@@ -374,7 +374,8 @@ class NodeServoErrorFromTopic(BaseAction):
         # ---- 闸门 1：无效帧（契约：三个量是 NaN）**一个字都不写** --------------
         if parsed["has_valid_field"] and not parsed["valid"]:
             self._skip(f"这一帧 valid=false，**不写黑板**（下游继续用上一帧有效观测）",
-                       f"reject={parsed['reject'] or '（上游没给原因）'}")
+                       f"reject={parsed['reject'] or '（上游没给原因）'}",
+                       warn=False)
             self._warn_stale()
             return Status.RUNNING
 
@@ -449,7 +450,7 @@ class NodeServoErrorFromTopic(BaseAction):
             self._received_monotonic = time.monotonic()
 
     # ------------------------------------------------------------------ 工具
-    def _skip(self, *parts: str) -> None:
+    def _skip(self, *parts: str, warn: bool = True) -> None:
         """这一帧不写黑板时的统一出口：feedback 永远更新，**日志按稳定键去重**。
 
         去重口径见 `_stable_text_key`。**feedback 不做去重** —— 它是 py_trees 状态
@@ -459,7 +460,8 @@ class NodeServoErrorFromTopic(BaseAction):
         key = _stable_text_key(message)
         if key != self._last_skip_key:
             self._last_skip_key = key
-            logger.warning("NodeServoErrorFromTopic %s（%s）", message, self._topic)
+            log = logger.warning if warn else logger.debug
+            log("NodeServoErrorFromTopic %s（%s）", message, self._topic)
         self.feedback_message = message
 
     def _warn_stale(self) -> None:

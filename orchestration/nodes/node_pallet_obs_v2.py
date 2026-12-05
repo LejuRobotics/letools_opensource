@@ -549,13 +549,12 @@ class NodePalletObsV2(BaseAction):
         self._last_written_key = None
         self._ticks = 0
         self._written = 0
-        # 诊断心跳：收到/写入/最后 stamp/当前反馈，每 5s 一条 INFO。
+        # 诊断心跳：收到/写入/最后 stamp/当前反馈，每 5s 一条 DEBUG。
         # 现场"检测器有 pub、伺服却等输入"时，这一行能区分"消息没到黑板"
         # 与"到了但被闸门挡下"。
         self._received = 0
         self._hb_last_stamp = None
         self._hb_last_t = 0.0
-        self._hb_last_written = None
         self._setup_error = ""
         self._last_warn: Optional[str] = None
         self._last_type_warn: Optional[str] = None
@@ -701,19 +700,7 @@ class NodePalletObsV2(BaseAction):
                 "NodePalletObsV2 心跳：收到=%d 写入=%d 最近stamp=%s 反馈=%r"
                 % (self._received, self._written, self._hb_last_stamp,
                    self.feedback_message))
-            # 只有**写入数不再增长**（停摆）或有明确问题词时才打 INFO；
-            # 正常出数时这条只是 DEBUG 的周期心跳，现场默认 INFO 下不刷屏。
-            feedback = str(self.feedback_message or "")
-            stalled = (self._hb_last_written is not None
-                       and self._written == self._hb_last_written)
-            problem = any(word in feedback for word in
-                          ("失败", "异常", "拒绝", "不合法", "缺", "停摆", "错"))
-            first = self._hb_last_written is None
-            self._hb_last_written = self._written
-            if first or stalled or problem:
-                logger.info("%s", message)
-            else:
-                logger.debug("%s", message)
+            logger.debug("%s", message)
         return status
 
     def _update_impl(self):

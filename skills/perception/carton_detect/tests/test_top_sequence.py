@@ -33,7 +33,7 @@ def _config():
         "carton_type": "type5",
         "top_orientation": "pose_1",
         "boxes_per_layer": 5,
-        "max_layers": 6,
+        "max_layers": 5,
         "box_height_m": 0.18,
         "pallet_height_m": 0.17,
         "layer_z_threshold_m": 0.09,
