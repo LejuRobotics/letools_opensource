@@ -15,11 +15,10 @@ from core.domain.result import Result
 from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
 import orchestration.nodes.timed_arm_joint as arm
 import orchestration.nodes.arm_joint_traj_sdk_move as trajectory
-import orchestration.nodes.base_move_relative_jibot_move as chassis
+import orchestration.nodes.chassis_navigation_move as chassis
 import orchestration.nodes.set_head_pose as head
 import orchestration.nodes.timed_multi_command as multi
 import orchestration.nodes.timed_torso_pose as torso
-import orchestration.nodes.node_enable_vel_control as guard
 import orchestration.nodes.wait_seconds as wait
 
 pytestmark = pytest.mark.unit
@@ -27,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SCENARIOS = ROOT / "orchestration/scenarios"
 SUITE = SCENARIOS / "instructional_case_05"
 CASE_NAMES = tuple("instructional_case_%02d" % number for number in range(1, 5))
-MOTION_MODULES = (arm, trajectory, chassis, head, multi, torso, guard)
+MOTION_MODULES = (arm, trajectory, chassis, head, multi, torso)
 
 
 def _load(path):
@@ -52,9 +51,11 @@ def _tree():
 
 def _finish(tree):
     for _ in range(100):
+        if tree.root.status not in (Status.INVALID, Status.RUNNING):
+            break
         tree.tick()
-        if tree.root.status in (Status.SUCCESS, Status.FAILURE):
-            return tree.root.status
+    if tree.root.status in (Status.SUCCESS, Status.FAILURE):
+        return tree.root.status
     pytest.fail("case05 did not terminate within 100 offline ticks")
 
 
@@ -68,13 +69,27 @@ def hardware(monkeypatch):
     hw = MagicMock()
     for name in ("set_head_pose", "timed_arm_joint", "send_arm_joint_traj_sdk",
                  "timed_multi_command", "timed_torso_pose", "set_arm_control_mode", "set_focus_ee",
-                 "set_focus_z", "enable_vel_control_jibot", "base_move_relative_jibot"):
+                 "set_focus_z"):
         getattr(hw, name).return_value = Result.ok(data={"actual_time": 3.0})
-    hw.get_vel_control_state_jibot.return_value = Result.ok(data={"state": True})
+
+    external_control = True
+
+    def set_chassis_external_control(enable):
+        nonlocal external_control
+        external_control = enable
+        return Result.ok(data={"state_after": external_control})
+
+    hw.get_chassis_external_control_state.side_effect = (
+        lambda timeout=3.0: Result.ok(data={"state": external_control})
+    )
+    hw.set_chassis_external_control.side_effect = set_chassis_external_control
+    hw.move_chassis_relative.side_effect = [
+        Result.ok(data={"task_id": f"relative-{index}"}) for index in range(1, 4)
+    ]
+    hw.check_chassis_arrived.return_value = Result.ok(data={"arrived": True})
     for module in MOTION_MODULES:
-        if module not in (arm, head, multi, torso):
-            monkeypatch.setattr(module, "_DRY_RUN", False)
         monkeypatch.setattr(module, "get_shared_hardware", lambda: hw)
+    monkeypatch.setattr(trajectory, "_DRY_RUN", False)
     monkeypatch.setattr(wait, "_DRY_RUN", True)  # Timing is exercised separately with a fake clock.
     monkeypatch.setattr("time.sleep", lambda _: None)
     return hw
@@ -124,35 +139,60 @@ def test_snapshot_only_prefixes_labels_and_blackboard_keys():
     assert len(board) == total_keys
 
 
-def test_executes_each_case_once_in_order_and_restores_chassis_guard(hardware):
+def test_executes_each_case_once_in_order_and_keeps_navigation_mode(hardware):
     tree, board = _tree()
-    assert len(list(tree.root.iterate())) == 88
+    assert len(list(tree.root.iterate())) == 86
     for index, case_root in enumerate(tree.root.children[::2], start=1):
         assert case_root.subtree_file == "instructional_case_%02d.json" % index
         assert case_root.name.startswith("case_%02d__" % index)
+    assert tree.root.children[-1].name == "case_04__four_head_arm_torso_chassis_phases"
     board.set("case_01__head_left_yaw_deg", 17.0)
     head_nodes = [node for node in tree.root.iterate() if isinstance(node, head.SetHeadPose)]
     assert _finish(tree) == Status.SUCCESS
     motion_calls = [c[0] for c in hardware.mock_calls if c[0] in {
         "set_head_pose", "timed_arm_joint", "send_arm_joint_traj_sdk",
-        "timed_multi_command", "timed_torso_pose", "base_move_relative_jibot",
+        "timed_multi_command", "timed_torso_pose", "move_chassis_relative",
     }]
     expected = ["set_head_pose"] * 6
     expected += ["set_head_pose", "timed_arm_joint"]
     expected += ["set_head_pose", "send_arm_joint_traj_sdk"] * 4
     expected += ["set_head_pose", "timed_torso_pose", "timed_arm_joint"] * 4
     expected += ["set_head_pose", "timed_multi_command"]
-    expected += ["set_head_pose", "base_move_relative_jibot", "timed_multi_command"] * 3
+    expected += ["set_head_pose", "move_chassis_relative", "timed_multi_command"] * 3
     assert motion_calls == expected
     assert len(head_nodes) == 19
     assert hardware.set_head_pose.call_args_list == [
         call(yaw=board.get(node.params["yaw__board_key"]), pitch=board.get(node.params["pitch__board_key"]))
         for node in head_nodes
     ]
-    assert [c.kwargs["theta"] for c in hardware.base_move_relative_jibot.call_args_list] == [
-        0.349066, -0.698132, 0.349066,
+    move_calls = hardware.move_chassis_relative.call_args_list
+    assert [(c.kwargs["x"], c.kwargs["y"], c.kwargs["theta"]) for c in move_calls] == [
+        (0.0, 0.0, 0.349066), (0.0, 0.0, -0.698132), (0.0, 0.0, 0.349066),
     ]
-    assert hardware.enable_vel_control_jibot.call_args_list == [call(False), call(True)]
+    for c in move_calls:
+        options = c.kwargs["options"]
+        assert options.avoid_enabled is False
+        assert options.avoid_distance == 0.5
+        assert options.linear_velocity == 0.15
+        assert options.angular_velocity == 0.35
+        assert options.position_threshold == 0.08
+        assert options.angle_threshold == 0.05
+        assert options.allow_rotation is True
+    assert hardware.check_chassis_arrived.call_args_list == [
+        call(task_id=f"relative-{index}", blocking=False, timeout=0.0) for index in range(1, 4)
+    ]
+    assert hardware.get_chassis_external_control_state.call_args_list == [call()] * 3
+    hardware.set_chassis_external_control.assert_called_once_with(False)
+    first_upper_body = call.timed_multi_command(**hardware.timed_multi_command.call_args_list[0].kwargs)
+    switch_to_navigation = call.set_chassis_external_control(False)
+    first_move = call.move_chassis_relative(**move_calls[0].kwargs)
+    assert (
+        hardware.mock_calls.index(first_upper_body)
+        < hardware.mock_calls.index(switch_to_navigation)
+        < hardware.mock_calls.index(first_move)
+    )
+    hardware.base_move_relative_jibot.assert_not_called()
+    hardware.enable_vel_control_jibot.assert_not_called()
     assert [
         [command["planner_index"] for command in c.kwargs["commands"]]
         for c in hardware.timed_multi_command.call_args_list
@@ -267,7 +307,7 @@ def test_empty_case03_torso_stops_before_its_arm_and_case04(hardware):
     hardware.timed_multi_command.assert_not_called()
     # The only TimedCmd arm call is case02's first phase.
     assert hardware.timed_arm_joint.call_count == 1
-    hardware.enable_vel_control_jibot.assert_not_called()
+    hardware.set_chassis_external_control.assert_not_called()
 
 
 def test_case04_waits_for_planning_time_and_settle_time(hardware, monkeypatch):
@@ -290,12 +330,54 @@ def test_case04_waits_for_planning_time_and_settle_time(hardware, monkeypatch):
     hardware.timed_multi_command.assert_called_once()
 
 
+def test_case04_waits_for_chassis_arrival_before_next_phase(hardware, monkeypatch):
+    clock = [100.0]
+    first_arrived = False
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+
+    def report_arrival(*, task_id, blocking, timeout):
+        return Result.ok(data={"arrived": task_id != "relative-1" or first_arrived})
+
+    hardware.check_chassis_arrived.side_effect = report_arrival
+    tree, _ = _tree()
+    first_turn = next(node for node in tree.root.iterate()
+                      if node.name == "case_04__phase_2_turn_left")
+    second_turn = next(node for node in tree.root.iterate()
+                       if node.name == "case_04__phase_3_turn_right")
+    for _ in range(100):
+        tree.tick()
+        if hardware.move_chassis_relative.called:
+            break
+    else:
+        pytest.fail("case04 did not submit the first relative move")
+
+    head_calls = hardware.set_head_pose.call_count
+    upper_body_calls = hardware.timed_multi_command.call_count
+    clock[0] += 1.0
+    tree.tick()
+    assert first_turn.status == Status.RUNNING
+    assert second_turn.status == Status.INVALID
+    assert hardware.move_chassis_relative.call_count == 1
+    assert hardware.check_chassis_arrived.call_args_list == [
+        call(task_id="relative-1", blocking=False, timeout=0.0),
+        call(task_id="relative-1", blocking=False, timeout=0.0),
+    ]
+    assert hardware.set_head_pose.call_count == head_calls
+    assert hardware.timed_multi_command.call_count == upper_body_calls
+
+    first_arrived = True
+    clock[0] += 1.0
+    tree.tick()
+    assert first_turn.status == Status.SUCCESS
+    assert second_turn.status != Status.INVALID
+    assert _finish(tree) == Status.SUCCESS
+
+
 def test_dry_run_never_gets_hardware(hardware, monkeypatch):
     monkeypatch.setenv("STUDIO_DRY_RUN", "1")
     for module in MOTION_MODULES:
-        if module not in (arm, head, multi, torso):
-            monkeypatch.setattr(module, "_DRY_RUN", True)
         monkeypatch.setattr(module, "get_shared_hardware", lambda: pytest.fail("dry-run accessed hardware"))
+    monkeypatch.setattr(trajectory, "_DRY_RUN", True)
     tree, _ = _tree()
     assert _finish(tree) == Status.SUCCESS
     assert hardware.mock_calls == []
