@@ -19,8 +19,9 @@
 |------|------|-----------|---------|
 | `base_pose_local_move.py` | `BasePoseLocalMove` | `base_pose_local` | `jibot_nav_v1_sim` |
 | `chassis_short_move.py` | `ChassisShortMove` | `chassis_velocity` (旧版) | — |
-| `base_move_relative_jibot_move.py` | `BaseMoveRelativeJibotMove` | `base_move_relative_jibot_sdk` | `instructional_case_04`、`05` 快照等 |
-| `node_enable_vel_control.py` | `NodeEnableVelControl` | 无（直接调用权限接口） | `instructional_case_04`、`05` 快照等 |
+| `base_move_relative_jibot_move.py` | `BaseMoveRelativeJibotMove` | `base_move_relative_jibot_sdk` | `jibot_nav_v1` 等 |
+| `chassis_navigation_move.py` | `ChassisNavigationMove` | 无（通用底盘导航接口） | `instructional_case_04`、`05` 快照、`grasp_mtbf` 等 |
+| `node_enable_vel_control.py` | `NodeEnableVelControl` | 无（直接调用权限接口） | `haicheng_box_internal`、`chassis_servo_v1` 等 |
 
 ### 头部 / 下肢
 
@@ -52,8 +53,8 @@
 - case03 每阶段依次执行 `SetHeadPose → TimedTorsoPose → WaitSeconds → Sequence(TimedArmJoint, WaitSeconds)`。case04 把 `Sequence(TimedMultiCommand, WaitSeconds)` 放在阶段的并行分支中。
 - case03 的躯干和双臂关节目标分别提交，由后续 `WaitSeconds` 等待各自的规划时长和额外停留。SDK 关节轨迹节点在发送循环结束后返回。
 - case03 的 `TimedTorsoPose` 与 case04 的 `TimedMultiCommand` 在提交前请求模式 2 并设置两个焦点。`TimedArmJoint.prepare_arm_control=false` 的教学手臂段沿用控制器已有模式。SDK 轨迹收尾会尝试恢复 MPC 默认模式和控制流。
-- case04 的 `BaseMoveRelativeJibotMove` 只提交底盘任务，不向黑板输出 `task_id`、不查询到达；`NodeEnableVelControl` 的权限恢复是 best-effort。
-- [case05：01→04 顺序联测](../scenarios/instructional_case_05/README.md) 复用上述现有节点的子树，相邻案例间各插入公共 `WaitSeconds` 等待 2 秒；不新增动作技能、到位检查或复位。
+- case04 的 `ChassisNavigationMove` 按配置选择底盘后端，提交任务前按需切换到导航模式，通过 `task_id` 查询到达。正常完成后底盘处于导航模式。
+- [case05：01→04 顺序联测](../scenarios/instructional_case_05/README.md) 复用相同的子树行为，相邻案例间各用公共 `WaitSeconds` 等待 2 秒。
 
 ### 基础设施
 

@@ -339,11 +339,9 @@
   "case_04__head_right_yaw_deg": -20.0,
   "case_04__head_center_yaw_deg": 0.0,
   "case_04__head_center_pitch_deg": 0.0,
-  "case_04__base_relative_x_m": 0.0,
-  "case_04__base_relative_y_m": 0.0,
-  "case_04__base_turn_left_rad": 0.349066,
-  "case_04__base_turn_right_rad": -0.698132,
-  "case_04__base_return_center_rad": 0.349066,
+  "case_04__base_turn_left_command": [0.0, 0.0, 0.349066],
+  "case_04__base_turn_right_command": [0.0, 0.0, -0.698132],
+  "case_04__base_return_center_command": [0.0, 0.0, 0.349066],
   "case_04__base_angular_velocity_rad_s": 0.35,
   "case_04__base_angle_threshold_rad": 0.05
 }

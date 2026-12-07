@@ -1,491 +1,513 @@
 {
   "tree": {
-    "name": "Parallel",
-    "label": "jibot_control_guard_and_motion",
+    "name": "Sequence",
+    "label": "four_head_arm_torso_chassis_phases",
     "params": {
-      "policy": {
-        "value": "success_on_one",
+      "memory": {
+        "value": "True",
         "source": "CUSTOM",
         "data_type": "string"
       }
     },
     "childs": [
       {
-        "name": "NodeEnableVelControl",
-        "label": "give_control_to_jibot_navigation",
+        "name": "Parallel",
+        "label": "phase_1_home",
         "params": {
-          "enable": {
-            "value": "false",
-            "source": "CUSTOM",
-            "data_type": "bool"
-          },
-          "restore_on_stop": {
-            "value": "true",
-            "source": "CUSTOM",
-            "data_type": "bool"
-          }
-        },
-        "childs": [],
-        "childBoard": []
-      },
-      {
-        "name": "Sequence",
-        "label": "four_head_arm_torso_chassis_phases",
-        "params": {
-          "memory": {
-            "value": "True",
+          "policy": {
+            "value": "success_on_all",
             "source": "CUSTOM",
             "data_type": "string"
           }
         },
         "childs": [
           {
-            "name": "Parallel",
-            "label": "phase_1_home",
+            "name": "SetHeadPose",
+            "label": "head_center",
             "params": {
-              "policy": {
-                "value": "success_on_all",
+              "yaw": {
+                "source": "READ_BOARD",
+                "board_key": "head_center_yaw_deg"
+              },
+              "pitch": {
+                "source": "READ_BOARD",
+                "board_key": "head_center_pitch_deg"
+              }
+            },
+            "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "Sequence",
+            "label": "arm_and_torso_home_sequence",
+            "params": {
+              "memory": {
                 "source": "CUSTOM",
-                "data_type": "string"
+                "value": true,
+                "data_type": "bool"
               }
             },
             "childs": [
               {
-                "name": "SetHeadPose",
-                "label": "head_center",
+                "name": "TimedMultiCommand",
+                "label": "arm_and_torso_home",
                 "params": {
-                  "yaw": {
+                  "commands": {
                     "source": "READ_BOARD",
-                    "board_key": "head_center_yaw_deg"
+                    "board_key": "home_commands"
                   },
-                  "pitch": {
+                  "desire_time": {
                     "source": "READ_BOARD",
-                    "board_key": "head_center_pitch_deg"
+                    "board_key": "motion_duration_sec"
+                  },
+                  "focus_ee": {
+                    "source": "CUSTOM",
+                    "value": false,
+                    "data_type": "bool"
+                  },
+                  "focus_z": {
+                    "source": "CUSTOM",
+                    "value": false,
+                    "data_type": "bool"
+                  },
+                  "actual_time_output_key": {
+                    "source": "CUSTOM",
+                    "value": "timed_multi_command_actual_time",
+                    "data_type": "string"
                   }
                 },
                 "childs": [],
                 "childBoard": []
               },
               {
-                "name": "Sequence",
-                "label": "arm_and_torso_home_sequence",
+                "name": "WaitSeconds",
+                "label": "arm_and_torso_home_wait",
                 "params": {
-                  "memory": {
+                  "duration_sec": {
+                    "source": "READ_BOARD",
+                    "board_key": "timed_multi_command_actual_time"
+                  },
+                  "settle_time": {
                     "source": "CUSTOM",
-                    "value": true,
-                    "data_type": "bool"
+                    "value": 0.5,
+                    "data_type": "float"
                   }
                 },
-                "childs": [
-                  {
-                    "name": "TimedMultiCommand",
-                    "label": "arm_and_torso_home",
-                    "params": {
-                      "commands": {
-                        "source": "READ_BOARD",
-                        "board_key": "home_commands"
-                      },
-                      "desire_time": {
-                        "source": "READ_BOARD",
-                        "board_key": "motion_duration_sec"
-                      },
-                      "focus_ee": {
-                        "source": "CUSTOM",
-                        "value": false,
-                        "data_type": "bool"
-                      },
-                      "focus_z": {
-                        "source": "CUSTOM",
-                        "value": false,
-                        "data_type": "bool"
-                      },
-                      "actual_time_output_key": {
-                        "source": "CUSTOM",
-                        "value": "timed_multi_command_actual_time",
-                        "data_type": "string"
-                      }
-                    },
-                    "childs": [],
-                    "childBoard": []
-                  },
-                  {
-                    "name": "WaitSeconds",
-                    "label": "arm_and_torso_home_wait",
-                    "params": {
-                      "duration_sec": {
-                        "source": "READ_BOARD",
-                        "board_key": "timed_multi_command_actual_time"
-                      },
-                      "settle_time": {
-                        "source": "CUSTOM",
-                        "value": 0.5,
-                        "data_type": "float"
-                      }
-                    },
-                    "childs": [],
-                    "childBoard": []
-                  }
-                ],
+                "childs": [],
                 "childBoard": []
               }
             ],
             "childBoard": []
+          }
+        ],
+        "childBoard": []
+      },
+      {
+        "name": "Parallel",
+        "label": "phase_2_turn_left",
+        "params": {
+          "policy": {
+            "value": "success_on_all",
+            "source": "CUSTOM",
+            "data_type": "string"
+          }
+        },
+        "childs": [
+          {
+            "name": "SetHeadPose",
+            "label": "head_left",
+            "params": {
+              "yaw": {
+                "source": "READ_BOARD",
+                "board_key": "head_left_yaw_deg"
+              },
+              "pitch": {
+                "source": "READ_BOARD",
+                "board_key": "head_center_pitch_deg"
+              }
+            },
+            "childs": [],
+            "childBoard": []
           },
           {
-            "name": "Parallel",
-            "label": "phase_2_turn_left",
+            "name": "ChassisNavigationMove",
+            "label": "chassis_turn_left_relative",
             "params": {
-              "policy": {
-                "value": "success_on_all",
+              "mode": {
                 "source": "CUSTOM",
-                "data_type": "string"
+                "data_type": "string",
+                "value": "relative"
+              },
+              "command": {
+                "source": "READ_BOARD",
+                "data_type": "json",
+                "board_key": "base_turn_left_command"
+              },
+              "angular_velocity": {
+                "source": "READ_BOARD",
+                "board_key": "base_angular_velocity_rad_s"
+              },
+              "angle_threshold": {
+                "source": "READ_BOARD",
+                "board_key": "base_angle_threshold_rad"
+              },
+              "auto_switch_navigation": {
+                "source": "CUSTOM",
+                "data_type": "bool",
+                "value": true
+              },
+              "avoid_enabled": {
+                "source": "CUSTOM",
+                "data_type": "bool",
+                "value": false
+              },
+              "linear_velocity": {
+                "source": "CUSTOM",
+                "data_type": "float",
+                "value": 0.15
+              },
+              "position_threshold": {
+                "source": "CUSTOM",
+                "data_type": "float",
+                "value": 0.08
+              }
+            },
+            "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "Sequence",
+            "label": "arm_and_torso_left_sequence",
+            "params": {
+              "memory": {
+                "source": "CUSTOM",
+                "value": true,
+                "data_type": "bool"
               }
             },
             "childs": [
               {
-                "name": "SetHeadPose",
-                "label": "head_left",
+                "name": "TimedMultiCommand",
+                "label": "arm_and_torso_left",
                 "params": {
-                  "yaw": {
+                  "commands": {
                     "source": "READ_BOARD",
-                    "board_key": "head_left_yaw_deg"
+                    "board_key": "forward_and_left_commands"
                   },
-                  "pitch": {
+                  "desire_time": {
                     "source": "READ_BOARD",
-                    "board_key": "head_center_pitch_deg"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "BaseMoveRelativeJibotMove",
-                "label": "jibot_turn_left_relative",
-                "params": {
-                  "x": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_relative_x_m"
+                    "board_key": "motion_duration_sec"
                   },
-                  "y": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_relative_y_m"
-                  },
-                  "theta": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_turn_left_rad"
-                  },
-                  "angular_velocity": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_angular_velocity_rad_s"
-                  },
-                  "angle_threshold": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_angle_threshold_rad"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "Sequence",
-                "label": "arm_and_torso_left_sequence",
-                "params": {
-                  "memory": {
+                  "focus_ee": {
                     "source": "CUSTOM",
-                    "value": true,
+                    "value": false,
                     "data_type": "bool"
+                  },
+                  "focus_z": {
+                    "source": "CUSTOM",
+                    "value": false,
+                    "data_type": "bool"
+                  },
+                  "actual_time_output_key": {
+                    "source": "CUSTOM",
+                    "value": "timed_multi_command_actual_time",
+                    "data_type": "string"
                   }
                 },
-                "childs": [
-                  {
-                    "name": "TimedMultiCommand",
-                    "label": "arm_and_torso_left",
-                    "params": {
-                      "commands": {
-                        "source": "READ_BOARD",
-                        "board_key": "forward_and_left_commands"
-                      },
-                      "desire_time": {
-                        "source": "READ_BOARD",
-                        "board_key": "motion_duration_sec"
-                      },
-                      "focus_ee": {
-                        "source": "CUSTOM",
-                        "value": false,
-                        "data_type": "bool"
-                      },
-                      "focus_z": {
-                        "source": "CUSTOM",
-                        "value": false,
-                        "data_type": "bool"
-                      },
-                      "actual_time_output_key": {
-                        "source": "CUSTOM",
-                        "value": "timed_multi_command_actual_time",
-                        "data_type": "string"
-                      }
-                    },
-                    "childs": [],
-                    "childBoard": []
+                "childs": [],
+                "childBoard": []
+              },
+              {
+                "name": "WaitSeconds",
+                "label": "arm_and_torso_left_wait",
+                "params": {
+                  "duration_sec": {
+                    "source": "READ_BOARD",
+                    "board_key": "timed_multi_command_actual_time"
                   },
-                  {
-                    "name": "WaitSeconds",
-                    "label": "arm_and_torso_left_wait",
-                    "params": {
-                      "duration_sec": {
-                        "source": "READ_BOARD",
-                        "board_key": "timed_multi_command_actual_time"
-                      },
-                      "settle_time": {
-                        "source": "CUSTOM",
-                        "value": 0.5,
-                        "data_type": "float"
-                      }
-                    },
-                    "childs": [],
-                    "childBoard": []
+                  "settle_time": {
+                    "source": "CUSTOM",
+                    "value": 0.5,
+                    "data_type": "float"
                   }
-                ],
+                },
+                "childs": [],
                 "childBoard": []
               }
             ],
             "childBoard": []
+          }
+        ],
+        "childBoard": []
+      },
+      {
+        "name": "Parallel",
+        "label": "phase_3_turn_right",
+        "params": {
+          "policy": {
+            "value": "success_on_all",
+            "source": "CUSTOM",
+            "data_type": "string"
+          }
+        },
+        "childs": [
+          {
+            "name": "SetHeadPose",
+            "label": "head_right",
+            "params": {
+              "yaw": {
+                "source": "READ_BOARD",
+                "board_key": "head_right_yaw_deg"
+              },
+              "pitch": {
+                "source": "READ_BOARD",
+                "board_key": "head_center_pitch_deg"
+              }
+            },
+            "childs": [],
+            "childBoard": []
           },
           {
-            "name": "Parallel",
-            "label": "phase_3_turn_right",
+            "name": "ChassisNavigationMove",
+            "label": "chassis_turn_right_relative",
             "params": {
-              "policy": {
-                "value": "success_on_all",
+              "mode": {
                 "source": "CUSTOM",
-                "data_type": "string"
+                "data_type": "string",
+                "value": "relative"
+              },
+              "command": {
+                "source": "READ_BOARD",
+                "data_type": "json",
+                "board_key": "base_turn_right_command"
+              },
+              "angular_velocity": {
+                "source": "READ_BOARD",
+                "board_key": "base_angular_velocity_rad_s"
+              },
+              "angle_threshold": {
+                "source": "READ_BOARD",
+                "board_key": "base_angle_threshold_rad"
+              },
+              "auto_switch_navigation": {
+                "source": "CUSTOM",
+                "data_type": "bool",
+                "value": true
+              },
+              "avoid_enabled": {
+                "source": "CUSTOM",
+                "data_type": "bool",
+                "value": false
+              },
+              "linear_velocity": {
+                "source": "CUSTOM",
+                "data_type": "float",
+                "value": 0.15
+              },
+              "position_threshold": {
+                "source": "CUSTOM",
+                "data_type": "float",
+                "value": 0.08
+              }
+            },
+            "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "Sequence",
+            "label": "arm_and_torso_right_sequence",
+            "params": {
+              "memory": {
+                "source": "CUSTOM",
+                "value": true,
+                "data_type": "bool"
               }
             },
             "childs": [
               {
-                "name": "SetHeadPose",
-                "label": "head_right",
+                "name": "TimedMultiCommand",
+                "label": "arm_and_torso_right",
                 "params": {
-                  "yaw": {
+                  "commands": {
                     "source": "READ_BOARD",
-                    "board_key": "head_right_yaw_deg"
+                    "board_key": "forward_and_right_commands"
                   },
-                  "pitch": {
+                  "desire_time": {
                     "source": "READ_BOARD",
-                    "board_key": "head_center_pitch_deg"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "BaseMoveRelativeJibotMove",
-                "label": "jibot_turn_right_relative",
-                "params": {
-                  "x": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_relative_x_m"
+                    "board_key": "motion_duration_sec"
                   },
-                  "y": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_relative_y_m"
-                  },
-                  "theta": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_turn_right_rad"
-                  },
-                  "angular_velocity": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_angular_velocity_rad_s"
-                  },
-                  "angle_threshold": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_angle_threshold_rad"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "Sequence",
-                "label": "arm_and_torso_right_sequence",
-                "params": {
-                  "memory": {
+                  "focus_ee": {
                     "source": "CUSTOM",
-                    "value": true,
+                    "value": false,
                     "data_type": "bool"
+                  },
+                  "focus_z": {
+                    "source": "CUSTOM",
+                    "value": false,
+                    "data_type": "bool"
+                  },
+                  "actual_time_output_key": {
+                    "source": "CUSTOM",
+                    "value": "timed_multi_command_actual_time",
+                    "data_type": "string"
                   }
                 },
-                "childs": [
-                  {
-                    "name": "TimedMultiCommand",
-                    "label": "arm_and_torso_right",
-                    "params": {
-                      "commands": {
-                        "source": "READ_BOARD",
-                        "board_key": "forward_and_right_commands"
-                      },
-                      "desire_time": {
-                        "source": "READ_BOARD",
-                        "board_key": "motion_duration_sec"
-                      },
-                      "focus_ee": {
-                        "source": "CUSTOM",
-                        "value": false,
-                        "data_type": "bool"
-                      },
-                      "focus_z": {
-                        "source": "CUSTOM",
-                        "value": false,
-                        "data_type": "bool"
-                      },
-                      "actual_time_output_key": {
-                        "source": "CUSTOM",
-                        "value": "timed_multi_command_actual_time",
-                        "data_type": "string"
-                      }
-                    },
-                    "childs": [],
-                    "childBoard": []
+                "childs": [],
+                "childBoard": []
+              },
+              {
+                "name": "WaitSeconds",
+                "label": "arm_and_torso_right_wait",
+                "params": {
+                  "duration_sec": {
+                    "source": "READ_BOARD",
+                    "board_key": "timed_multi_command_actual_time"
                   },
-                  {
-                    "name": "WaitSeconds",
-                    "label": "arm_and_torso_right_wait",
-                    "params": {
-                      "duration_sec": {
-                        "source": "READ_BOARD",
-                        "board_key": "timed_multi_command_actual_time"
-                      },
-                      "settle_time": {
-                        "source": "CUSTOM",
-                        "value": 0.5,
-                        "data_type": "float"
-                      }
-                    },
-                    "childs": [],
-                    "childBoard": []
+                  "settle_time": {
+                    "source": "CUSTOM",
+                    "value": 0.5,
+                    "data_type": "float"
                   }
-                ],
+                },
+                "childs": [],
                 "childBoard": []
               }
             ],
             "childBoard": []
+          }
+        ],
+        "childBoard": []
+      },
+      {
+        "name": "Parallel",
+        "label": "phase_4_return_home",
+        "params": {
+          "policy": {
+            "value": "success_on_all",
+            "source": "CUSTOM",
+            "data_type": "string"
+          }
+        },
+        "childs": [
+          {
+            "name": "SetHeadPose",
+            "label": "head_return_center",
+            "params": {
+              "yaw": {
+                "source": "READ_BOARD",
+                "board_key": "head_center_yaw_deg"
+              },
+              "pitch": {
+                "source": "READ_BOARD",
+                "board_key": "head_center_pitch_deg"
+              }
+            },
+            "childs": [],
+            "childBoard": []
           },
           {
-            "name": "Parallel",
-            "label": "phase_4_return_home",
+            "name": "ChassisNavigationMove",
+            "label": "chassis_return_center_relative",
             "params": {
-              "policy": {
-                "value": "success_on_all",
+              "mode": {
                 "source": "CUSTOM",
-                "data_type": "string"
+                "data_type": "string",
+                "value": "relative"
+              },
+              "command": {
+                "source": "READ_BOARD",
+                "data_type": "json",
+                "board_key": "base_return_center_command"
+              },
+              "angular_velocity": {
+                "source": "READ_BOARD",
+                "board_key": "base_angular_velocity_rad_s"
+              },
+              "angle_threshold": {
+                "source": "READ_BOARD",
+                "board_key": "base_angle_threshold_rad"
+              },
+              "auto_switch_navigation": {
+                "source": "CUSTOM",
+                "data_type": "bool",
+                "value": true
+              },
+              "avoid_enabled": {
+                "source": "CUSTOM",
+                "data_type": "bool",
+                "value": false
+              },
+              "linear_velocity": {
+                "source": "CUSTOM",
+                "data_type": "float",
+                "value": 0.15
+              },
+              "position_threshold": {
+                "source": "CUSTOM",
+                "data_type": "float",
+                "value": 0.08
+              }
+            },
+            "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "Sequence",
+            "label": "arm_and_torso_return_home_sequence",
+            "params": {
+              "memory": {
+                "source": "CUSTOM",
+                "value": true,
+                "data_type": "bool"
               }
             },
             "childs": [
               {
-                "name": "SetHeadPose",
-                "label": "head_return_center",
+                "name": "TimedMultiCommand",
+                "label": "arm_and_torso_return_home",
                 "params": {
-                  "yaw": {
+                  "commands": {
                     "source": "READ_BOARD",
-                    "board_key": "head_center_yaw_deg"
+                    "board_key": "home_commands"
                   },
-                  "pitch": {
+                  "desire_time": {
                     "source": "READ_BOARD",
-                    "board_key": "head_center_pitch_deg"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "BaseMoveRelativeJibotMove",
-                "label": "jibot_return_center_relative",
-                "params": {
-                  "x": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_relative_x_m"
+                    "board_key": "motion_duration_sec"
                   },
-                  "y": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_relative_y_m"
-                  },
-                  "theta": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_return_center_rad"
-                  },
-                  "angular_velocity": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_angular_velocity_rad_s"
-                  },
-                  "angle_threshold": {
-                    "source": "READ_BOARD",
-                    "board_key": "base_angle_threshold_rad"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "Sequence",
-                "label": "arm_and_torso_return_home_sequence",
-                "params": {
-                  "memory": {
+                  "focus_ee": {
                     "source": "CUSTOM",
-                    "value": true,
+                    "value": false,
                     "data_type": "bool"
+                  },
+                  "focus_z": {
+                    "source": "CUSTOM",
+                    "value": false,
+                    "data_type": "bool"
+                  },
+                  "actual_time_output_key": {
+                    "source": "CUSTOM",
+                    "value": "timed_multi_command_actual_time",
+                    "data_type": "string"
                   }
                 },
-                "childs": [
-                  {
-                    "name": "TimedMultiCommand",
-                    "label": "arm_and_torso_return_home",
-                    "params": {
-                      "commands": {
-                        "source": "READ_BOARD",
-                        "board_key": "home_commands"
-                      },
-                      "desire_time": {
-                        "source": "READ_BOARD",
-                        "board_key": "motion_duration_sec"
-                      },
-                      "focus_ee": {
-                        "source": "CUSTOM",
-                        "value": false,
-                        "data_type": "bool"
-                      },
-                      "focus_z": {
-                        "source": "CUSTOM",
-                        "value": false,
-                        "data_type": "bool"
-                      },
-                      "actual_time_output_key": {
-                        "source": "CUSTOM",
-                        "value": "timed_multi_command_actual_time",
-                        "data_type": "string"
-                      }
-                    },
-                    "childs": [],
-                    "childBoard": []
+                "childs": [],
+                "childBoard": []
+              },
+              {
+                "name": "WaitSeconds",
+                "label": "arm_and_torso_return_home_wait",
+                "params": {
+                  "duration_sec": {
+                    "source": "READ_BOARD",
+                    "board_key": "timed_multi_command_actual_time"
                   },
-                  {
-                    "name": "WaitSeconds",
-                    "label": "arm_and_torso_return_home_wait",
-                    "params": {
-                      "duration_sec": {
-                        "source": "READ_BOARD",
-                        "board_key": "timed_multi_command_actual_time"
-                      },
-                      "settle_time": {
-                        "source": "CUSTOM",
-                        "value": 0.5,
-                        "data_type": "float"
-                      }
-                    },
-                    "childs": [],
-                    "childBoard": []
+                  "settle_time": {
+                    "source": "CUSTOM",
+                    "value": 0.5,
+                    "data_type": "float"
                   }
-                ],
+                },
+                "childs": [],
                 "childBoard": []
               }
             ],
