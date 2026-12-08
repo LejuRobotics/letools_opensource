@@ -22,13 +22,18 @@
 from __future__ import annotations
 
 import os
-from typing import Optional
+from typing import Any, Optional
+
+from orchestration.utils.blackboard_path import read_blackboard_path
 
 __all__ = [
+    "as_bool_param",
     "bump_version",
     "is_dry_run",
     "num_or_none",
     "read_blackboard",
+    "read_node_param",
+    "read_output_key",
     "read_version",
 ]
 
@@ -41,6 +46,35 @@ def is_dry_run() -> bool:
     真机上一跑就是"以为在干跑、其实在动"。
     """
     return os.environ.get("STUDIO_DRY_RUN", "").lower() in ("1", "true", "yes")
+
+
+def read_node_param(node: Any, name: str, default: Any = None) -> Any:
+    """优先读取工厂提供的 READ_BOARD 路径，其他参数直接取值。"""
+    path = node.params.get(f"{name}__board_key")
+    if path is not None:
+        return read_blackboard_path(node.global_blackboard, path)
+    return node.params.get(name, default)
+
+
+def read_output_key(node: Any, name: str, default: str) -> str:
+    """读取可配置的单段黑板输出键。"""
+    key = read_node_param(node, name, default)
+    if not isinstance(key, str) or not key.strip() or "." in key:
+        raise ValueError(f"{name} 必须是非空的单段黑板键")
+    return key.strip()
+
+
+def as_bool_param(value: Any, name: str) -> bool:
+    """读取布尔值或 Studio 导出的布尔字符串。"""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        value = value.strip().lower()
+        if value in ("true", "1", "yes"):
+            return True
+        if value in ("false", "0", "no"):
+            return False
+    raise ValueError(f"{name} 必须为布尔值")
 
 
 def read_blackboard(client, key, default=None):

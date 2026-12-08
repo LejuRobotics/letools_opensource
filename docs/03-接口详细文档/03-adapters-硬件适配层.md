@@ -11,8 +11,8 @@ adapters 层把 core 层的标准接口翻译成具体的 ROS 话题 / 服务 / 
 | `adapters.hardware.factory` | `HardwareFactory` | 按 `robot_type` 创建硬件对象（唯一推荐入口） |
 | `adapters.hardware.leju_wheeled.hardware` | `LejuWheeledArmHardware` | 乐聚轮臂适配器主类，实现 `IHardware` |
 | `adapters.hardware.leju_wheeled.mixins` | `lifecycle` / `base_control` / `arm_control` / `torso` / `end_effector` / `force_control` / `mode_service` / `sdk_control` / `state_feedback` / `timed_command` / `ik_service` / `navigation_chassis` | 按控制域拆开的能力模块（Mixin） |
-| `adapters.hardware.leju_wheeled.mixins.jibot.chassis_mixin` | `JibotChassisMixin` | JiBot 协议底盘移动 |
-| `adapters.hardware.leju_wheeled.mixins.jiateng` | 嘉腾底盘 Mixin | 嘉腾协议底盘移动（与 JiBot 并列） |
+| `adapters.hardware.leju_wheeled.mixins.jibot.chassis_mixin` | `JibotChassisMixin` | 玖物 协议底盘移动 |
+| `adapters.hardware.leju_wheeled.mixins.jiateng` | 嘉腾底盘 Mixin | 嘉腾协议底盘移动（与 玖物 并列） |
 | `adapters.hardware.leju_wheeled.camera_adapter` | `CameraAdapter` | 相机适配器，实现 `ICamera` |
 | `adapters.hardware.leju_wheeled.perception_adapter` | `PerceptionAdapter` | 感知适配器，实现 `IPerception` |
 | `adapters.hardware.leju_wheeled.services.state_manager` | `StateManager` | 订阅状态话题、维护线程安全缓存 |
@@ -121,12 +121,12 @@ hw.shutdown()
 | Timed | `send_timed_base_pose` | `send_timed_base_pose(x, y, yaw, desire_time, frame=WORLD) -> Result` | 标准 Timed 底盘 | `IHardware` |
 | Timed | `send_base_velocity_timed` | `send_base_velocity_timed(vx, vy, vyaw, frame=LOCAL) -> Result` | TimedCmd 底盘速度 | `TimedCommandMixin` |
 
-### 03.02.6 JiBot / 嘉腾导航
+### 03.02.6 玖物 / 嘉腾导航
 
 | 路径 | API | 签名 | 说明 | 所属层 |
 |---|---|---|---|---|
-| 标准 | `base_move_relative_jibot` | `base_move_relative_jibot(x, y, theta, options=None) -> Result` | JiBot 相对移动 | `JibotChassisMixin` |
-| 标准 | `base_move_to_target_jibot` | `base_move_to_target_jibot(x, y, theta, options=None) -> Result` | JiBot 目标点导航 | `JibotChassisMixin` |
+| 标准 | `base_move_relative_jibot` | `base_move_relative_jibot(x, y, theta, options=None) -> Result` | 玖物 相对移动 | `JibotChassisMixin` |
+| 标准 | `base_move_to_target_jibot` | `base_move_to_target_jibot(x, y, theta, options=None) -> Result` | 玖物 目标点导航 | `JibotChassisMixin` |
 | 查询 | `check_arrived_jibot` | `check_arrived_jibot(task_id, blocking=True, timeout=20.0) -> Result` | 检查是否到达 | `JibotChassisMixin` |
 | 标准 | `enable_vel_control_jibot` | `enable_vel_control_jibot(enable) -> Result` | 速度控制权限切换 | `JibotChassisMixin` |
 | 查询 | `get_vel_control_state_jibot` | `get_vel_control_state_jibot(timeout=3.0) -> Result` | 查询速度控制状态 | `JibotChassisMixin` |
@@ -143,11 +143,29 @@ hw.shutdown()
 
 `MoveToTargetOptions`（`avoid_enabled` / `avoid_distance` / `linear_velocity` / `angular_velocity` / `position_threshold` / `angle_threshold` / `allow_rotation`）作为 `options` 传入，用于覆盖避障与到达阈值。
 
-> JiBot 与嘉腾对应同一组 `IHardware` 导航接口（`move_chassis_relative` / `move_chassis_to_target` / `check_chassis_arrived` / `set_chassis_external_control` / `get_chassis_external_control_state`），底层走 `/move_base/*` 系列话题，由 `app_config.yaml` 的 `navigation_chassis_backend`（`jibot` 等）选择。
+`ChassisMixin` 实现下列四个接口，由 `ChassisRosManager` 调用 ROS 服务和状态话题。`robot_config.yaml` 的 `chassis_brand` 选择嘉腾 `jaten` 或玖物 `jibot`，缺省时读取 `navigation_chassis_backend`。
+
+**ROS 1 原生导航端点**
+
+| 通用方法 | ROS 接口 | 类型 |
+|---|---|---|
+| `set_chassis_control_mode` | 服务 `/enable_vel_control`，切换后回读控制权状态 | `std_srvs/SetBool` |
+| `get_chassis_control_mode` | 话题 `/enable_vel_control_state` | `std_msgs/Bool` |
+| `move_chassis`，`mode=relative` | 服务 `/move_base/base_move` | `leju_mobile_base_msgs/BaseMove` |
+| `move_chassis`，`mode=map` | 服务 `/move_base/move_to_target` | `leju_mobile_base_msgs/MoveToTarget` |
+| `check_chassis_arrived` | 服务 `/move_base/check_arrived` | `leju_mobile_base_msgs/CheckArrived` |
+
+控制模式 `0` 为底盘导航，`1` 为外部控制。`move_chassis()` 返回任务 ID，`check_chassis_arrived()` 用该 ID 查询到达状态。单独配置 `ros_managers_whitelist` 时，新接口需要包含 `chassis`。
+
+`move_chassis()` 的 `x`、`y` 用米，`theta` 用度。`relative` 的 `theta` 表示本体偏航增量，`map` 的 `theta` 表示地图偏航角。`ChassisRosManager` 发送 ROS 服务请求前将 `theta` 换算为弧度。
+
+`MoveChassisSkill` 负责组合控制权检查与切换、任务提交和到达轮询。原有 `NavigationChassisMixin` 仍按 `navigation_chassis_backend` 为旧导航调用选择后端。
 
 **底盘原生速度通道**
 
-上面五个方法操作 `/move_base/base_cmd_vel`（`geometry_msgs/Twist`，`linear.x` / `linear.y` / `angular.z`）。起流时顺带订阅 `/move_base/base_cmd_vel_status`（`leju_mobile_base_msgs/BaseCmdVelStatus`），消息包缺失或订阅失败只告警，不阻断速度通道。
+`ChassisMixin` 提供 `start_chassis_velocity()`、`get_chassis_velocity_status()` 和 `stop_chassis_velocity()`。`MoveChassisVelocitySkill` 先确认模式 `0`，再使用这三个方法。适配器按时长向 `/move_base/base_cmd_vel` 发布本体速度，到时归零，查询和取消按启动返回的 `motion_id` 关联同一次执行。
+
+已有的速度流方法也操作 `/move_base/base_cmd_vel`（`geometry_msgs/Twist`，`linear.x` / `linear.y` / `angular.z`）。这些方法起流时订阅 `/move_base/base_cmd_vel_status`（`leju_mobile_base_msgs/BaseCmdVelStatus`），消息包缺失或订阅失败只告警，不阻断速度通道。
 
 - `send_base_cmd_vel_tick`：非阻塞单帧发布，流未启动也能用，供 apps 脚本与离线测试直接发一帧。
 - `start_cmd_vel_stream`：起一条 daemon 线程按 `rate_hz` 重发当前目标值；已在运行时直接返回，不重复起线程。流线程异常退出前会先补一帧零速。
@@ -323,7 +341,7 @@ result = hw.control_end_effector(
 |---|---|---|
 | `desire_time`（Timed 类） | `2.0`~`3.0`，随方法而异 | 期望执行时长（秒） |
 | `total_time`（SDK 轨迹类） | `3.0` | 自动插值总时长 |
-| `timeout`（JiBot 导航） | `20.0`（到达查询）/ `3.0`（状态查询） | 秒 |
+| `timeout`（玖物 导航） | `20.0`（到达查询）/ `3.0`（状态查询） | 秒 |
 | 单臂控制时另一臂 | `x=0.1, y=±0.3, z=0.7, yaw/pitch/roll=0` | 安全默认位姿 |
 | `force_kg` 换算 | `×9.8` → N | 期望力内部换算 |
 

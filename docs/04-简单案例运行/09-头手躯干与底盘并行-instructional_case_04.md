@@ -30,9 +30,9 @@
 | 主树 | `py_tree.json`，根 `Sequence(four_head_arm_torso_chassis_phases)`，共 **24 个节点** |
 | 子树 | `py_tree_child.json` 为空集合，本案例不使用子树 |
 | 黑板 | `board.json` 包含独立的头部角度、planner `3/8/9` 命令组和底盘相对运动参数 |
-| 硬件配置 | 从 `config/app_config.yaml` 读取 `navigation_chassis_backend`，嘉腾选 `jiateng`，JiBot 选 `jibot`。可用 `--hardware-config` 覆盖 |
+| 硬件配置 | 在 `config/app_config.yaml` 或 `--hardware-config` 中设置 `navigation_chassis_backend`，嘉腾填 `jiateng`，玖物填 `jibot` |
 | 运动部位 | 头部、双臂、下肢 / 躯干、底盘 |
-| 运行环境 | 干跑、**真机（嘉腾或 JiBot 底盘）**。实机运行需要所选后端的导航服务 |
+| 运行环境 | 干跑、**真机（嘉腾或玖物底盘）**。实机运行需要所选后端的导航服务 |
 
 ---
 
@@ -141,7 +141,7 @@ dry-run 只覆盖加载及无硬件分支；当前根失败时也可能退出 0�
 
 ### 5.2 真机
 
-1. 在 `config/app_config.yaml` 中将 `navigation_chassis_backend` 设为实机对应的值（嘉腾 `jiateng`，JiBot `jibot`），也可通过 `--hardware-config` 覆盖。确认 `/move_base/base_move`、`/move_base/check_arrived`、控制权读取和切换、TimedCmd 及模式和焦点服务可用，现场确认控制权和在途任务。
+1. 将 `navigation_chassis_backend` 设为实机对应的值（嘉腾 `jiateng`，玖物 `jibot`）。确认 `/move_base/base_move`、`/move_base/check_arrived`、控制权读取和切换、TimedCmd 及模式和焦点服务可用，现场确认控制权和在途任务。
 2. 下位机启动真机控制器，宿主机按 [02-执行命令 · 运行前环境准备](02-执行命令.md#运行前环境准备仿真与真机共用) 准备终端，并确认 TF 转发已启动；
 3. 运行：
 

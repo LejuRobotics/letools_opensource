@@ -36,6 +36,7 @@ core 层是 LeTools 的**共同语言层**：它定义接口、领域数据模�
 | 查询 | `is_connected` | `is_connected -> bool` | 当前是否已连接（property） | `IHardware` 抽象 |
 | 标准 | `send_base_velocity` | `send_base_velocity(vx, vy, vyaw, frame=LOCAL) -> Result` | 底盘速度控制 | `IHardware` 抽象 |
 | 标准 | `send_base_pose` | `send_base_pose(x, y, yaw, frame=WORLD) -> Result` | 底盘位置控制 | `IHardware` 抽象 |
+| 标准 | `move_chassis` | `move_chassis(mode, x, y, theta, options=None) -> Result` | 本体相对或地图绝对导航。`x`、`y` 用米，`theta` 用度 | `IHardware` 可选能力 |
 | 标准 | `move_chassis_relative` | `move_chassis_relative(x, y, theta, options=None) -> Result` | 本体系相对导航（可选能力，默认 `fail`） | `IHardware` 抽象 |
 | 标准 | `move_chassis_to_target` | `move_chassis_to_target(x, y, theta, options=None) -> Result` | 地图系绝对导航（可选能力） | `IHardware` 抽象 |
 | 标准 | `check_chassis_arrived` | `check_chassis_arrived(task_id, blocking=True, timeout=20.0) -> Result` | 导航到达查询 | `IHardware` 抽象 |

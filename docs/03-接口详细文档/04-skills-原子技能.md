@@ -96,14 +96,19 @@ class HeadControlSdkSkill(SkillBase):
 | `state/get_arm_fk_result.py` | `GetArmFkResultSkill` | `GetArmFkResultParams` | `get_arm_fk_result()` | 给定 14 维关节计算双臂位姿（不读实时反馈） |
 | `manipulation/arm_ee_dual_timed.py` | `ArmEEDualTimedSkill` | `ArmEEDualTimedParams` | `send_arm_ee_world_timed` / `_local_timed` | 双臂单次末端位姿（双 planner 并发） |
 | `manipulation/arm_ee_local_relative_timed.py` | `ArmEELocalRelativeTimedSkill` | `ArmEELocalRelativeTimedParams` | 相对补偿 TimedCmd | 双臂末端 local 相对补偿 |
-| `motion/base_move_relative_jibot.py` | `BaseMoveRelativeJibotSkill` | `BaseMoveRelativeJibotParams` | `base_move_relative_jibot()` | JiBot 底盘相对移动 |
-| `motion/base_move_to_target_jibot.py` | `BaseMoveToTargetJibotSkill` | `BaseMoveToTargetJibotParams` | `base_move_to_target_jibot()` | JiBot 底盘绝对目标移动 |
+| `motion/set_chassis_control_mode.py` | `SetChassisControlModeSkill` | `SetChassisControlModeParams` | `set_chassis_control_mode()` | 设置控制模式，`0` 为底盘导航，`1` 为外部控制 |
+| `motion/get_chassis_control_mode.py` | `GetChassisControlModeSkill` | `GetChassisControlModeParams` | `get_chassis_control_mode()` | 读取控制模式 |
+| `motion/move_chassis.py` | `MoveChassisSkill` | `MoveChassisParams` | `get_chassis_control_mode()` / `set_chassis_control_mode()` / `move_chassis()` / `check_chassis_arrived()` | 确认控制模式、提交移动并等待到达。`theta` 用度 |
+| `motion/move_chassis_velocity.py` | `MoveChassisVelocitySkill` | `MoveChassisVelocityParams` | `get_chassis_control_mode()` / `set_chassis_control_mode()` / `start_chassis_velocity()` / `get_chassis_velocity_status()` / `stop_chassis_velocity()` | 确认模式 `0`，发布限时的底盘原生速度，结束时归零 |
+| `motion/check_chassis_arrived.py` | `CheckChassisArrivedSkill` | `CheckChassisArrivedParams` | `check_chassis_arrived()` | 按任务 ID 单独查询到达状态 |
+| `motion/base_move_relative_jibot.py` | `BaseMoveRelativeJibotSkill` | `BaseMoveRelativeJibotParams` | `base_move_relative_jibot()` | 玖物 底盘相对移动 |
+| `motion/base_move_to_target_jibot.py` | `BaseMoveToTargetJibotSkill` | `BaseMoveToTargetJibotParams` | `base_move_to_target_jibot()` | 玖物 底盘绝对目标移动 |
 | `motion/base_pose_local.py` | `BasePoseLocalSkill` | `BasePoseLocalParams` | `send_base_pose(frame=LOCAL)` | 底盘相对位姿（适配器内部等到达） |
 | `motion/chassis_stop.py` | `ChassisStopSkill` | `ChassisStopParams` | `enable_vel_control_jibot()` | 底盘停止（切换速度控制权限） |
 | `motion/chassis_servo_calc.py` | `ChassisServoCalcSkill` | `ChassisServoCalcParams` | 无（纯计算） | 视觉偏差 → 位置增量 / 速度指令 |
 | `motion/chassis_servo_exec.py` | `ChassisServoExecSkill` | `ChassisServoExecParams` | `base_move_relative_jibot()` / `send_base_velocity_tick()` / `send_base_cmd_vel_tick()` | 伺服指令下发底盘（异步，等到达由节点做） |
 | `motion/chassis_servo_judge.py` | `ChassisServoJudgeSkill` | `ChassisServoJudgeParams` | 无（纯计算） | 收敛 / 继续 / 超限失败判决 |
-| `state/check_arrived_jibot.py` | `CheckArrivedJibotSkill` | `CheckArrivedJibotParams` | `check_arrived_jibot()` | JiBot 到达检查 |
+| `state/check_arrived_jibot.py` | `CheckArrivedJibotSkill` | `CheckArrivedJibotParams` | `check_arrived_jibot()` | 玖物 到达检查 |
 | `state/check_distance_to_target.py` | `CheckDistanceToTargetSkill` | `CheckDistanceToTargetParams` | 读黑板 / 状态 | 检查到目标距离 |
 | `motion/head_control_sdk.py` | `HeadControlSdkSkill` | `HeadControlSdkParams` | `control_head_sdk()` | 头部（SDK 直调） |
 | `state/get_head_pose.py` | `GetHeadPoseSkill` | `GetHeadPoseParams` | `get_head_pose()` | 获取头部姿态（yaw/pitch，度） |
@@ -250,7 +255,7 @@ class HeadControlSdkSkill(SkillBase):
 
 这些技能按 `initialize()` 周期缓存结果。`is_finished()` 表示已有调用结果。发送目标、模式请求和定时等待的结果均不包含实测到位反馈。节点在 dry-run 时校验输入并跳过硬件，查询输出保持 `None`。节点参数见 [节点清单](./11-节点清单.md)。
 
-**底盘 / JiBot**
+**底盘 / 玖物**
 
 | Params | 字段 | 类型 | 默认 |
 |---|---|---|---|

@@ -75,7 +75,7 @@ class IHardware(ABC):
         blocking: bool = True,
         timeout: float = 20.0,
     ) -> Result:
-        """查询底盘导航任务的到达状态。"""
+        """查询底盘导航任务，成功时 ``data['arrived']`` 为布尔值。"""
         return Result.fail("当前 Hardware Adapter 不支持导航到达查询")
 
     def set_chassis_external_control(self, enable: bool) -> Result:
@@ -88,6 +88,42 @@ class IHardware(ABC):
     ) -> Result:
         """读取底盘当前是否处于外部控制模式。"""
         return Result.fail("当前 Hardware Adapter 不支持底盘控制权状态查询")
+
+    def set_chassis_control_mode(self, mode: int) -> Result:
+        """请求底盘控制模式。0 为底盘导航，1 为外部控制。"""
+        return Result.fail("当前 Hardware Adapter 不支持底盘控制模式切换")
+
+    def get_chassis_control_mode(self, timeout: float = 3.0) -> Result:
+        """读取当前底盘控制模式，成功时 ``data['mode']`` 为 0 或 1。"""
+        return Result.fail("当前 Hardware Adapter 不支持底盘控制模式查询")
+
+    def move_chassis(
+        self,
+        mode: str,
+        x: float,
+        y: float,
+        theta: float,
+        options: Optional[MoveToTargetOptions] = None,
+    ) -> Result:
+        """提交本体相对或地图绝对目标，x/y 为米，theta 为度。
+
+        成功时 ``data['task_id']`` 为任务 ID。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持底盘原生导航")
+
+    def start_chassis_velocity(
+        self, vx: float, vy: float, wz: float, duration_sec: float, rate_hz: float = 100.0
+    ) -> Result:
+        """限时发布本体速度，vx/vy 为 m/s，wz 为 rad/s，成功时返回 motion_id。"""
+        return Result.fail("当前 Hardware Adapter 不支持底盘原生速度控制")
+
+    def get_chassis_velocity_status(self, motion_id: str) -> Result:
+        """查询速度控制。``running`` 表示仍在发布，结束结果含 ``cancelled``。"""
+        return Result.fail("当前 Hardware Adapter 不支持底盘原生速度状态查询")
+
+    def stop_chassis_velocity(self, motion_id: str) -> Result:
+        """停止指定的速度控制并发布零速。"""
+        return Result.fail("当前 Hardware Adapter 不支持停止底盘原生速度控制")
 
     @abstractmethod
     def send_torso_pose(self, pose: Pose6D) -> Result:

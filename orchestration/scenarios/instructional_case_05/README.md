@@ -77,8 +77,7 @@ case03 与 case04 的 `motion_duration_sec`、头部同名参数彼此独立，�
 
 以下命令均在 LeTools 根目录执行。
 
-底盘后端由 `config/app_config.yaml` 的 `navigation_chassis_backend` 选择。嘉腾机器设为
-`jiateng`，JiBot 机器设为 `jibot`。也可用 `--hardware-config` 为本次运行指定后端。
+本场景沿用 case04 的 `ChassisNavigationMove`。在 `config/app_config.yaml` 或 `--hardware-config` 中设置 `navigation_chassis_backend`，嘉腾填 `jiateng`，玖物填 `jibot`。
 
 ### 1. 离线检查（不运动）
 

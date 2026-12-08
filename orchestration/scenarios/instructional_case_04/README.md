@@ -81,8 +81,7 @@ Sequence(TimedMultiCommand, WaitSeconds)
 
 ## 运行与验收
 
-使用 `config/app_config.yaml` 选择 `navigation_chassis_backend`。嘉腾机器设为
-`jiateng`，JiBot 机器设为 `jibot`。也可用 `--hardware-config` 为本次运行指定后端。
+本场景使用 `ChassisNavigationMove`。在 `config/app_config.yaml` 或 `--hardware-config` 中设置 `navigation_chassis_backend`，嘉腾填 `jiateng`，玖物填 `jibot`。
 
 ```bash
 python3 apps/test_upper_init/run_behavior_tree_json.py \
