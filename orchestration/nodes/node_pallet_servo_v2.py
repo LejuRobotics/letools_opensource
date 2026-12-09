@@ -56,6 +56,12 @@ from skills.atomic.perception.pallet_frame_v2 import (
     PairReject,
 )
 from skills.atomic.perception.pallet_servo_v2 import neighbor as neighbor_algo
+from skills.perception.pallet_servo_v2.pallet_identity import (
+    bind_record_box_type,
+    resolve_record_path,
+    validate_record_box_type,
+    validate_record_servo_type,
+)
 from skills.atomic.perception.pallet_servo_v2.algorithm import (
     BoxObservation,
     Reject,
@@ -577,6 +583,11 @@ class NodePalletServoV2(BaseAction):
         pallet_record_path  call slot=0 的记录文件路径，默认
                           `log/pallet_servo_pallet_record.json`。记录 base_link
                           系的 D / 法向 / 代表性帧；下一次 slot=0 成功后覆盖。
+        action_box_type   可选的动作箱型归属，由订单入口注入；空值保留通用
+                          多类型场景行为。slot=0 成功时与几何一并写入记录。
+        action_servo_box_type
+                          对应 profile 的 V2 编号；与动作箱型同次持久化。
+                          已绑定记录拒绝其他编号的静态/动态槽位写入。
         pallet_record_epoch_out
                           记录版本话题（latched Int32），默认
                           `/pallet_servo_v2/pallet_record_epoch`。call 0 写文件成功后
@@ -786,14 +797,11 @@ class NodePalletServoV2(BaseAction):
                 exc)
         # ★ call 0 的托盘观测记录（2026-11-03）：D/法向都按 base_link 记，
         #   写文件，下一次 call 0 覆盖。相对路径按进程 CWD 解析。
-        raw_record_path = str(self.params.get("pallet_record_path", "") or "").strip()
-        if raw_record_path:
-            self._record_path = Path(raw_record_path).expanduser()
-        else:
-            # 默认放仓库根/log：不随调用者的 CWD 漂移（行为树可能从不同目录起）。
-            self._record_path = (_DEFAULT_CONFIG.parents[1] / "log"
-                                 / "pallet_servo_pallet_record.json")
-        self._record_path = self._record_path.resolve()
+        self._record_path = resolve_record_path(self.params.get("pallet_record_path", ""))
+        # Optional Studio ownership. Unconfigured generic scenes retain their
+        # existing per-servo-type records; an already bound record stays guarded.
+        self._action_box_type = str(self.params.get("action_box_type", "") or "").strip().lower()
+        self._action_servo_box_type = self.params.get("action_servo_box_type")
         self._record_samples = _int_at_least(
             self.params.get("pallet_record_samples", 5), 1, 5,
             "pallet_record_samples")
@@ -2940,6 +2948,12 @@ class NodePalletServoV2(BaseAction):
             return False, (f"{err}。当前仍是第 {was} 档"
                            f"（越界/未知箱型/非法阶段都不改状态）")
 
+        try:
+            with self._record_lock:
+                self._record_for_slot(box_type)
+        except ValueError as exc:
+            return False, f"目标托盘箱型校验失败：{exc}（不改当前状态）"
+
         # ★ 邻居总开关与旧版语义一致：配置里的 neighbor 原样保留，实际按
         #   pallet 跑。但**必须有一条参考边** —— 没有基准的 pallet 档会让
         #   节点每帧拒，而不是静默对准隔壁箱位。
@@ -3240,6 +3254,11 @@ class NodePalletServoV2(BaseAction):
         }
         try:
             with self._record_lock:
+                action_type = getattr(self, "_action_box_type", "")
+                if action_type:
+                    record = bind_record_box_type(
+                        record, action_type,
+                        servo_box_type=getattr(self, "_action_servo_box_type", None))
                 self._save_pallet_record(record)
                 self._record = record
         except Exception as exc:                     # noqa: BLE001
@@ -3300,12 +3319,25 @@ class NodePalletServoV2(BaseAction):
                 json.dump(record, stream, ensure_ascii=False, indent=2)
             os.replace(tmp, path)
 
+    def _record_for_slot(self, box_type: int) -> Optional[dict]:
+        """Validate ownership before any slot state/write; caller holds record lock."""
+        record = self._record
+        action_type = getattr(self, "_action_box_type", "")
+        if action_type:
+            validate_record_box_type(record, action_type)
+            record = bind_record_box_type(
+                record, action_type,
+                servo_box_type=getattr(self, "_action_servo_box_type", None))
+        validate_record_servo_type(record, box_type)
+        return record
+
     def reserve_carton_slot(self, box_type: int, orientation: str, owner: str,
                             allowed: Optional[Iterable[int]],
                             orders: Optional[Mapping[str, Iterable[int]]] = None) -> int:
         from skills.atomic.perception.pallet_servo_v2.reservations import reserve
         with self._record_lock:
-            record, slot = reserve(self._record, box_type, orientation, owner, allowed, orders=orders)
+            record, slot = reserve(self._record_for_slot(box_type), box_type, orientation,
+                                   owner, allowed, orders=orders)
             self._save_pallet_record(record)
             self._record = record
             return slot
@@ -3313,7 +3345,7 @@ class NodePalletServoV2(BaseAction):
     def settle_carton_slot(self, box_type: int, slot: int, owner: str, outcome: str) -> None:
         from skills.atomic.perception.pallet_servo_v2.reservations import settle
         with self._record_lock:
-            record = settle(self._record, box_type, slot, owner, outcome)
+            record = settle(self._record_for_slot(box_type), box_type, slot, owner, outcome)
             self._save_pallet_record(record)
             self._record = record
 
@@ -3339,11 +3371,13 @@ class NodePalletServoV2(BaseAction):
                         plan.box_type, plan.box_type_name, plan.slot)
             return
         with self._record_lock:
-            record = self._record
+            record = self._record_for_slot(plan.box_type)
             if not isinstance(record, dict):
                 logger.info("槽位 %d 已激活，但没有 call 0 托盘记录 —— "
                             "本档不写入位置记录", plan.slot)
                 return
+            from skills.perception.pallet_servo_v2.next_slot import _occupied_from_record
+            previously_placed = _occupied_from_record(record, plan.box_type)
             by_type = record.get("placements_by_box_type")
             if not isinstance(by_type, dict):
                 by_type = {}
@@ -3382,13 +3416,14 @@ class NodePalletServoV2(BaseAction):
             }
             entries[key] = entry
             bucket["slots"] = entries
-            bucket["placed_slots"] = sorted(int(k) for k in entries)
+            bucket["placed_slots"] = sorted(previously_placed | {int(k) for k in entries})
             bucket["placed_count"] = len(bucket["placed_slots"])
             bucket["updated_at"] = entry["called_at"]
             by_type[type_key] = bucket
             record["placements_by_box_type"] = by_type
             try:
                 self._save_pallet_record(record)
+                self._record = record
             except Exception as exc:                 # noqa: BLE001
                 logger.warning("槽位 %d 已激活，但位置记录写文件失败（%s: %s）"
                                "—— 内存里已更新，下一次 call 会重试",

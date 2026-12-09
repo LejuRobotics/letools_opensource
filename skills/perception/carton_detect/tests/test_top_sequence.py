@@ -64,6 +64,12 @@ def test_gapped_top_slots():
         {"index": 3, "x": 1.00, "y": 0.00, "z": z_top - 0.40},
     ]
     result = infer_top_sequence(points, _config(), returned_count=4, candidate_count=6)
+    assert result["detected_top_count"] == 3
+    assert result["unmatched_indices"] == []
+    assert result["matched"] == [
+        dict(points[0], slot_id=1), dict(points[1], slot_id=3), dict(points[2], slot_id=4)
+    ]
+    assert all("slot_id" not in point for point in points)
     check("缺槽顶层成功", result["success"], result["message"])
     check("槽位是 1、3、4", result["top_ids"] == [1, 3, 4], str(result["top_ids"]))
     message = result["message"]
@@ -88,11 +94,54 @@ def test_uncalibrated_slots_do_not_emit_sequence():
         candidate_count=1,
     )
     check("未标定失败", not result["success"])
+    assert result["detected_top_count"] == 0
+    assert result["unmatched_indices"] == result["top_ids"] == result["matched"] == []
     check(
         "失败文本不能被当成箱序",
         _TOP_IDS.search(result["message"]) is None,
         result["message"],
     )
+
+
+def test_partial_slot_matches_keep_top_layer_evidence():
+    points = [
+        {"index": 2, "x": 1.40, "y": 0.10, "z": 0.5},
+        {"index": 5, "x": 2.10, "y": 0.70, "z": 0.5},
+        {"index": 7, "x": 1.00, "y": -0.20, "z": 0.5},
+        {"index": 8, "x": 1.40, "y": -0.10, "z": 0.5},
+        {"index": 9, "x": 1.00, "y": 0.00, "z": 0.2},
+    ]
+    result = infer_top_sequence(points, _config(), returned_count=5, candidate_count=6)
+    assert not result["success"]
+    assert result["detected_top_count"] == 4
+    assert result["top_ids"] == [1, 4, 5]
+    assert result["unmatched_indices"] == [5]
+    assert result["matched"] == [
+        dict(points[0], slot_id=5), dict(points[2], slot_id=1), dict(points[3], slot_id=4)
+    ]
+    assert all("slot_id" not in point for point in points)
+    assert _TOP_IDS.search(result["message"]) is None
+
+
+def test_no_slot_matches_keep_top_layer_count():
+    points = [
+        {"index": 4, "x": 2.10, "y": 0.70, "z": 0.5},
+        {"index": 8, "x": 2.10, "y": -0.70, "z": 0.5},
+    ]
+    result = infer_top_sequence(points, _config(), returned_count=2, candidate_count=2)
+    assert not result["success"]
+    assert result["detected_top_count"] == 2
+    assert result["unmatched_indices"] == [4, 8]
+    assert result["top_ids"] == result["matched"] == []
+    assert _TOP_IDS.search(result["message"]) is None
+
+
+def test_no_points_in_range_has_no_top_layer_evidence():
+    points = [{"index": 2, "x": 2.50, "y": 0.0, "z": 0.5}]
+    result = infer_top_sequence(points, _config(), returned_count=1, candidate_count=2)
+    assert not result["success"]
+    assert result["detected_top_count"] == 0
+    assert result["unmatched_indices"] == result["top_ids"] == result["matched"] == []
 
 
 def test_shipped_config_stays_uncalibrated():
@@ -109,6 +158,9 @@ def test_shipped_config_stays_uncalibrated():
 def main():
     test_gapped_top_slots()
     test_uncalibrated_slots_do_not_emit_sequence()
+    test_partial_slot_matches_keep_top_layer_evidence()
+    test_no_slot_matches_keep_top_layer_count()
+    test_no_points_in_range_has_no_top_layer_evidence()
     test_shipped_config_stays_uncalibrated()
     if _FAILED:
         print(f"FAILED {len(_FAILED)}")

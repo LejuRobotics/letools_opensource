@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import math
+import re
+from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -23,6 +25,41 @@ def load_config(path: str) -> Dict[str, Any]:
     if not isinstance(raw, dict):
         raise ValueError(f"箱序配置必须是映射：{path}")
     return _normalize_config(raw)
+
+
+def load_profile_configs(
+    path: str, default_service_name: str = "/carton_obb/top_sequence"
+) -> Dict[str, Dict[str, Any]]:
+    """Load optional per-carton endpoints without changing the legacy config."""
+    catalog_path = Path(path).expanduser().resolve()
+    with catalog_path.open(encoding="utf-8") as handle:
+        catalog = yaml.safe_load(handle)
+    profiles = catalog.get("profiles") if isinstance(catalog, dict) else None
+    if not isinstance(profiles, dict) or not profiles:
+        raise ValueError("箱型箱序配置必须包含非空 profiles 映射")
+    configs = {}
+    for box_type, entry in profiles.items():
+        if not isinstance(box_type, str) or not box_type.strip() or not isinstance(entry, dict):
+            raise ValueError("每个箱型必须配置 service_name 和 config")
+        service_name = entry.get("service_name")
+        if (not isinstance(service_name, str)
+                or not re.fullmatch(r"/[A-Za-z][A-Za-z0-9_]*(?:/[A-Za-z][A-Za-z0-9_]*)*", service_name)):
+            raise ValueError(f"箱型 {box_type} 的 service_name 必须是绝对 ROS 服务名")
+        if service_name == default_service_name or service_name in configs:
+            raise ValueError(f"箱序服务名重复或覆盖默认入口：{service_name}")
+        config_name = entry.get("config")
+        if not isinstance(config_name, str) or not config_name.strip():
+            raise ValueError(f"箱型 {box_type} 缺少 config 文件")
+        config_path = Path(config_name).expanduser()
+        if not config_path.is_absolute():
+            config_path = catalog_path.parent / config_path
+        config = load_config(str(config_path))
+        if config["carton_type"] != box_type:
+            raise ValueError(
+                f"箱型 {box_type} 与 {config_path} 的 carton_type={config['carton_type']} 不一致"
+            )
+        configs[service_name] = config
+    return configs
 
 
 def infer_top_sequence(
@@ -45,11 +82,22 @@ def infer_top_sequence(
         config["slot_xy_map"],
         float(config["slot_match_max_dist_m"]),
     )
-    matched = [point for point in top_layer if int(point["index"]) in assignments]
-    if not matched:
-        return _failure("顶层箱与槽位模板的距离都超过匹配阈值")
-
-    top_ids = sorted(int(assignments[int(point["index"])]) for point in matched)
+    matched = []
+    unmatched_indices = []
+    for point in top_layer:
+        index = int(point["index"])
+        if index in assignments:
+            matched.append(dict(point, slot_id=assignments[index]))
+        else:
+            unmatched_indices.append(index)
+    top_ids = sorted(assignments.values())
+    if unmatched_indices:
+        return _failure(
+            f"顶层检测到 {len(top_layer)} 箱，只有 {len(matched)} 箱匹配槽位",
+            top_ids=top_ids,
+            matched=matched,
+            unmatched_indices=unmatched_indices,
+        )
     z_mean = float(np.mean([float(point["z"]) for point in matched]))
     z_center = z_mean + float(config["surface_to_center_z_m"])
     layer_count = _estimate_layer_count(
@@ -73,6 +121,8 @@ def infer_top_sequence(
     return {
         "success": True,
         "message": message,
+        "detected_top_count": len(top_layer),
+        "unmatched_indices": [],
         "top_ids": top_ids,
         "layer_count": layer_count,
         "total_count": total_count,
@@ -241,14 +291,22 @@ def _parse_slot_map(raw: Any, boxes_per_layer: int) -> Dict[int, Tuple[float, fl
     return slots
 
 
-def _failure(message: str) -> Dict[str, Any]:
+def _failure(
+    message: str,
+    *,
+    top_ids: Sequence[int] = (),
+    matched: Sequence[Point] = (),
+    unmatched_indices: Sequence[int] = (),
+) -> Dict[str, Any]:
     return {
         "success": False,
         "message": message,
-        "top_ids": [],
+        "detected_top_count": len(matched) + len(unmatched_indices),
+        "unmatched_indices": list(unmatched_indices),
+        "top_ids": list(top_ids),
         "layer_count": 0,
         "total_count": 0,
-        "matched": [],
+        "matched": list(matched),
     }
 
 
