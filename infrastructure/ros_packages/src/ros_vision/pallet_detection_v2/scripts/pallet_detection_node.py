@@ -6,7 +6,7 @@
 
 **分层**（与仓库里其他检测节点同一结构，架构硬约束）：
 
-    skills/atomic/perception/pallet_detect/   纯函数、零状态、**不 import ROS**  ← 算法核心
+    skills/perception/pallet_detect/   纯函数、零状态、**不 import ROS**  ← 算法核心
         detect_pose.py     detect_pallet_frame_pose()  YOLO-pose -> 四边 -> solve_edges
         frame_geometry.py       共享的矩形/平面几何（基、边筛选、规格归一）
         payload.py         build_payload() / format_*()     纯函数搬运层（不 import ROS）

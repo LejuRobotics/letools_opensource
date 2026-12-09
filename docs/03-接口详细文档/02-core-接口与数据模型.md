@@ -53,7 +53,8 @@ core 层是 LeTools 的**共同语言层**：它定义接口、领域数据模�
 | Timed | `send_timed_torso_pose` | `send_timed_torso_pose(x, z, yaw, pitch, desire_time) -> Result` | 指定时长躯干位姿 | `IHardware` 抽象 |
 | Timed | `send_timed_leg_joint` | `send_timed_leg_joint(joint_angles[4], desire_time) -> Result` | 指定时长腿关节 | `IHardware` 抽象 |
 | Timed | `send_timed_left_arm_joint` / `send_timed_right_arm_joint` | `send_timed_*_arm_joint(joint_angles[7], desire_time) -> Result` | 单臂 7 关节时序 | `IHardware` 抽象 |
-| Timed | `send_timed_left_arm_ee_world` / `send_timed_right_arm_ee_world` / `send_timed_left_arm_ee_local` / `send_timed_right_arm_ee_local` | `send_timed_*_arm_ee_{world,local}(pose[6], desire_time=3.0) -> Result` | 单臂末端位姿 `[x, y, z, yaw, pitch, roll]`（planner_index 4/5/6/7；位置米，姿态按 `angle_unit`） | `IHardware` 抽象 |
+| Timed | `timed_arm_pose` | `timed_arm_pose(left_pose=None, right_pose=None, desire_time=None, frame='local', is_sync=True) -> Result` | 单/双臂末端位姿（m/deg）。`local`、`base`、`base_link` 对应 `6/7`，`world`、`odom` 对应 `4/5` | `IHardware` |
+| Timed | `timed_multi_command` | `timed_multi_command(commands, desire_time=None, is_sync=True) -> Result` | 一批包含一个躯干目标和至少一侧手臂目标（m/deg）。双臂位姿须同系 | `IHardware` |
 | Timed | `send_timed_multi_commands` | `send_timed_multi_commands(commands: List[dict], is_sync=False) -> Result` | 多规划器并发（含 `planner_index`/`desire_time`/`cmd_vec`） | `IHardware` 抽象 |
 | Timed | `set_ruckig_planner_params` | `set_ruckig_planner_params(planner_index, is_sync, vel/acc/jerk_max, ...) -> Result` | Ruckig 限值设置 | `IHardware` 抽象 |
 | Timed | `set_offline_trajectory` / `enable_offline_trajectory` | `set_offline_trajectory(trajectories: List[dict]) -> Result` | 预置 / 启停离线定时轨迹 | `IHardware` 抽象 |
@@ -61,6 +62,8 @@ core 层是 LeTools 的**共同语言层**：它定义接口、领域数据模�
 | IK | `solve_ik` | `solve_ik(request: IkSolveRequest) -> Result` | 双臂 IK 求解（一次求左右臂），`data` 为 `core.domain.ik.IkSolution` | `IHardware` 抽象 |
 | 查询 | `get_transform` | `get_transform(target_frame, source_frame, timeout=0.2) -> Result` | TF 位姿查询，`data` 为 `core.domain.transform.Transform` | `IHardware` 抽象 |
 | 查询 | `check_joint_path` | `check_joint_path(start_q14, goal_q14, sampling_deg=3.0, timeout=5.0) -> Result` | 14 关节直线插值路径的碰撞校验（关节角为弧度） | `IHardware` 抽象 |
+| 标准 | `set_arm_control_mode` | `set_arm_control_mode(control_mode: int) -> Result` | 请求手臂模式 0、1 或 2，成功时 `data=None` | `IHardware` |
+| 查询 | `get_arm_control_mode` | `get_arm_control_mode() -> Result` | 当前模式及名称，`data={mode, name}` | `IHardware` |
 | 标准 | `set_mpc_mode` | `set_mpc_mode(mode: MPCControlMode) -> Result` | 向 ROS 服务提交模式值；当前固件不据此切换控制分支（见下方说明） | `IHardware` 抽象 |
 | 标准 | `enable_quick_mode` | `enable_quick_mode(enable: bool) -> Result` | 手臂/下肢快速模式（绕过 MPC） | `IHardware` 抽象 |
 | 标准 | `set_focus_ee` / `set_focus_z` | `set_focus_ee(focus_ee=True) -> Result` | 笛卡尔跟踪焦点 latch | `IHardware` 抽象 |
@@ -72,10 +75,10 @@ core 层是 LeTools 的**共同语言层**：它定义接口、领域数据模�
 | 标准 | `enable_force_empty_detect` | `enable_force_empty_detect(enable) -> Result` | 挥空检测开关 | `IHardware` 抽象 |
 | 标准 | `set_contact_force_params` | `set_contact_force_params(transition_time, interpolation_speed) -> Result` | 接触力插值参数 | `IHardware` 抽象 |
 | 查询 | `get_reach_time` | `get_reach_time(topic_type: str) -> Optional[float]` | 指令预计到达时间 | `IHardware` 抽象 |
-| 查询 | `get_mpc_observation` / `get_mpc_control_mode` / `get_body_acceleration` / `get_joint_torque` / `get_ee_poses` | `get_*() -> Optional[...]` | 状态反馈 | `IHardware` 抽象 |
-| 查询 | `get_ee_pose_reach_error` | `get_ee_pose_reach_error(is_left: bool) -> Result` | 末端位姿静差（`data['err_vector']` 6 维） | `IHardware` 抽象 |
+| 查询 | `get_mpc_observation` / `get_mpc_control_mode_cached` / `get_body_acceleration` / `get_joint_torque` / `get_ee_poses` | `get_*() -> Optional[...]` | 状态反馈 | `IHardware` 抽象 |
+| 查询 | `get_ee_pose_reach_error` | `get_ee_pose_reach_error(is_left: bool) -> Result` | 可选兼容接口；ROS1 已退役，默认返回 `Result.fail` 表示不支持；ROS2 实现保持不变 | `IHardware` 默认实现（非抽象） |
 
-> **实现新适配器**：除下文五个「可选能力」导航方法外，表中方法均为 `@abstractmethod`（共 51 个，以 `core/interfaces/i_hardware.py` 为准），漏实现任何一个都会在实例化时抛 `TypeError`。
+> **实现新适配器**：当前 `IHardware` 共有 50 个 `@abstractmethod`（以 `core/interfaces/i_hardware.py` 为准），漏实现任一抽象方法都会在实例化时抛 `TypeError`。`get_ee_pose_reach_error` 已改为非抽象默认失败实现，适配器不必覆写。
 
 > **「可选能力」的含义**：`move_chassis_relative` 等五个导航方法在 `IHardware` 里给的是**默认失败实现**（`return Result.fail("当前 Hardware Adapter 不支持底盘相对导航")`），而不是 `@abstractmethod`。没有导航底盘的 Adapter 不必实现它们。
 
@@ -91,7 +94,7 @@ core 层是 LeTools 的**共同语言层**：它定义接口、领域数据模�
 | Skill | `cancel` | `cancel() -> Result` | 中断技能，确保进入安全状态 | `core.interfaces.i_skill` |
 | Skill | `is_finished` | `is_finished() -> bool` | 是否已结束（无论成功或失败） | `core.interfaces.i_skill` |
 
-`ISkill` 是 `ABC`，五个成员全部 `@abstractmethod`。实际编写技能时通常继承 `skills.base.skill_base.SkillBase`（它实现了 `ISkill` 并额外提供超时检查），详见 `04-skills-原子技能.md`。
+`ISkill` 是 `ABC`，五个成员全部 `@abstractmethod`。实际编写技能时通常继承 `skills.skill_base.SkillBase`（它实现了 `ISkill` 并额外提供超时检查），详见 `04-skills-原子技能.md`。
 
 ### `ICamera` / `IPerception`
 
@@ -235,3 +238,88 @@ if poses is None:
 ```
 
 下一步：硬件实现与完整 API 清单见 [`03-adapters-硬件适配层.md`](./03-adapters-硬件适配层.md)；模式值与实际控制路径的区别见 [`09-控制路径与选型.md`](./09-控制路径与选型.md)。
+
+## 躯干单帧控制补充
+
+新增 `set_torso_joint(joint)` / `SetTorsoJoint` 和 `set_torso_pose(pose)` / `SetTorsoPose`：
+
+| 参数 | 必填格式 | 单位 |
+|---|---|---|
+| `joint` | `[knee,leg,waist_pitch,waist_yaw]`，4维 | deg |
+| `pose` | `[x,z,yaw,pitch]`，4维 | m/deg |
+
+IHardware提供默认不支持的可选方法，其他Adapter无需新增抽象实现。轮式实现复用TorsoMixin和已有LowLevelSDKManager（需初始化low）；关节原样以deg交SDK，位姿填充y=0、roll=0并将yaw/pitch转rad，不受angle_unit影响。
+
+Skill仅单次下发并缓存完整Result；SDK返回失败或异常时不得报告成功。节点支持运行期黑板输入与dry-run校验，无默认物理目标；不切模式/focus、不插值、不等待或检查到位。位姿参考语义沿用控制器配置，无frame参数/TF变换，y和roll由Adapter固定为0；单帧发布不保证运动完成。旧控制链和现有场景不变，目前没有场景迁移至这两个节点。
+
+## 躯干 Timed 控制补充
+
+| IHardware方法 | Skill / Node | 必填目标 | planner |
+|---|---|---|---|
+| `timed_torso_joint(joint, desire_time, is_sync=True)` | `TimedTorsoJointSkill` / `TimedTorsoJoint` | `[knee,leg,waist_pitch,waist_yaw]`，4维deg | 3 |
+| `timed_torso_pose(pose, desire_time, is_sync=True)` | `TimedTorsoPoseSkill` / `TimedTorsoPose` | `[x,z,yaw,pitch]`，4维m/deg | 2 |
+
+- 均由 `TimedCmdMixin` → `TimedRosManager.send_multi_commands()` 发一次MultiCmd请求（即便只有一个planner），不经旧的全局angle_unit换算路径。关节4维全部转rad，位姿只转换yaw/pitch；pose不暴露y/roll、不做TF变换。
+- `desire_time` 必填大于0有限秒数，`is_sync` 必须为bool，仅表示规划时长同步；目标默认空。Adapter不切模式/focus，不等待，不使用LowLevelSDKManager发送运动目标。
+- Skill与Timed手臂保持一致：`prepare_arm_control=True` 默认先通过现有模式接口请求模式2（需要 ROS arm Manager），失败不发目标；False跳过准备。切2可能激活控制器残留手臂目标，操作者须先确认安全。不自动清空目标、改focus/MPC或恢复模式。
+- Skill缓存完整Result及异常失败，不重复发令、不sleep、不检查到位；服务返回 `actual_time` 是规划时长，不是实际反馈或停止证明。
+- Node支持运行期READ_BOARD与dry-run参数校验，可选 `actual_time_output_key` 将规划时长写黑板供独立WaitSeconds使用。初始化清空旧输出，只有缺字段时回退desire_time，显式null/bool/负数/非有限值失败；节点自身不等待。dry-run不获取硬件，输出请求时长仅供编排干跑，不伪造实测反馈。
+- 人工脚本按Adapter/Skill/Node三层放在 `apps/test_internal/` 对应子目录，公共配置与结果校验统一为 `_timed_test.py`，说明见 `apps/test_internal/_timed_test.md`；两个手臂Timed入口也使用该公共模块。旧SDK/Timed接口和场景不删除、不迁移。
+
+## 躯干反馈与SDK关节轨迹
+
+- `get_torso_joint()`：经 `TorsoMixin → LowLevelSDKManager` 读取SDK `joint_state.position[:4]`（rad），Adapter转换为固定deg的 `[knee,leg,waist_pitch,waist_yaw]`。不受angle_unit影响。缺失、短数组或非法值失败，不补零；缓存不保证首帧/新鲜度，不用于证明到位。
+- `set_torso_joint_traj(joint_traj, total_time)`：每帧4维deg，必须是嵌套列表，至少一个关键帧；total_time必填有限数且至少0.01秒（SDK 100Hz采样间隔，非物理限值）。没有默认目标或时长。
+- 链路为 `TorsoMixin → LowLevelSDKManager → TorsoAPI.move_wheel_lower_joint(asynchronous=False)`。Manager先校验参数/反馈，再调用SDK。SDK会再次读取状态、自动插入当前起点、请求MPC ArmOnly、均匀分配关键帧并100Hz重采样发送。不额外切手臂模式或focus，也不自动恢复MPC。前置反馈检查不提供原子快照或新鲜度保证。
+- SDK同步返回None，Result.success仅表示调用未抛异常，data=None。SDK内部不汇总模式切换和逐帧发送的bool，因此不能保证逐帧接收或实测到位。不提供actual_time；阻塞当前tick，Skill超时/cancel无法中断同步SDK循环，不适合要求可取消的Parallel。
+- Skill缓存完整成功或失败结果，重新初始化后才再次读取/执行。`GetTorsoJoint` 的output_key默认torso_joint，初始化先清空旧输出，失败或dry-run保持None。`SetTorsoJointTraj` 支持运行期黑板轨迹/时长与dry-run校验；干跑不访问硬件。
+- TorsoAPI使用原有low Manager的RobotSDK，惰性创建；shutdown释放其线程池，不与同步执行并行调用。新接口为IHardware可选方法，旧控制链和场景均保留。
+- 人工入口在 `apps/test_internal/{adapters,skills,nodes}/get_torso_joint.py` 与 `set_torso_joint_traj.py`；只启用low Manager，具体见 `apps/test_internal/_torso_test.md`。自动化回归均使用Mock，不执行真机入口。
+
+## 躯干当前姿态、初始姿态与复位
+
+| 接口 | 后端 | 成功data |
+|---|---|---|
+| `get_torso_pose()` | TorsoMixin → LowLevelSDKManager → SDK TF查询 | `{pose:[x,z,yaw,pitch],frame:'base_link',link:'waist_yaw_link',source:'tf'}` |
+| `get_torso_pose_initial()` | TorsoMixin → TorsoRosManager → 初始姿态服务 | `{pose:[x,z,yaw,pitch],frame:None,source:'initial_service'}` |
+| `reset_torso()` | TorsoMixin → TorsoRosManager → 复位服务 | `{accepted:True,estimated_time:float或None}` |
+
+两种pose公开单位m/deg。当前位姿只查waist_yaw_link相对base_link，不用目标或初始姿态作fallback，不保证TF缓存新鲜度；忽略反馈y/roll只返回四分量，并非将原始TF强制置零。初始服务响应无frame字段，保留来源信息，不伪称做过base_link变换或读取当前实测；服务angular按ROS角度rad转换为公共deg。
+
+复位通过 `/mobile_manipulator_reset_torso` 的SetBool(True)提交，初始查询通过 `/mobile_manipulator_get_torso_initial_pose` 的getLbTorsoInitialPose(isNeed=True)。TorsoRosManager不依赖SDK、不自行init_node，服务发现5秒不代表整调用硬超时，无自动重试。复位成功只代表接受；服务message可解析为非负有限时间时填estimated_time，否则None，不将已接受误报为失败。
+
+两个查询Node的output_key默认torso_pose/torso_pose_initial，初始化清空、失败/dry-run保持None；Skill单次缓存Result，重复tick不重复查询/复位。ResetTorso不切额外模式，不等待或检查到位。旧命名get_torso_initial_pose/reset_torso_to_initial及旧技能均保留。
+
+配置：get_torso_pose需SDK low；初始查询/复位仅需 `ros_managers_whitelist=["torso"]` 且SDK白名单可为空。ROS 管理器默认启用 timed、torso、mpc、arm，空白名单/skip_ros_managers可禁用。三层人工脚本在apps/test_internal对应目录，reset_torso.py默认CONFIRM_RESET=False，在初始化硬件前拦截，必须人工确认现场安全；关闭硬件不等于撤销已接受的复位。
+
+## 躯干Ruckig持久规划限制
+
+`timed_torso_ruckig_params(mode, velocity_max, acceleration_max, jerk_max, velocity_min=None, acceleration_min=None, is_sync=True)` 经 `TorsoMixin → TimedRosManager` 调用 `/mobile_manipulator_set_ruckig_planner_params`，不初始化SDK。
+
+- mode必填：pose对应planner2，四维[x,z,yaw,pitch]；joint对应planner3，四维[knee,leg,waist_pitch,waist_yaw]。不接受其他planner，不按Timed手臂编号套用。
+- 三个max均必填4维正有限数，两个min若显式填写必须为4维负有限数；省略时明确取对应-max，允许不对称幅值。拒绝bool、NaN/inf、零、错维度，不提供默认物理限制。
+- 公开速度/加速度/jerk单位依次为m/s、m/s²、m/s³或deg/s、deg/s²、deg/s³；pose前两维为线量、后两维角量，joint全为角量。Adapter将所有角量导数统一转rad制，包括下界，不受angle_unit影响。
+- is_sync为规划同步配置，不是Python等待运动完成。服务成功消息透传，data=None；失败/异常返回失败，不自动重试。服务发现5秒不代表整个调用硬超时。
+- 参数会持续影响后续规划，不仅当前动作；这是规划限制，不是硬件安全限值。不发送目标、不切模式/focus、不自动恢复。Skill每次初始化仅设置一次并缓存成功或失败；Node支持运行期黑板和dry-run校验，不增加输出键。
+- 三层人工入口：`apps/test_internal/{adapters,skills,nodes}/timed_torso_ruckig_params.py`。MODE默认空，三个max默认空，先校验再初始化硬件；仅启用ROS timed，SDK白名单为空。操作者确认物理限制后手动执行，不自动配置真机。旧Ruckig接口不改动。
+
+## 通过 ROS 设置和查询 MPC 模式
+
+`set_mpc_control_mode(mode)` 和 `get_mpc_control_mode()` 经 `MpcMixin` 和 `MpcRosManager` 调用轮式适配器的 ROS 1 服务，无需 SDK。
+
+| `mode` | 名称 |
+|---|---|
+| 0 | `NoControl` |
+| 1 | `ArmOnly` |
+| 2 | `BaseOnly` |
+| 3 | `BaseArm` |
+
+`set_mpc_control_mode(mode)` 只接受表中的整数。节点支持先解析 JSON 再校验。服务接受设置时返回成功，`Result.data` 为 `None`。实际控制分支取决于固件如何使用模式值。
+
+`get_mpc_control_mode()` 查询成功时，`Result.data` 包含 `mode` 和 `name`，例如 `{"mode": 1, "name": "ArmOnly"}`。服务拒绝、调用异常或返回无效模式时直接返回失败。查询节点默认写入黑板键 `mpc_control_mode`，初始化时将该键清空为 `None`，成功查询后才写入结果。每次 Skill 或节点初始化后的首次执行发起服务调用，后续执行复用同一次调用的完整结果。查找服务时最多等待 5 秒，调用耗时由服务响应决定。
+
+兼容调用 `get_mpc_control_mode_cached()` 返回 `Optional[int]`，轮式 ROS 1 适配器读取本地缓存，ROS 2 适配器保留原有查询行为。
+
+轮式适配器默认启用 `timed`、`torso`、`mpc` 和 `arm` ROS 管理器。只测试 MPC 模式时，可以配置 `ros_managers_whitelist=["mpc"]` 和 `sdk_managers_whitelist=[]`。应用负责初始化 ROS 节点。
+
+`apps/test_internal` 的 `adapters`、`skills` 和 `nodes` 各提供 `set_mpc_control_mode.py` 和 `get_mpc_control_mode.py`。设置脚本的 `TARGET_MODE` 默认为 `None`，由操作者确认后填写。节点人工测试需要连接 ROS 服务。公共配置与校验见 `apps/test_internal/_mpc_test.py`。

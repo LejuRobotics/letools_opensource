@@ -647,8 +647,10 @@ def generate_node_id():
 def normalize_params(params: dict) -> dict:
     result = {}
     for k, v in params.items():
-        # 如果已经是目标结构（包含 value），直接保留
-        if isinstance(v, dict) and "value" in v:
+        # 保留显式 Studio 参数来源，包括 READ_BOARD。
+        if isinstance(v, dict) and (
+            "value" in v or (v.get("source") == "READ_BOARD" and "board_key" in v)
+        ):
             result[k] = v
         else:
             # 否则转换
@@ -787,7 +789,7 @@ def write_json(filename, data):
 _ORCH_DIR = os.path.dirname(os.path.abspath(__file__))
 _STUDIO_ROOT = os.path.dirname(_ORCH_DIR)
 OUTPUT_DIR = os.path.join(_ORCH_DIR, "web_ui")
-INPUT_DIR = os.path.join(_ORCH_DIR, "scenarios", "scenarios_internal", "studio_smoke_v1")
+INPUT_DIR = os.path.join(_ORCH_DIR, "scenarios", "instructional_case_01")
 
 
 if __name__ == "__main__":
@@ -809,7 +811,15 @@ if __name__ == "__main__":
 
     # 2.黑板
     print("-----board.json start-----")
-    write_json("board.json", {"process": GLOBAL_INIT_BOARD})
+    board = {item["key"]: item for item in GLOBAL_INIT_BOARD}
+    type_names = {str: "string", list: "json", dict: "json"}
+    for key, value in read_json("board.json").items():
+        entry = board.setdefault(key, {"key": key})
+        entry.update(
+            value=value, defaultValue=value,
+            type=type_names.get(type(value), type(value).__name__),
+        )
+    write_json("board.json", {"process": list(board.values())})
 
     # write_json("board_new.json", {"process": GLOBAL_INIT_BOARD})
     # with open("board_web.json", "w", encoding="utf-8") as f:

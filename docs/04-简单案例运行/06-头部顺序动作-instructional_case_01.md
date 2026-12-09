@@ -39,24 +39,24 @@
 
 ```text
 Sequence(simple_head_move_sequence)  memory=true
-├── HeadControlSdkMove  turn_head_left                    左转 20°
+├── SetHeadPose  turn_head_left                    左转 20°
 ├── WaitSeconds         hold_left                         停留 1 s
-├── HeadControlSdkMove  turn_head_right                   右转 20°
+├── SetHeadPose  turn_head_right                   右转 20°
 ├── WaitSeconds         hold_right                        停留 1 s
-├── HeadControlSdkMove  return_head_to_center_after_yaw   回正
-├── HeadControlSdkMove  look_up                           抬头 20°
+├── SetHeadPose  return_head_to_center_after_yaw   回正
+├── SetHeadPose  look_up                           抬头 20°
 ├── WaitSeconds         hold_up                           停留 1 s
-├── HeadControlSdkMove  look_down                         低头 20°
+├── SetHeadPose  look_down                         低头 20°
 ├── WaitSeconds         hold_down                         停留 1 s
-└── HeadControlSdkMove  return_head_to_center_after_pitch 回正
+└── SetHeadPose  return_head_to_center_after_pitch 回正
 ```
 
 | 节点 | 作用 |
 |---|---|
-| `HeadControlSdkMove` | 通过 SDK 下发一个头部 yaw / pitch 目标角，**调用成功即返回**，不等待头部实际到达 |
+| `SetHeadPose` | 通过 SDK 下发一个头部 yaw / pitch 目标角，**调用成功即返回**，不等待头部实际到达 |
 | `WaitSeconds` | 在指定时间内保持 `RUNNING`，让下一个头部目标延后下发 |
 
-因为 `HeadControlSdkMove` 不等待到位，连续下发的目标可能覆盖上一个目标。本案例只有四次 `WaitSeconds`，分别放在左、右、抬头、低头之后，留出运动和观察时间；等待从节点启动开始计时，不从实测到位开始计时。左右动作后的回正与抬头之间没有等待，最后回正后也没有等待，因此不能保证中间回正可见或根成功时最终已回正。头部转速由底层控制器决定，该节点没有速度参数。
+因为 `SetHeadPose` 不等待到位，连续下发的目标可能覆盖上一个目标。本案例只有四次 `WaitSeconds`，分别放在左、右、抬头、低头之后，留出运动和观察时间；等待从节点启动开始计时，不从实测到位开始计时。左右动作后的回正与抬头之间没有等待，最后回正后也没有等待，因此不能保证中间回正可见或根成功时最终已回正。头部转速由底层控制器决定，该节点没有速度参数。
 
 根节点 `memory=true` 表示：某个子节点仍在 `RUNNING` 时，下一拍从这个子节点继续，不会重新执行前面已经成功的头部命令。省略 `memory` 时默认为 `false`，树会每拍从第一个节点重新开始，详见 [`05-orchestration-行为树编排`](../03-接口详细文档/05-orchestration-行为树编排.md)。
 
@@ -72,7 +72,7 @@ Sequence(simple_head_move_sequence)  memory=true
 | 低头 | `0°` | `+20°` |
 | 回正 | `0°` | `0°` |
 
-本案例按默认 Adapter `angle_unit=deg` 使用**度**，适配器内部转换为弧度后下发；`_deg` 参数名本身不会强制单位。若改变 Adapter 单位，必须同步核对数值。具体 SDK/机型限位需现场确认，不能把可能存在的底层截断当作碰撞保护。
+`SetHeadPose` 的 `yaw` 和 `pitch` 固定使用度，由适配器转换为弧度后下发。具体机型限位由操作人员现场确认。
 
 ---
 
@@ -93,7 +93,7 @@ Sequence(simple_head_move_sequence)  memory=true
 主树通过 `READ_BOARD` 引用这些值，例如左转节点的 yaw：
 
 ```json
-"yaw_deg": {
+"yaw": {
   "source": "READ_BOARD",
   "board_key": "head_left_yaw_deg"
 }

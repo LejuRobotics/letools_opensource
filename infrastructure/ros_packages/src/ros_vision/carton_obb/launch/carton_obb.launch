@@ -47,7 +47,7 @@
     <!-- 深度下沿修正（2026-11-06）：用框内箱体与下方背景的深度跳变把被拉长的
          下边收回去。只收缩、找不到明确跳变就不动。现场修拉长，默认关闭；
          需要时传 depth_refine_bottom:=true 开启。详见
-         skills/atomic/perception/carton_detect/obb_decoder.py 的
+         skills/perception/carton_detect/obb_decoder.py 的
          refine_bottom_by_depth。 -->
     <arg name="depth_refine_bottom"        default="false"/>
     <arg name="depth_refine_step"          default="2"/>

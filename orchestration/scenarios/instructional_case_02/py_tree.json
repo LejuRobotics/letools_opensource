@@ -22,14 +22,14 @@
         },
         "childs": [
           {
-            "name": "HeadControlSdkMove",
+            "name": "SetHeadPose",
             "label": "look_down",
             "params": {
-              "yaw_deg": {
+              "yaw": {
                 "source": "READ_BOARD",
                 "board_key": "head_center_yaw_deg"
               },
-              "pitch_deg": {
+              "pitch": {
                 "source": "READ_BOARD",
                 "board_key": "head_down_pitch_deg"
               }
@@ -38,19 +38,55 @@
             "childBoard": []
           },
           {
-            "name": "ArmJointTimedMove",
+            "name": "Sequence",
             "label": "arm_zero",
             "params": {
-              "joint_angles": {
-                "source": "READ_BOARD",
-                "board_key": "arm_zero_joint_angles"
-              },
-              "total_time": {
-                "source": "READ_BOARD",
-                "board_key": "arm_motion_duration_sec"
+              "memory": {
+                "source": "CUSTOM",
+                "value": true,
+                "data_type": "bool"
               }
             },
-            "childs": [],
+            "childs": [
+              {
+                "name": "TimedArmJoint",
+                "label": "arm_zero_send",
+                "params": {
+                  "joint_angles": {
+                    "source": "READ_BOARD",
+                    "board_key": "arm_zero_joint_angles"
+                  },
+                  "desire_time": {
+                    "source": "READ_BOARD",
+                    "board_key": "arm_motion_duration_sec"
+                  },
+                  "prepare_arm_control": {
+                    "source": "CUSTOM",
+                    "value": false,
+                    "data_type": "bool"
+                  },
+                  "actual_time_output_key": {
+                    "source": "CUSTOM",
+                    "value": "arm_zero__actual_time",
+                    "data_type": "string"
+                  }
+                },
+                "childs": [],
+                "childBoard": []
+              },
+              {
+                "name": "WaitSeconds",
+                "label": "arm_zero_wait",
+                "params": {
+                  "duration_sec": {
+                    "source": "READ_BOARD",
+                    "board_key": "arm_zero__actual_time"
+                  }
+                },
+                "childs": [],
+                "childBoard": []
+              }
+            ],
             "childBoard": []
           }
         ],
@@ -68,14 +104,14 @@
         },
         "childs": [
           {
-            "name": "HeadControlSdkMove",
+            "name": "SetHeadPose",
             "label": "look_left",
             "params": {
-              "yaw_deg": {
+              "yaw": {
                 "source": "READ_BOARD",
                 "board_key": "head_left_yaw_deg"
               },
-              "pitch_deg": {
+              "pitch": {
                 "source": "READ_BOARD",
                 "board_key": "head_center_pitch_deg"
               }
@@ -119,14 +155,14 @@
         },
         "childs": [
           {
-            "name": "HeadControlSdkMove",
+            "name": "SetHeadPose",
             "label": "look_up",
             "params": {
-              "yaw_deg": {
+              "yaw": {
                 "source": "READ_BOARD",
                 "board_key": "head_center_yaw_deg"
               },
-              "pitch_deg": {
+              "pitch": {
                 "source": "READ_BOARD",
                 "board_key": "head_up_pitch_deg"
               }
@@ -170,14 +206,14 @@
         },
         "childs": [
           {
-            "name": "HeadControlSdkMove",
+            "name": "SetHeadPose",
             "label": "look_right",
             "params": {
-              "yaw_deg": {
+              "yaw": {
                 "source": "READ_BOARD",
                 "board_key": "head_right_yaw_deg"
               },
-              "pitch_deg": {
+              "pitch": {
                 "source": "READ_BOARD",
                 "board_key": "head_center_pitch_deg"
               }
@@ -221,14 +257,14 @@
         },
         "childs": [
           {
-            "name": "HeadControlSdkMove",
+            "name": "SetHeadPose",
             "label": "return_head_to_center",
             "params": {
-              "yaw_deg": {
+              "yaw": {
                 "source": "READ_BOARD",
                 "board_key": "head_center_yaw_deg"
               },
-              "pitch_deg": {
+              "pitch": {
                 "source": "READ_BOARD",
                 "board_key": "head_center_pitch_deg"
               }

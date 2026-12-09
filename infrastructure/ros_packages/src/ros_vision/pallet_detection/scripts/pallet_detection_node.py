@@ -11,7 +11,7 @@
 
 **分层**（与仓库里其他检测节点同一结构，架构硬约束）：
 
-    skills/atomic/perception/pallet_detect/   纯函数、零状态、**不 import ROS**  ← 算法核心
+    skills/perception/pallet_detect/   纯函数、零状态、**不 import ROS**  ← 算法核心
         detect.py          detect_pallet_frame()  YOLO-OBB 推理 -> frame_from_obb
         detect_pose.py     detect_pallet_frame_pose()  YOLO-pose -> 四边 -> solve_edges
         solve_obb.py       frame_from_obb()       锁法向 + 四条边直线 -> 4 自由度初值

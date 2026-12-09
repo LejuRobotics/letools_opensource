@@ -29,10 +29,10 @@
 
 | 节点 | 作用 |
 |---|---|
-| `HeadControlSdkMove` | 下发一个头部 yaw/pitch 目标角 |
+| `SetHeadPose` | 下发一个头部 yaw/pitch 目标角 |
 | `WaitSeconds` | 在指定时间内保持 `RUNNING`，让下一个头部目标延后下发 |
 
-`HeadControlSdkMove` 负责下发目标角，调用成功后就会返回；它不等待头部实际到达目标。
+`SetHeadPose` 负责下发目标角，调用成功后就会返回；它不等待头部实际到达目标。
 因此，本案例使用 `WaitSeconds` 留出运动和观察时间。头部速度由底层控制器决定，
 该节点目前没有单独的速度参数。等待从节点启动时计时，不从实测到位时计时。
 全树共 11 个节点（根 `Sequence`、6 次头部目标、4 次等待）；左右动作后的回正与抬头
@@ -49,8 +49,7 @@
 | 低头 | `0°` | `+20°` |
 | 回正 | `0°` | `0°` |
 
-本案例按 Adapter 默认 `angle_unit=deg` 填值。参数名虽以 `_deg` 结尾，实际仍由
-Adapter 的单位配置解释；若修改该配置，必须同步核对数值。
+`SetHeadPose` 的 `yaw` 和 `pitch` 固定使用度。
 本案例使用 `config/app_config.yaml` 的全局硬件配置，不需要单独的
 `hardware_config.json`。
 
@@ -71,7 +70,7 @@ Adapter 的单位配置解释；若修改该配置，必须同步核对数值。
 主树通过 `READ_BOARD` 引用这些值。例如左转节点的 yaw：
 
 ```json
-"yaw_deg": {
+"yaw": {
   "source": "READ_BOARD",
   "board_key": "head_left_yaw_deg"
 }

@@ -264,6 +264,13 @@ def make_node(tmp_path, **over):
     params = {
         "ref_edges": ["y=0", "x=W"],
         "pallet_size_mm": [PALLET_W_MM, PALLET_H_MM],
+        # ★ 固定尺寸必须**显式**钉成本场景的 1200x800。节点的生产默认值是
+        #   [1000, 1200]（2026-11-19 操作员裁定：call 0 不再靠观测反算托盘大小），
+        #   且它**优先于** `pallet_size_mm` / 上游 / 记录整条链 —— 不在这里显式给，
+        #   本文件几十条几何用例就会被生产默认值悄悄换掉基准（合入当天实测
+        #   `e_right` 从 −88 变 +112）。要测「没有固定值」的旧链路，就在用例里传
+        #   `pallet_size_fixed_mm=[]`。
+        "pallet_size_fixed_mm": [PALLET_W_MM, PALLET_H_MM],
         "K": K_PARAM,
         "image_size": IMAGE_SIZE,
         "dump_dir": str(tmp_path / "dump"),
@@ -2823,6 +2830,50 @@ def test_the_overlay_can_be_turned_off_entirely(tmp_path):
     assert node._n_overlay == 0
 
 
+def test_stale_overlay_after_exit_is_dropped_but_slot_switch_still_publishes(
+        tmp_path, monkeypatch):
+    """★ 退出后丢弃过期正档快照；同帧伺服档互切仍按快照发图。
+
+    现场：`call slot=-1` 已补发 clean，工作线程若还攥着旧 `slot=9` 再发一张脏图，
+    残留又回来。守卫只在 `_active_slot < 0` 时丢弃，不能拦 2→1 这类互切
+    （否则参考边标签用例会红）。
+    """
+    _fake_ros_modules(monkeypatch)
+    import skills.atomic.perception.pallet_servo_v2.render as render
+
+    monkeypatch.setattr(
+        render, "render_servo_overlay",
+        lambda *a, **k: (np.zeros((8, 8, 3), np.uint8), []))
+    monkeypatch.setattr(
+        render, "numeric_self_check",
+        lambda canvas, probes, tolerance=8: [])
+
+    node = make_node(tmp_path, overlay_period_s=0.0,
+                     ref_edges=[["y=0", "x=W"], ["y=H", "x=W"]])
+    pub = _FakePublisher()
+    node._overlay_pub = pub
+    node._on_color(_fake_color_msg(8, 8))
+
+    assert node._activate_slot(1)[0] is True
+    node._maybe_publish_overlay(None, 1, reason="unit")
+    assert pub.n == 1, "激活档应能发图"
+
+    assert node._activate_slot(-1)[0] is True
+    # `_activate_slot(-1)` 自身会 force+clean 再发一张；记下基准。
+    after_exit = pub.n
+    assert after_exit >= 2, "退出应补发 clean 图"
+
+    node._maybe_publish_overlay(None, 1, reason="stale-after-exit")
+    assert pub.n == after_exit, "退出后非强制旧正档快照必须丢掉"
+
+    assert node._activate_slot(2)[0] is True
+    # 模拟同帧互切：快照仍是 2，回调已把 active 改回 1 —— 仍应发图。
+    node._active_slot = 1
+    before_switch = pub.n
+    node._maybe_publish_overlay(None, 2, reason="slot-switch-snapshot")
+    assert pub.n == before_switch + 1, "伺服档互切时快照图不能被丢掉"
+
+
 def test_the_overlay_draws_when_only_one_detector_has_a_result(
         tmp_path, monkeypatch, caplog):
     """★★ **只有一路检测出结果时也要出图** —— 这正是排查时最需要看的帧。
@@ -4015,6 +4066,10 @@ def test_slot_zero_records_pallet_z_normal_and_D_in_base_link(tmp_path, monkeypa
     record_path = tmp_path / "pallet_record.json"
     node = make_node(
         tmp_path,
+        # ★ 本条测的是「记录里写的是**观测反算**尺寸」。固定尺寸优先级最高，
+        #   不关掉的话 `pallet_size_from` 恒为 "fixed"、`pallet_size_mm` 恒为
+        #   生产默认值 —— 这条用例就测不到它本来要测的那条链了。
+        pallet_size_fixed_mm=[],
         pallet_record_path=str(record_path),
         pallet_record_samples=2,
         pallet_record_min_samples=1,
@@ -4158,7 +4213,12 @@ def test_slot_zero_spread_gate_catches_xy_drift_with_tilted_normal(
 
 
 def test_size_falls_back_to_call0_record(tmp_path, monkeypatch):
-    """★ 生产不再配 pallet_size_mm：上游没出数时用 call 0 记录里的尺寸。"""
+    """★ 不配 pallet_size_mm：上游没出数时用 call 0 记录里的尺寸。
+
+    ⚠️ 必须显式 `pallet_size_fixed_mm=[]`：固定尺寸是**最高优先级**，开着的话
+    这条回退链根本不会被走到（`_size` 恒等于固定值）。生产上要不要开固定值
+    由 `pallet_size_fixed_mm` 决定，默认值是 [1000, 1200]。
+    """
     _fake_ros_modules(monkeypatch)
     _fake_servo_msgs(monkeypatch)
     path = tmp_path / "pallet_record.json"
@@ -4167,7 +4227,7 @@ def test_size_falls_back_to_call0_record(tmp_path, monkeypatch):
         "origin_mm": [0.0, 0.0, 890.5], "pallet_size_mm": [1200.0, 1000.0],
         "samples": 5, "saved_at": "2026-11-03T00:00:00+0800",
     }), encoding="utf-8")
-    node = make_node(tmp_path, pallet_size_mm=None,
+    node = make_node(tmp_path, pallet_size_mm=None, pallet_size_fixed_mm=[],
                      pallet_record_path=str(path))
     assert node._size is not None, "记录里的尺寸必须被 _resolve_size 用上"
     assert np.allclose(node._size, (1200.0, 1000.0)), node._size
@@ -4336,8 +4396,9 @@ def test_the_whole_slot_table_is_checked_at_startup(tmp_path, monkeypatch):
 def test_node_starts_without_configured_pallet_size(tmp_path, monkeypatch):
     """★ 主流程删掉尺寸配置后，节点启动**不能失败**。
 
-    尺寸只从检测器上报的 `latest_pallet_v2_size_mm` 来；启动时它还是 None 是
-    正常状态。pallet 档会在 `update()` 里等它，neighbor 档不受影响。
+    2026-11-19 起默认带固定尺寸 [1000, 1200]：没配 `pallet_size_mm`、
+    检测器也还没上报时，`_size` 直接取固定值 —— 不再是 None。
+    pallet 档照常出数，neighbor 档不受影响。
     """
     _fake_ros_modules(monkeypatch)
     _fake_servo_msgs(monkeypatch)
@@ -4352,9 +4413,34 @@ def test_node_starts_without_configured_pallet_size(tmp_path, monkeypatch):
     node.initialise()
 
     assert node._config_err is None, node._config_err
-    assert node._size is None
+    assert np.allclose(node._size, (1000.0, 1200.0)), node._size
+    assert node._size_from_fixed is True
     # 未激活路径照常返回 RUNNING（不是 FAILURE）
     assert node.update() == Status.RUNNING
+
+
+def test_fixed_size_can_be_switched_off_to_restore_the_old_chain(tmp_path,
+                                                                monkeypatch):
+    """★ `pallet_size_fixed_mm=[]` 关掉固定值 → 回到「没有任何尺寸」的状态。
+
+    这条钉住提交说明里承诺的那个开关：关掉之后 `_size` 该是 None（等上游 /
+    记录），不是悄悄退回某个默认值。
+    """
+    _fake_ros_modules(monkeypatch)
+    _fake_servo_msgs(monkeypatch)
+    py_trees.blackboard.Blackboard.clear()
+    node = NodePalletServoV2("servo", "servo", "ns", {
+        "ref_edges": SLOTS,
+        "pallet_size_fixed_mm": [],
+        "config_path": str(tmp_path / "no_such_pallet_tag.yaml"),
+        "K": K_PARAM, "image_size": IMAGE_SIZE,
+        "dump_dir": str(tmp_path / "dump"), "pallet_frame": "base_link",
+    })
+    node.initialise()
+
+    assert node._config_err is None, node._config_err
+    assert node._size is None
+    assert node._size_from_fixed is False
 
 
 def test_absolute_edge_outside_the_pallet_is_allowed(tmp_path, monkeypatch):

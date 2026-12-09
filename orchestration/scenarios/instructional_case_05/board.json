@@ -1,4 +1,11 @@
 {
+  "case_03__timed_torso_pose_actual_time": null,
+  "case_04__timed_multi_command_actual_time": null,
+  "case_02__arm_zero__actual_time": null,
+  "case_03__arms_home__actual_time": null,
+  "case_03__arms_left__actual_time": null,
+  "case_03__arms_right__actual_time": null,
+  "case_03__arms_return_home__actual_time": null,
   "case_01__head_left_yaw_deg": 20.0,
   "case_01__head_right_yaw_deg": -20.0,
   "case_01__head_up_pitch_deg": -20.0,
@@ -215,39 +222,9 @@
   ],
   "case_03__motion_duration_sec": 3.0,
   "case_03__motion_settle_time_sec": 0.5,
-  "case_03__torso_home_commands": [
-    {
-      "planner_index": 2,
-      "cmd_vec": [
-        0.12,
-        0.97,
-        0.0,
-        0.0
-      ]
-    }
-  ],
-  "case_03__torso_left_commands": [
-    {
-      "planner_index": 2,
-      "cmd_vec": [
-        0.16,
-        1.1,
-        30.0,
-        0.0
-      ]
-    }
-  ],
-  "case_03__torso_right_commands": [
-    {
-      "planner_index": 2,
-      "cmd_vec": [
-        0.16,
-        1.1,
-        -30.0,
-        0.0
-      ]
-    }
-  ],
+  "case_03__torso_home_pose": [0.12, 0.97, 0.0, 0.0],
+  "case_03__torso_left_pose": [0.16, 1.1, 30.0, 0.0],
+  "case_03__torso_right_pose": [0.16, 1.1, -30.0, 0.0],
   "case_03__head_left_yaw_deg": 20.0,
   "case_03__head_right_yaw_deg": -20.0,
   "case_03__head_center_yaw_deg": 0.0,
@@ -362,11 +339,9 @@
   "case_04__head_right_yaw_deg": -20.0,
   "case_04__head_center_yaw_deg": 0.0,
   "case_04__head_center_pitch_deg": 0.0,
-  "case_04__base_relative_x_m": 0.0,
-  "case_04__base_relative_y_m": 0.0,
-  "case_04__base_turn_left_rad": 0.349066,
-  "case_04__base_turn_right_rad": -0.698132,
-  "case_04__base_return_center_rad": 0.349066,
+  "case_04__base_turn_left_command": [0.0, 0.0, 0.349066],
+  "case_04__base_turn_right_command": [0.0, 0.0, -0.698132],
+  "case_04__base_return_center_command": [0.0, 0.0, 0.349066],
   "case_04__base_angular_velocity_rad_s": 0.35,
   "case_04__base_angle_threshold_rad": 0.05
 }

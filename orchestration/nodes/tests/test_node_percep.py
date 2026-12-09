@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
 """NodePercep 单元测试。"""
+import logging
 import os
 import pytest
 from unittest.mock import patch, MagicMock
+from py_trees.blackboard import Blackboard
 from py_trees.common import Status
 
 from orchestration.nodes.node_percep import NodePercep
+from core.domain.perception import TagDetection
+from core.domain.pose import Pose6D
 from core.domain.result import Result
 
 pytestmark = pytest.mark.unit
@@ -43,6 +47,74 @@ def test_real_run_writes_blackboard_when_tag_detected():
         mock_hw.perception.stop.assert_called_once()
         # 下游可能在检测阶段结束后使用已观测到的 Tag，保留黑板快照。
         assert getattr(node.global_blackboard, "latest_tag_1", None) is fake_tag
+
+
+def test_real_run_updates_each_target_once_per_tick(monkeypatch):
+    monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
+    monkeypatch.setattr(Blackboard, "storage", {})
+    first_tag = MagicMock(tag_id=1)
+    second_tag = MagicMock(tag_id=2)
+    duplicate_tag = MagicMock(tag_id=1)
+    other_tag = MagicMock(tag_id=3)
+    hardware = MagicMock()
+    hardware.perception.start.return_value = Result.ok()
+    hardware.perception.get_tag_detections.return_value = [other_tag, first_tag, duplicate_tag, second_tag]
+
+    with patch("orchestration.nodes.node_percep.get_shared_hardware", return_value=hardware):
+        node = NodePercep("p", "percep", "ns", {"tag_ids": [1, 2]})
+        node.initialise()
+        assert node.update() == Status.RUNNING
+        assert node.global_blackboard.get("latest_tag_1") is first_tag
+        assert node.global_blackboard.get("latest_tag_1_version") == 1
+        assert node.global_blackboard.get("latest_tag_2") is second_tag
+        assert node.global_blackboard.get("latest_tag_2_version") == 1
+        assert "/latest_tag_3" not in Blackboard.storage
+
+        new_second_tag = MagicMock(tag_id=2)
+        hardware.perception.get_tag_detections.return_value = [new_second_tag]
+        assert node.update() == Status.RUNNING
+        assert node.global_blackboard.get("latest_tag_1_version") == 1
+        assert node.global_blackboard.get("latest_tag_2") is new_second_tag
+        assert node.global_blackboard.get("latest_tag_2_version") == 2
+
+
+def test_logs_pose_list_and_reports_new_target_before_log_interval(monkeypatch, caplog):
+    monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
+    monkeypatch.setattr(Blackboard, "storage", {})
+    caplog.set_level(logging.INFO, logger="orchestration.nodes.node_percep")
+
+    first = TagDetection(1, Pose6D(z=1.1), frame_id="base_link")
+    second = TagDetection(2, Pose6D(x=0.7, y=0.2, z=1.1, yaw=0.3, pitch=0.2, roll=0.1), frame_id="odom")
+    hardware = MagicMock()
+    hardware.perception.start.return_value = Result.ok()
+    hardware.perception.stop.return_value = Result.ok()
+    hardware.perception.get_tag_detections.return_value = [first]
+
+    with patch("orchestration.nodes.node_percep.get_shared_hardware", return_value=hardware), \
+         patch("orchestration.nodes.node_percep.monotonic") as clock:
+        node = NodePercep("p", "percep", "ns", {"tag_ids": [1, 2]})
+        node.initialise()
+        clock.return_value = 10.0
+        assert node.update() == Status.RUNNING
+        clock.return_value = 10.1
+        assert node.update() == Status.RUNNING
+        hardware.perception.get_tag_detections.return_value = [first, second]
+        clock.return_value = 10.2
+        assert node.update() == Status.RUNNING
+        clock.return_value = 11.3
+        assert node.update() == Status.RUNNING
+
+        node.terminate(Status.INVALID)
+        node.initialise()
+        clock.return_value = 11.4
+        assert node.update() == Status.RUNNING
+
+    logs = [record for record in caplog.records if record.name == "orchestration.nodes.node_percep"]
+    assert len(logs) == 4
+    first_pose = {"tag_id": 1, "frame_id": "base_link", "pose": [0.0, 0.0, 1.1, 0.0, 0.0, 0.0]}
+    second_pose = {"tag_id": 2, "frame_id": "odom", "pose": [0.7, 0.2, 1.1, 0.3, 0.2, 0.1]}
+    both_poses = [first_pose, second_pose]
+    assert [record.args[1] for record in logs] == [[first_pose], both_poses, both_poses, both_poses]
 
 
 def test_start_failure_returns_failure_without_reading(monkeypatch):
