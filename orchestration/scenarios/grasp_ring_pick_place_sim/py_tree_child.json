@@ -1,0 +1,234 @@
+{
+  "pre_grasp.json": {
+    "tree": {
+      "name": "Sequence",
+      "label": "pre_grasp_seq",
+      "params": {
+        "memory": {"value": "True", "source": "CUSTOM", "data_type": "string"}
+      },
+      "childs": [
+        {
+          "name": "EndEffectorClose",
+          "label": "gripper_half_open",
+          "params": {
+            "ring_sim": {"value": true, "source": "CUSTOM", "data_type": "bool"},
+            "settings": {"value": "${ring_inference}", "source": "INPUT", "data_type": "json"},
+            "feedback": {"value": "${grasp_feedback}", "source": "INPUT", "data_type": "json"},
+            "position": {"value": "${gripper_pre_position}", "source": "INPUT", "data_type": "float"},
+            "effort": {"value": "${gripper_effort}", "source": "INPUT", "data_type": "float"},
+            "velocity": {"value": "${gripper_velocity}", "source": "INPUT", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "WaitSeconds",
+          "label": "wait_gripper",
+          "params": {
+            "duration_sec": {"value": "${wait_gripper_s}", "source": "INPUT", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "HeadControlSdkMove",
+          "label": "head_down",
+          "params": {
+            "yaw_deg": {"value": "${head_yaw_deg}", "source": "INPUT", "data_type": "float"},
+            "pitch_deg": {"value": "${head_pitch_deg}", "source": "INPUT", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "WaitSeconds",
+          "label": "wait_head",
+          "params": {
+            "duration_sec": {"value": "${wait_head_s}", "source": "INPUT", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "LegJointSdkMove",
+          "label": "torso_adjust",
+          "params": {
+            "total_time": {"value": "${pre_torso_time}", "source": "INPUT", "data_type": "float"},
+            "j0": {"source": "READ_BOARD", "board_key": "torso_joints.j0", "data_type": "float"},
+            "j1": {"source": "READ_BOARD", "board_key": "torso_joints.j1", "data_type": "float"},
+            "j2": {"source": "READ_BOARD", "board_key": "torso_joints.j2", "data_type": "float"},
+            "j3": {"source": "READ_BOARD", "board_key": "torso_joints.j3", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "WaitSeconds",
+          "label": "wait_torso",
+          "params": {
+            "duration_sec": {"value": "${wait_torso_s}", "source": "INPUT", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "ArmJointTrajSdkMove",
+          "label": "arm_to_pre",
+          "params": {
+            "use_board_trajectory": {"value": "false", "source": "CUSTOM", "data_type": "string"},
+            "total_time": {"value": "${pre_arm_time}", "source": "INPUT", "data_type": "float"},
+            "use_board_trajectory": {"value": false, "source": "CUSTOM", "data_type": "bool"},
+            "joint_traj": {"source": "READ_BOARD", "board_key": "q_pre", "data_type": "json"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "WaitSeconds",
+          "label": "wait_arm",
+          "params": {
+            "duration_sec": {"value": "${wait_arm_s}", "source": "INPUT", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        }
+      ],
+      "childBoard": []
+    }
+  },
+  "inference_control.json": {
+    "tree": {
+      "name": "Sequence",
+      "label": "inference_control_seq",
+      "params": {
+        "memory": {"value": "True", "source": "CUSTOM", "data_type": "string"}
+      },
+      "childs": [
+        {
+          "name": "InferenceControl",
+          "label": "inference_control",
+          "params": {
+            "ring_sim": {"value": true, "source": "CUSTOM", "data_type": "bool"},
+            "inference_config_path": {"value": "${inference_config_path}", "source": "INPUT", "data_type": "string"},
+            "policy_type": {"value": "${policy_type}", "source": "INPUT", "data_type": "string"},
+            "pretrained_path": {"value": "${pretrained_path}", "source": "INPUT", "data_type": "string"},
+            "task_prompt": {"value": "${task_prompt}", "source": "INPUT", "data_type": "string"},
+            "max_episode_steps": {"value": "${max_episode_steps}", "source": "INPUT", "data_type": "int"},
+            "device": {"value": "${device}", "source": "INPUT", "data_type": "string"},
+            "inference_env": {"value": "${inference_env}", "source": "INPUT", "data_type": "string"},
+            "gripper_pre_position": {"value": "${gripper_pre_position}", "source": "INPUT", "data_type": "float"},
+            "timeout_s": {"value": "${inference_timeout_s}", "source": "INPUT", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        }
+      ],
+      "childBoard": []
+    }
+  },
+  "pose_after_grasp.json": {
+    "tree": {
+      "name": "Sequence",
+      "label": "pose_after_grasp_seq",
+      "params": {
+        "memory": {"value": "True", "source": "CUSTOM", "data_type": "string"}
+      },
+      "childs": [
+        {
+          "name": "ArmJointTrajSdkMove",
+          "label": "arm_to_place",
+          "params": {
+            "use_board_trajectory": {"value": "false", "source": "CUSTOM", "data_type": "string"},
+            "total_time": {"value": "${place_arm_time}", "source": "INPUT", "data_type": "float"},
+            "use_board_trajectory": {"value": false, "source": "CUSTOM", "data_type": "bool"},
+            "joint_traj": {"source": "READ_BOARD", "board_key": "q_place", "data_type": "json"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "WaitSeconds",
+          "label": "wait_pose",
+          "params": {
+            "duration_sec": {"value": "${wait_pose_s}", "source": "INPUT", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        }
+      ],
+      "childBoard": []
+    }
+  },
+  "nav_and_lift_torso.json": {
+    "tree": {
+      "name": "Sequence",
+      "label": "nav_and_lift_seq",
+      "params": {
+        "memory": {"value": "True", "source": "CUSTOM", "data_type": "string"}
+      },
+      "childs": [
+        {
+          "name": "LegJointSdkMove",
+          "label": "torso_upright",
+          "params": {
+            "total_time": {"value": "${carry_torso_time}", "source": "INPUT", "data_type": "float"},
+            "j0": {"source": "READ_BOARD", "board_key": "carry_torso_joints.j0", "data_type": "float"},
+            "j1": {"source": "READ_BOARD", "board_key": "carry_torso_joints.j1", "data_type": "float"},
+            "j2": {"source": "READ_BOARD", "board_key": "carry_torso_joints.j2", "data_type": "float"},
+            "j3": {"source": "READ_BOARD", "board_key": "carry_torso_joints.j3", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "WheelNavMove",
+          "label": "nav_to_place",
+          "params": {
+            "mode": {"value": "base", "source": "CUSTOM", "data_type": "string"},
+            "x": {"value": "${nav_x}", "source": "INPUT", "data_type": "float"},
+            "y": {"value": "${nav_y}", "source": "INPUT", "data_type": "float"},
+            "yaw_deg": {"value": "${robot_yaw_deg}", "source": "INPUT", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        }
+      ],
+      "childBoard": []
+    }
+  },
+  "place_ring.json": {
+    "tree": {
+      "name": "Sequence",
+      "label": "place_ring_seq",
+      "params": {
+        "memory": {"value": "True", "source": "CUSTOM", "data_type": "string"}
+      },
+      "childs": [
+        {
+          "name": "PlaceRingMove",
+          "label": "place_ring",
+          "params": {
+            "place_target_x": {"value": "${place_target_x}", "source": "INPUT", "data_type": "float"},
+            "place_target_y": {"value": "${place_target_y}", "source": "INPUT", "data_type": "float"},
+            "place_target_z": {"value": "${place_target_z}", "source": "INPUT", "data_type": "float"},
+            "gripper_pre_position": {"value": "${gripper_release_position}", "source": "INPUT", "data_type": "float"},
+            "retreat_distance": {"value": "${retreat_distance}", "source": "INPUT", "data_type": "float"},
+            "retreat_time": {"value": "${retreat_time}", "source": "INPUT", "data_type": "float"},
+            "retreat_pitch_offset_deg": {"value": "${retreat_pitch_offset_deg}", "source": "INPUT", "data_type": "float"},
+            "retreat_orientation_tolerance_deg": {"value": "${retreat_orientation_tolerance_deg}", "source": "INPUT", "data_type": "float"},
+            "return_joint_stages": {"value": "${return_joint_stages}", "source": "INPUT", "data_type": "json"},
+            "return_left_joint_degrees": {"value": "${return_left_joint_degrees}", "source": "INPUT", "data_type": "list"},
+            "return_match_left": {"value": "${return_match_left}", "source": "INPUT", "data_type": "bool"},
+            "return_sync": {"value": "${return_sync}", "source": "INPUT", "data_type": "bool"},
+            "return_time": {"value": "${return_time}", "source": "INPUT", "data_type": "float"},
+            "return_max_forward": {"value": "${return_max_forward}", "source": "INPUT", "data_type": "float"},
+            "timeout": {"value": "${place_timeout}", "source": "INPUT", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        }
+      ],
+      "childBoard": []
+    }
+  }
+}

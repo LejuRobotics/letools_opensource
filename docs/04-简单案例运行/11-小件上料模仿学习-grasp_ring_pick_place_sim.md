@@ -1,4 +1,4 @@
-# 11 小件上料模仿学习-grasp_ring_pick_place
+# 11 小件上料模仿学习-grasp_ring_pick_place_sim
 
 [返回文档首页](../README.md) · [04-简单案例运行](../04-简单案例运行/) · [03-接口详细文档](../03-接口详细文档/)
 
@@ -28,18 +28,18 @@
 
 |维度|值|
 |---|---|
-|场景目录|`orchestration/scenarios/grasp_ring_pick_place/`|
+|场景目录|`orchestration/scenarios/grasp_ring_pick_place_sim/`|
 |运行环境|仅 MuJoCo 仿真（`ROBOT_VERSION=62`，biped_s62 机型）|
 |任务|机器人从料箱中抓取圆环，底盘搬运到工作台，放置后归位|
 |抓取方式|ACT 模仿学习模型|
 |参与的仓库|`letools-opensource`（行为树、场景配置、统一入口）、`kuavo-ros-opensource`（MuJoCo、模型、场景、ROS 接口）、`LeTools-Learning`（数据转换、训练与推理，作为上位机子模块）|
 |行为树入口|`apps/test_upper_init/run_behavior_tree_json.py`|
-|运行配置|行为树入口与黑板使用 `board.json`，动作参数使用 `py_tree_child.json`，推理参数使用 `LeTools-Learning/tools/ring_sim/config/ring_deploy.yaml`|
+|运行配置|圆环场景的动作、推理、随机化和夹持判据统一在 `board.json` 中配置。树文件绑定配置项，Learning 和 MuJoCo 分别读取对应部分|
 
 ## **行为树流程**
 
 ```text
-grasp_ring_pick_place（Sequence）
+grasp_ring_pick_place_sim（Sequence）
 ├── pre_grasp：张开夹爪，低头，调整躯干与双臂到预抓取位
 ├── inference_control：启动 ACT 推理，结合夹爪反馈判断抓取状态
 ├── pose_after_grasp：双臂切换到搬运姿态
@@ -111,6 +111,8 @@ export KUAVO_ROOT=/你的下位机仓库路径
 export CONDA_BIN=/你的conda可执行文件路径
 ```
 
+已有旧版圆环环境时，在解开新附件的目录下操作。先在下位机仓库用 `git apply --check` 核对增量 `ring-sim-upload/patches/kuavo_ring_board_upgrade.patch`，通过后应用并按第 3.1 节重新编译、加载环境。Learning 侧核对本地改动后，用新附件内 `圆环案例/letools-learning-ring-tools.zip` 更新子模块中的 `tools/ring_sim/`。新黑板、上位机代码、Learning 工具和下层运行库须配套使用。
+
 安装不会覆盖上位机代码。脚本不会自动回滚已完成的步骤，失败后请保留输出并检查仓库状态，不要直接重复运行。
 
 `install_all.sh --install` 已包含两套 Python 依赖安装。成功后，把脚本输出的 Python 路径填入 `board.json` 的 `paths.learning_python`。
@@ -139,21 +141,26 @@ letools-opensource/
 ├── apps/test_upper_init/run_behavior_tree_json.py
 ├── orchestration/
 │   ├── nodes/
-│   │   └── inference_runner.py  # 推理子进程入口
-│   └── scenarios/grasp_ring_pick_place/
+│   │   ├── end_effector_close.py # 开爪入口，圆环子树用 ring_sim 启用仿真开爪与验收
+│   │   └── inference_control.py  # 推理入口，圆环子树用 ring_sim 启用仿真推理
+│   └── scenarios/grasp_ring_pick_place_sim/
 │       ├── board.json          # 行为树黑板、跨仓库路径、推理配置与夹爪反馈
 │       ├── hardware_config.json
 │       ├── py_tree.json
-│       └── py_tree_child.json  # 导航、预抓取和放置动作参数
+│       └── py_tree_child.json  # 导航、预抓取和放置动作的黑板绑定
 └── LeTools-Learning/
     ├── tools/ring_sim/         # 圆环全部工具，由 1.3 附件安装
     │   ├── helperfunc.py       # collect：仿真采集与 rosbag 录制
+    │   ├── ring_sim_claw_command.py # 准备开爪：发布 MuJoCo 指令并等待双爪实测到位
+    │   ├── ring_sim_inference.py # ACT 推理进程与超时管理
+    │   ├── inference_runner.py  # 圆环推理子进程
+    │   ├── grasp_feedback.py     # 按 MuJoCo 物理时间确认夹持
     │   ├── data/convert.py     # convert：rosbag → LeRobot 数据集
     │   ├── train.py            # train：ACT 训练
     │   ├── infer.py            # infer：ACT 独立推理
     │   ├── deploy.py           # evaluate：批量评测
     │   ├── runtime/            # 圆环 Gym 环境与配置加载
-    │   ├── runtime_config.py   # 读取 board.json 的 paths 与容器名
+    │   ├── runtime_config.py   # 读取同一份 board.json，解析路径、采集参数与容器名
     │   └── config/             # ring_deploy.yaml、ring_data.yaml、train/
     ├── kuavo_data/             # convert 依赖（关节切片、平台配置）
     ├── kuavo_model/            # train 依赖（训练框架）
@@ -166,13 +173,26 @@ letools-opensource/
 
 |**文件**|**作用**|
 |---|---|
-|board\.json|行为树配置，包括跨仓库路径、模型路径、夹爪反馈和放置目标。填写模型路径时建议使用绝对路径。|
-|py\_tree\_child\.json|预抓取、搬运、放置、后撤、归位和导航动作参数；WheelNavMove 的 mode 为 base（底盘自身坐标系）|
-|tools/ring\_sim/config/ring\_deploy\.yaml|圆环仿真推理配置，包括模型路径、推理频率和预抓取姿态|
+|board.json|仿真运行参数。躯干姿态按公共节点的 `j0` 至 `j3` 字段填写。双臂 `q_pre`、`q_place` 直接填写轨迹点，每点 14 个关节角（度），至少两个点。需要单一目标时填写两个相同的点，ACT 复位和示教使用轨迹末点。|
+|py_tree_child.json|绑定动作节点与黑板，并确定运行顺序。底盘 `nav_x`、`nav_y` 是相对本体的位移（米），`robot_yaw_deg` 是相对转角（度）。|
+|tools/ring_sim/config/ring_deploy.yaml|Learning 的基础配置。圆环运行时，行为树与独立推理均从选定的 board 取得模型、频率、准备姿态和复位条件。独立推理的显式命令行选项可覆盖该次运行的对应值。|
 |tools/ring\_sim/config/train/lerobot/act\.yaml|圆环数据集路径和 ACT 训练配置|
 |hardware\_config\.json|仿真模式跳过相机、末端和力控发布器，仅启用 timed、arm、low 管理器|
 
 
+
+常用参数及生效阶段
+
+|调整内容|修改字段|执行端|
+|---|---|---|
+|准备、放料时的双爪开度| `gripper_pre_position`、`gripper_release_position`（0 闭合、100 张开）|准备节点下发并核对两个爪的实测值，ACT 复位再检查本次新反馈。放料使用独立的开度。|
+|夹爪消息的速度和力度| `gripper_velocity`、`gripper_effort`；ACT 初次复位速度为 `ring_inference.reset.gripper_reset_velocity`|准备和 ACT 复位使用这些配置。放料沿用原 Skill 的速度和力度。MuJoCo 的位置执行器按开度动作。|
+|示教抓取几何和采集| `ring_name`、`grasp_offset_z`、`pre_grasp_offset_z`、`ee_to_tip_z`、`demonstration`、`collection`|几何示教用世界系目标与偏移生成运动。ACT 自主抓取从相机和关节观测预测动作。|
+|ACT 与实测夹持| `max_episode_steps`、`inference_timeout_s`、`ring_inference`、`grasp_feedback`、`mujoco_claw_feedback`|行为树分别限制推理步数和等待时间；独立推理使用 `ring_inference.standalone.max_episode_steps`。MuJoCo 使用配置的接触阈值，任务端按实际推进的物理时间累计夹持时长。|
+|随机放环与评测| `scene_randomization`、`evaluation`|手动启用 `randomize_ring:=true` 时使用配置的圆环采样范围；批量评测轮数由 `evaluation.rounds` 设置。|
+|搬运、放料和撤离| `q_place`、`carry_torso_joints`、`nav_x`、`nav_y`、`robot_yaw_deg`、`place_target_*`、`gripper_release_position`、`retreat_*`、`return_*`|分别指定搬运姿态、底盘目标、放料位置和开度、后撤、归位。底盘等待和放料验收采用原节点与 Skill 的默认设置。|
+
+文件中的相对路径以 board 所在目录为基准。`pretrained_path` 和 `inference_config_path` 以 `paths.letools_root` 为基准。模型统一填写 `pretrained_path`。在启动前修改文件，已运行的进程须重新启动才能读到新值。启动行为树时，`--board` 可以选择另一份完整配置；同一次运行的学习子进程使用同一文件。
 
 # **三、仿真环境部署**
 
@@ -215,7 +235,7 @@ roslaunch humanoid_controllers load_kuavo_mujoco_sim_wheel.launch \
 
 验证标准：编译无失败包；仿真窗口正常打开，并显示小件上料场景中的机器人、料箱、工作台和圆环。至此仅完成仿真场景验证，不代表数据采集、训练和推理链路均已验证。
 
-![2026-08-25 11-12-40 的屏幕截图](../../orchestration/scenarios/grasp_ring_pick_place/配套源码/图片和附件/2026-08-25%2011-12-40%20的屏幕截图.png)
+![2026-08-25 11-12-40 的屏幕截图](../../orchestration/scenarios/grasp_ring_pick_place_sim/配套源码/图片和附件/2026-08-25%2011-12-40%20的屏幕截图.png)
 
 # **四****、****数据采集、转换与模型训练**
 
@@ -235,7 +255,7 @@ cd ~/example/letools-opensource/LeTools-Learning
 
 按提示选择是否录制 rosbag，并输入采集次数。采集完成后，本次 bag 输出在 `paths.collection_bags_root/run_<采集时间>/`，例如 `~/data/kuavo_bags/run_2026-11-02_20-15-00/`。4\.2 转换时，把这个 run\_\.\.\. 目录作为 rosbag\.rosbag\_dir。
 
-[simplescreenrecorder-2026-10-15_14.48.03.mkv](../../orchestration/scenarios/grasp_ring_pick_place/配套源码/图片和附件/simplescreenrecorder-2026-10-15_14.48.03.mkv)
+[simplescreenrecorder-2026-10-15_14.48.03.mkv](../../orchestration/scenarios/grasp_ring_pick_place_sim/配套源码/图片和附件/simplescreenrecorder-2026-10-15_14.48.03.mkv)
 
 ## **4\.2 ****数据转换**
 
@@ -252,7 +272,7 @@ python3 -m tools.ring_sim convert \
   rosbag.target_dir=outputs/ring_dataset
 ```
 
-把第一处 `<...>` 替换成 4.1 实际输出的目录，尖括号本身不要留下。
+把第一处 `<...>` 替换成 4.1 实际输出的目录，尖括号本身不要留下。 也可以在场景 board 设置 `paths.bag_dir` 和 `paths.dataset_parent` 后直接执行 `python3 -m tools.ring_sim convert`。显式传入的 Hydra 参数优先。
 
 `outputs/ring_dataset` 是相对 `LeTools-Learning` 的路径，转换后的数据集保存在 `outputs/ring_dataset/lerobot`。如果该目录已存在，转换会先删除再重建；转换前请确认没有需要保留的数据。
 
@@ -262,17 +282,7 @@ python3 -m tools.ring_sim convert \
 
 ## **4\.3 模型训练与权重保存**
 
-先改 `tools/ring_sim/config/train/lerobot/act.yaml`：
-
-```Bash
-dataset:
-  root: outputs/ring_dataset/lerobot
-
-training:
-  output_dir: outputs/train/ring_act
-```
-
-如果 4.2 使用默认输出目录，这两项保持默认即可；训练轮数、batch size 等也在这个文件里修改。改到别处时同步修改。
+默认 ACT 训练使用 `paths.dataset_parent/lerobot` 下的数据集，权重输出到 `paths.training_output`。在 board 中填写这两个路径；训练算法超参数（例如 batch size 和训练步数）仍在训练配方 `tools/ring_sim/config/train/lerobot/act.yaml` 中设置。
 
 再执行：
 
@@ -289,6 +299,12 @@ python3 -m tools.ring_sim train
 > 💡 **本章开始前请先关闭前面启动的仿真。**
 >
 > A 组在宿主机每个新终端执行一次；B 组在进入容器后的每个新终端执行一次。本章 5\.1、5\.2 的启动代码块默认终端环境已准备好，不再重复 source，也不再重复进入容器。
+
+手动启动 MuJoCo 时，先在宿主机的 LeTools 根目录执行以下命令，将当前 board 送到正在使用的仿真容器。每次改动 board 后，在重启场景前重新复制。已把同一文件只读挂入容器时，可直接把后文的 `ring_board` 设为挂载路径。
+
+```bash
+docker cp orchestration/scenarios/grasp_ring_pick_place_sim/board.json 容器名:/tmp/grasp_ring_pick_place_sim_board.json
+```
 
 A：宿主机新终端：
 
@@ -318,22 +334,14 @@ export LD_LIBRARY_PATH=/root/kuavo_ws/devel/lib:/opt/drake/lib:/root/.mujoco/muj
 
 本节只验证训练好的 ACT 权重能否在仿真中从预抓取位开始推理，需要两个终端。
 
-打开 `LeTools-Learning/tools/ring_sim/config/ring_deploy.yaml`，把 `inference.pretrained_path` 改成训练生成的模型检查点目录：
-
-```YAML
-inference:
-  pretrained_path: <模型检查点目录>
-```
-
-把 `<模型检查点目录>` 替换成 4.3 训练输出目录下的 `checkpoints/<步数>` 目录，写绝对路径。
-
-
+在场景 `board.json` 中，将 `pretrained_path` 设为训练生成的 `checkpoints/<步数>` 目录。可填写绝对路径，或填写相对 `paths.letools_root` 的路径。
 
 ### **5\.1\.1 终端1：****容器内****启动仿真**
 
 ```Bash
 roslaunch humanoid_controllers load_kuavo_mujoco_sim_wheel.launch \
   scene_file:=/root/kuavo_ws/src/kuavo_assets/models/biped_s62/xml/scene_loading_s62.xml \
+  ring_board:=/tmp/grasp_ring_pick_place_sim_board.json \
   randomize_ring:=true \
   publish_fake_claw_state:=false \
   publish_measured_claw_state:=true
@@ -346,12 +354,12 @@ roslaunch humanoid_controllers load_kuavo_mujoco_sim_wheel.launch \
 ```Bash
 conda activate letools
 cd ~/example/letools-opensource/LeTools-Learning
-python3 -m tools.ring_sim infer --task run --config tools/ring_sim/config/ring_deploy.yaml
+python3 -m tools.ring_sim infer --task run
 ```
 
 启动后程序会先初始化仿真环境、移动到预抓取位，再开始 ACT 推理。
 
-[simplescreenrecorder-2026-10-16_19.14.40.mkv](../../orchestration/scenarios/grasp_ring_pick_place/配套源码/图片和附件/simplescreenrecorder-2026-10-16_19.14.40.mkv)
+[simplescreenrecorder-2026-10-16_19.14.40.mkv](../../orchestration/scenarios/grasp_ring_pick_place_sim/配套源码/图片和附件/simplescreenrecorder-2026-10-16_19.14.40.mkv)
 
 
 
@@ -376,6 +384,7 @@ python3 -m tools.ring_sim infer --task run --config tools/ring_sim/config/ring_d
 ```Bash
 roslaunch humanoid_controllers load_kuavo_mujoco_sim_wheel.launch \
   scene_file:=/root/kuavo_ws/src/kuavo_assets/models/biped_s62/xml/scene_loading_s62.xml \
+  ring_board:=/tmp/grasp_ring_pick_place_sim_board.json \
   randomize_ring:=true \
   publish_fake_claw_state:=false \
   publish_measured_claw_state:=true
@@ -403,19 +412,21 @@ cd ~/example/letools-opensource/infrastructure/ros_packages
 ```Bash
 cd ~/example/letools-opensource
 
-# 可选：先检查场景和配置
+# 可选：加载场景，执行一次干跑并打印根节点状态
 /usr/bin/python3 apps/test_upper_init/run_behavior_tree_json.py \
-  --scenario orchestration/scenarios/grasp_ring_pick_place \
-  --dry-run
+  --scenario orchestration/scenarios/grasp_ring_pick_place_sim \
+  --dry-run --tick-once
 
 # 正式启动
 /usr/bin/python3 apps/test_upper_init/run_behavior_tree_json.py \
-  --scenario orchestration/scenarios/grasp_ring_pick_place
+  --scenario orchestration/scenarios/grasp_ring_pick_place_sim
 ```
+
+只传 `--dry-run` 时，程序加载行为树并显示根节点名称。加上 `--tick-once` 后，程序在干跑模式下执行一次 tick 并打印根节点状态，运动节点和推理节点均以干跑方式执行。
 
 正式运行会执行场景动作。行为树运行到推理节点时，会使用前面指定的 Conda Python 启动模型推理子进程。
 
-[simplescreenrecorder-2026-10-19_13.38.27.mkv](../../orchestration/scenarios/grasp_ring_pick_place/配套源码/图片和附件/simplescreenrecorder-2026-10-19_13.38.27.mkv)
+[simplescreenrecorder-2026-10-19_13.38.27.mkv](../../orchestration/scenarios/grasp_ring_pick_place_sim/配套源码/图片和附件/simplescreenrecorder-2026-10-19_13.38.27.mkv)
 
 
 # **验证方式**
@@ -426,7 +437,7 @@ cd ~/example/letools-opensource
 |仿真部署|编译无失败包；仿真窗口正常打开，可见机器人、料箱、工作台和圆环|
 |数据|采集得到 `paths.collection_bags_root/run_<时间>/`；转换后 `rosbag.target_dir/lerobot/meta/info.json` 中 `total_frames` 大于 0|
 |模型|训练输出目录中存在 checkpoint；5\.1 独立推理能够完成圆环抓取|
-|行为树|依次完成预抓取、模型抓取、搬运、放置与归位，且无节点长时间等待或报错|
+|行为树|依次完成预抓取、模型抓取、搬运、放料动作与归位，根节点最终输出 `SUCCESS`|
 
 
 # **下一步**
@@ -439,7 +450,7 @@ cd ~/example/letools-opensource
 
 # **附件：**
 
-下载：[圆环仿真一键安装包.zip](../../orchestration/scenarios/grasp_ring_pick_place/配套源码/圆环仿真一键安装包.zip)
+下载：[圆环仿真一键安装包.zip](../../orchestration/scenarios/grasp_ring_pick_place_sim/配套源码/圆环仿真一键安装包.zip)
 
 两套 Python 依赖清单、下位机补丁和 Learning 的圆环代码都在这个压缩包里，按 1\.3 的步骤解压并安装即可；上位机代码使用本案例对应的 LeTools 版本。本安装包不包含训练好的 ACT 权重，权重需按第四章自行采集、转换、训练得到。
 
@@ -451,19 +462,3 @@ cd ~/example/letools-opensource
 |`圆环案例/letools-learning-ring-tools.zip`|LeTools\-Learning 圆环代码，新增 `tools/ring_sim/`|
 
 解压后 `~/example/` 下共四项：`ring-sim-upload/`、`圆环案例/`、`install_all.sh`、`使用说明.md`。表中其余路径均相对于解压后的 `~/example/` 目录。
-
-## **附件覆盖范围**
-
-本附件覆盖圆环案例所需的仿真、模型、Learning 代码和依赖；上位机代码由 LeTools 仓库提供。逐项核对如下：
-
-|**位置**|**改动**|**是否在附件中**|
-|---|---|---|
-|kuavo\-ros\-opensource|`kuavo_sim_runtime.patch` 的 15 个文件（场景、模型、夹爪反馈、仿真接口、`SetObjectPosition.srv`）|是|
-|kuavo\-ros\-opensource|`data_challenge_simulator.patch` 的 `src/data_challenge_simulator/` 整包（580 个文件）|是|
-|kuavo\-ros\-opensource|`ring_sim_assets.tar.gz` 的 13 个模型与纹理文件|是|
-|letools\-opensource|`board.json` 与 `inference_runner.py` 的圆环支持|否，由对应 LeTools 版本提供|
-|LeTools\-Learning|`tools/ring_sim/` 全部代码与配置|是|
-|两套 Python 依赖|两份 requirements 和安装脚本|是|
-|训练好的 ACT 权重|`outputs/train/.../checkpoints/`|**否**，需按第四章自行训练|
-
-按 1\.3 执行 `install_all.sh --install` 后无需再手工修改其他文件。只有当导入 SDK 报 `ModuleNotFoundError: No module named 'robot_version'` 时，才需要核对 `src/kuavo_humanoid_sdk/kuavo_humanoid_sdk/kuavo/robot_blockly.py` 中 `kuavo_common/python` 的相对路径层数是否为三层 `../`。

@@ -34,7 +34,7 @@ _LETOOLS_ROOT = os.path.join(_STUDIO_ROOT, "LeTools-Learning")
 _NODES_DIR = os.path.join(_STUDIO_ROOT, "orchestration", "nodes")
 _DEFAULT_GRASP_FEEDBACK_CONFIG = os.path.join(
     _STUDIO_ROOT,
-    "orchestration", "scenarios", "grasp_ring_pick_place", "board.json",
+    "orchestration", "scenarios", "grasp_ring_pick_place_sim", "board.json",
 )
 for p in [_STUDIO_ROOT, _LETOOLS_ROOT, _NODES_DIR]:
     if p not in sys.path:

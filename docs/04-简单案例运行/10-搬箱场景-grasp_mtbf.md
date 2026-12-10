@@ -347,5 +347,5 @@ nav_to_place place_point [3.272, 1.386, 1.58825]
 ## 六、下一步
 
 - [场景 readme](../../orchestration/scenarios/grasp_mtbf/readme.md)：轮数、关键点公式与感知策略的完整说明
-- [11-小件上料模仿学习-grasp_ring_pick_place](11-小件上料模仿学习-grasp_ring_pick_place.md)：用模仿学习模型完成抓取的小件上料案例
+- [11-小件上料模仿学习-grasp_ring_pick_place_sim](11-小件上料模仿学习-grasp_ring_pick_place_sim.md)：用模仿学习模型完成抓取的小件上料案例
 - [13-下一步](13-下一步.md)：本章回顾与后续阅读

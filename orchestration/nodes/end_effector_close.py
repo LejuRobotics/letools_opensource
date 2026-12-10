@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """EndEffectorClose:闭合夹爪 → IHardware.control_end_effector(spec § 3.1)。"""
 import os
+from importlib import import_module
+
 from py_trees.common import Status
 
 from core.domain.enums import ArmSide
@@ -26,11 +28,32 @@ class EndEffectorClose(BaseAction):
 
     def __init__(self, name, label, namespace, params):
         super(EndEffectorClose, self).__init__(name, label, namespace, params)
+        self._use_ring_sim = params.get("ring_sim") is True
+        self._ring_sim_action = None
 
     def initialise(self):
-        pass
+        if not self._use_ring_sim:
+            return
+
+        if self._ring_sim_action is None:
+            try:
+                module = import_module("LeTools-Learning.tools.ring_sim.ring_sim_claw_command")
+            except ImportError as exc:
+                self.feedback_message = f"圆环仿真夹爪模块加载失败，请检查安装附件：{exc}"
+                return
+            self._ring_sim_action = module.RingSimClawCommand(
+                self.name, self.label, self.namespace, self.params
+            )
+        self._ring_sim_action.initialise()
 
     def update(self):
+        if self._use_ring_sim:
+            if self._ring_sim_action is None:
+                return Status.FAILURE
+            status = self._ring_sim_action.update()
+            self.feedback_message = self._ring_sim_action.feedback_message
+            return status
+
         if _is_dry_run():
             self.feedback_message = "dry-run end_effector_close"
             return Status.SUCCESS
@@ -54,3 +77,7 @@ class EndEffectorClose(BaseAction):
         except Exception as e:
             self.feedback_message = f"end_effector_close failed: {e}"
             return Status.FAILURE
+
+    def terminate(self, new_status: Status) -> None:
+        if self._ring_sim_action is not None:
+            self._ring_sim_action.terminate(new_status)

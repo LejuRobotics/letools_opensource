@@ -9,6 +9,7 @@
 
 import os
 import sys
+from importlib import import_module
 
 from py_trees.common import Status
 
@@ -31,10 +32,25 @@ class InferenceControl(BaseAction):
         self._init_result = None
         self._real_stage = None
         self._backend_error = None
+        self._use_ring_sim = params.get("ring_sim") is True
+        self._ring_sim_action = None
 
     def initialise(self):
         self._real_stage = None
         self._backend_error = None
+        if self._use_ring_sim:
+            if self._ring_sim_action is None:
+                try:
+                    module = import_module("LeTools-Learning.tools.ring_sim.ring_sim_inference")
+                except ImportError as exc:
+                    self.feedback_message = f"圆环仿真推理模块加载失败，请检查安装附件：{exc}"
+                    return
+                self._ring_sim_action = module.RingSimInference(
+                    self.name, self.label, self.namespace, self.params
+                )
+            self._ring_sim_action.initialise()
+            return
+
         backend = str(self.params.get("inference_backend", "act")).strip().lower()
         if backend not in ("act", "pi05", "skip"):
             self._backend_error = "Unsupported inference_backend: " + backend
@@ -92,6 +108,13 @@ class InferenceControl(BaseAction):
             self.feedback_message = self._init_result.message or "init failed"
 
     def update(self):
+        if self._use_ring_sim:
+            if self._ring_sim_action is None:
+                return Status.FAILURE
+            status = self._ring_sim_action.update()
+            self.feedback_message = self._ring_sim_action.feedback_message
+            return status
+
         if self._backend_error:
             return Status.FAILURE
         if _DRY_RUN:
@@ -124,6 +147,11 @@ class InferenceControl(BaseAction):
         return Status.RUNNING
 
     def terminate(self, new_status):
+        if self._use_ring_sim:
+            if self._ring_sim_action is not None:
+                self._ring_sim_action.terminate(new_status)
+            return
+
         if self._real_stage is not None:
             self._real_stage.terminate(new_status == Status.SUCCESS)
             self._real_stage = None

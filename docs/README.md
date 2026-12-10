@@ -117,7 +117,7 @@ dry-run 不需要这些知识；运行示教案例（06–09）前建议读 1.6�
 8. [08-头手躯干串行-instructional_case_03](./04-简单案例运行/08-头手躯干串行-instructional_case_03.md)
 9. [`09-头手躯干与底盘并行-instructional_case_04.md`](./04-简单案例运行/09-头手躯干与底盘并行-instructional_case_04.md)
 10. [`10-搬箱场景-grasp_mtbf.md`](./04-简单案例运行/10-搬箱场景-grasp_mtbf.md)
-11. [`11-小件上料模仿学习-grasp_ring_pick_place.md`](./04-简单案例运行/11-小件上料模仿学习-grasp_ring_pick_place.md)
+11. [`11-小件上料模仿学习-grasp_ring_pick_place_sim.md`](./04-简单案例运行/11-小件上料模仿学习-grasp_ring_pick_place_sim.md)
 12. [`12-真机小件上料模仿学习-grasp_ring_pick_place_real.md`](./04-简单案例运行/12-真机小件上料模仿学习-grasp_ring_pick_place_real.md)
 13. [`13-下一步.md`](./04-简单案例运行/13-下一步.md)
 
