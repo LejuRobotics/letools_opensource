@@ -1,9 +1,4 @@
 {
-  "timed_torso_pose_actual_time": null,
-  "arms_home__actual_time": null,
-  "arms_left__actual_time": null,
-  "arms_right__actual_time": null,
-  "arms_return_home__actual_time": null,
   "arm_home_joint_angles": [
     0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
     0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
@@ -17,7 +12,6 @@
     0.0, 0.0, 0.0, -90.0, 0.0, -30.0, 0.0
   ],
   "motion_duration_sec": 3.0,
-  "motion_settle_time_sec": 0.5,
   "torso_home_pose": [0.12, 0.97, 0.0, 0.0],
   "torso_left_pose": [0.16, 1.10, 30.0, 0.0],
   "torso_right_pose": [0.16, 1.10, -30.0, 0.0],

@@ -110,7 +110,8 @@ def test_skill_prepares_once_and_caches_result(case, prepare, success):
     expected = Result.ok(data={"actual_time": 999.0}) if success else Result.fail("refused")
     hw = hardware(case, expected)
     skill = getattr(module, cls + "Skill")(hw)
-    assert skill.initialize(params(case, prepare_arm_control=prepare)).success
+    skill_params = params(case, prepare_arm_control=prepare, wait_for_duration=False)
+    assert skill.initialize(skill_params).success
     assert not skill.is_finished()
     assert skill.execute() is expected
     assert skill.is_finished()
@@ -118,7 +119,7 @@ def test_skill_prepares_once_and_caches_result(case, prepare, success):
     expected_calls = [call.set_arm_control_mode(2)] if prepare else []
     expected_calls += [getattr(call, name)(**{kind: TARGET, "desire_time": 2.0, "is_sync": True})]
     assert hw.mock_calls == expected_calls
-    assert skill.initialize(params(case, prepare_arm_control=prepare)).success
+    assert skill.initialize(skill_params).success
     assert not skill.is_finished()
     skill.execute()
     assert getattr(hw, name).call_count == 2
@@ -145,10 +146,11 @@ def test_skill_failure_is_terminal_without_resubmit(case, failure_stage, raises)
         getattr(hw, name).assert_not_called()
 
 
-def test_skill_validates_prepare_before_io(case):
+@pytest.mark.parametrize("option", ["prepare_arm_control", "wait_for_duration"])
+def test_skill_validates_boolean_options_before_io(case, option):
     hw = hardware(case)
     skill = getattr(case[3], case[2] + "Skill")(hw)
-    assert not skill.initialize(params(case, prepare_arm_control="true")).success
+    assert not skill.initialize(params(case, **{option: "true"})).success
     assert not skill.execute().success
     assert not hw.mock_calls
 
@@ -159,7 +161,7 @@ def test_node_terminal_and_optional_duration_output(case, monkeypatch, data, exp
     hw = hardware(case, Result.ok(data=data))
     monkeypatch.setattr(module, "get_shared_hardware", lambda: hw)
     node = getattr(module, cls)("test", "test", "ns", {
-        kind: TARGET, "desire_time": 2.0, "actual_time_output_key": "duration"})
+        kind: TARGET, "desire_time": 2.0, "actual_time_output_key": "duration", "wait_for_duration": False})
     Blackboard.set("duration", 100)
     node.initialise()
     assert Blackboard.get("duration") is None
@@ -192,7 +194,7 @@ def test_node_reads_board_at_initialise_and_dry_run_avoids_hardware(case, monkey
     monkeypatch.setattr(module, "get_shared_hardware", getter)
     node = getattr(module, cls)("test", "test", "ns", {
         kind + "__board_key": "target", "desire_time__board_key": "duration",
-        "prepare_arm_control": "false", "is_sync": "false"})
+        "prepare_arm_control": "false", "is_sync": "false", "wait_for_duration": False})
     Blackboard.set("target", json.dumps(TARGET))
     Blackboard.set("duration", 2.0)
     node.initialise()

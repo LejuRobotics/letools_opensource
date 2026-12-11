@@ -30,7 +30,7 @@ Sequence(memory=True)
 |---|---|
 | [py_tree.json](py_tree.json) | 根顺序树，依次引用 01～04，并在相邻案例间配置 2 秒等待 |
 | [py_tree_child.json](py_tree_child.json) | 四个原始案例主树的静态副本，不新增运动逻辑 |
-| [board.json](board.json) | 46 个输入参数与 5 个时长输出占位键，按案例加前缀隔离 |
+| [board.json](board.json) | 43 个输入参数，按案例加前缀隔离 |
 | [README.md](README.md) | 配置、运行和验收说明 |
 
 黑板键与节点标签使用 `case_01__`、`case_02__`、`case_03__`、`case_04__` 前缀。例如：
@@ -39,7 +39,7 @@ Sequence(memory=True)
 - `case_03__torso_left_pose`：case03 的四维躯干位姿目标。
 - `case_04__motion_duration_sec`：case04 的多规划器期望时长。
 
-case02/03 的手臂段用 `TimedArmJoint` 提交目标。case03 的躯干段用 `TimedTorsoPose`，规划时长写入 `case_03__timed_torso_pose_actual_time`。case04 的手臂和躯干组合段用 `TimedMultiCommand`。每段由后续的 `WaitSeconds` 读取带案例前缀的规划时长键，并加上 `settle_time`。服务缺少时长字段时，发送节点写入本段请求时长。服务显式返回 null、布尔值、负数或非有限值时，发送节点失败，输出保持 null。`duration_sec` 和 `settle_time` 均须有限且非负。
+case02 的首段手臂动作和 case03 的手臂动作使用 `TimedArmJoint`。case03 的躯干段使用 `TimedTorsoPose`，case04 的手臂和躯干组合段使用 `TimedMultiCommand`。各 Timed 节点按服务返回的规划时长等待，字段缺失时使用本段请求时长。服务显式返回 null、布尔值、负数或非有限值时，节点返回失败。
 
 case03 与 case04 的 `motion_duration_sec`、头部同名参数彼此独立，不能通过修改一个案例的参数改变另一个案例。
 
@@ -112,7 +112,7 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 |---|---|---|
 | 01 | 左看 → 右看 → 回中 → 抬头 → 低头 → 回中，四次 1 秒停留 | 方向、幅度、停留与实测回中；头部请求成功日志不代表到位 |
 | 02 | 双臂零位 → 前伸 → 上举 → 展开 → 零位，分别配合头部动作 | 第 1 阶段 TimedCmd；后 4 段 SDK 两关键帧轨迹；各段默认 3 秒 |
-| 03 | home → left → right → home；每阶段头部 → 躯干 → 手臂 | 躯干位姿和手臂各自发令、各自等待；期望时长 3 秒，额外等待 0.5 秒；无跨部位同批发送 |
+| 03 | home → left → right → home；每阶段头部 → 躯干 → 手臂 | 躯干、手臂各自提交目标并等待规划时长，默认各请求 3 秒 |
 | 04 | 上身分阶段动作，底盘相对旋转 `+20° → -40° → +20°` | 各任务的到达状态、实际转动和收尾权限 |
 
 case04 的 `ChassisNavigationMove` 按需切到导航模式，按当前后端提交相对移动并轮询任务到达。底盘和上身分支均成功后才进入下一阶段。正常完成后底盘保持导航模式。运行失败或中断时，节点会尝试切回外部控制以停止在途任务。验收时确认实际朝向和最终控制权。

@@ -16,7 +16,7 @@ Sequence(four_head_arm_torso_chassis_phases, memory=true)
 └── Parallel：头回正 + 底盘相对回正 + 双臂/躯干关节归零
 ```
 
-共 **24 个节点**。四个 `Parallel` 阶段按顺序执行，每个阶段都需等所有分支成功。
+共 **16 个节点**。四个 `Parallel` 阶段按顺序执行，每个阶段都需等所有分支成功。
 
 阶段 2 首次执行 `ChassisNavigationMove` 时会检查底盘控制权，处于外部控制模式时先切到导航模式。
 切换失败会使本阶段失败。同一阶段的上身分支仍可能在同一拍下发动作。
@@ -29,12 +29,12 @@ Sequence(four_head_arm_torso_chassis_phases, memory=true)
 ```text
 SetHeadPose
 ChassisNavigationMove
-Sequence(TimedMultiCommand, WaitSeconds)
+TimedMultiCommand
 ```
 
 头部节点提交目标。底盘节点先确认导航权限，必要时请求切换，再调用 `/move_base/base_move`，
 使用返回的 `task_id` 轮询 `/move_base/check_arrived`。
-`TimedMultiCommand` 在同阶段并行提交双臂与躯干目标，`WaitSeconds` 读取 `actual_time` 并加上 0.5 秒。
+`TimedMultiCommand` 一次提交双臂与躯干目标，并等待控制器返回的 `actual_time`。
 缺少时长字段时使用 `motion_duration_sec`。底盘报告到达且上身分支结束后，才进入下一阶段。
 
 ## 底盘相对运动
@@ -73,7 +73,7 @@ Sequence(TimedMultiCommand, WaitSeconds)
 
 组合目标固定使用度。
 `motion_duration_sec=3.0` 是期望规划时长。节点默认 `is_sync=true` 请求三个 planner
-同步规划，但不证明实际同时到位；默认 `settle_time=0.5`。
+同步规划。实测到位时间需根据反馈确认。
 
 默认 `prepare_arm_control=true` 在每次请求前调用 `set_arm_control_mode(2)`，随后
 设置 `focus_ee=false`、`focus_z=false`；任一步失败则不下发该节点的 TimedCmd。

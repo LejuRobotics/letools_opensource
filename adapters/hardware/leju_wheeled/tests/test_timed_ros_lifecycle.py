@@ -23,9 +23,10 @@ SDK_MANAGERS = {
 
 
 @pytest.fixture
-def runtime(monkeypatch):
+def runtime(monkeypatch, tmp_path):
     """实际 Hardware 生命周期，但不允许创建 ROS 通信端点或真实驱动。"""
     driver = Mock()
+    monkeypatch.setattr(hardware_module, "_END_EFFECTOR_CONFIG_PATH", tmp_path / "end_effector_config.yaml")
     monkeypatch.setattr(hardware_module, "LejuEndEffector", Mock(return_value=driver))
     monkeypatch.setattr(lifecycle.rospy.core, "is_initialized", Mock(return_value=True))
     calls = {}

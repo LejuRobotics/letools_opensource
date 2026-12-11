@@ -2,3 +2,6 @@ third_party/basket_vision/wheels/*.whl filter=lfs diff=lfs merge=lfs -text
 orchestration/scenarios/grasp_ring_pick_place_sim/配套源码/*.zip filter=lfs diff=lfs merge=lfs -text
 orchestration/scenarios/grasp_ring_pick_place_sim/配套源码/图片和附件/*.mkv filter=lfs diff=lfs merge=lfs -text
 orchestration/scenarios/grasp_ring_pick_place_real/配套源码/*.zip filter=lfs diff=lfs merge=lfs -text
+# Imported controller artifacts retain exact bytes (including upstream spacing).
+infrastructure/ros_packages/src/kuavo_msgs/msg/dhClawCommand.msg -text whitespace=-blank-at-eol
+infrastructure/ros_packages/src/kuavo_msgs/msg/dhClawState.msg -text whitespace=-blank-at-eol

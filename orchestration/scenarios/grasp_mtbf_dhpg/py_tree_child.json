@@ -1,0 +1,222 @@
+{
+  "pick_one.json": {
+    "tree": {
+      "name": "Sequence",
+      "label": "pick_one",
+      "params": {"memory": {"source": "CUSTOM", "data_type": "bool", "value": true}},
+      "childs": [
+        {
+          "name": "Parallel",
+          "label": "open_dhpg_and_pick_align",
+          "params": {"policy": {"source": "CUSTOM", "data_type": "string", "value": "success_on_all"}},
+          "childs": [
+            {
+              "name": "SetDhpgPos",
+              "label": "open_dhpg_for_pick",
+              "params": {
+                "left_position_pct": {"source": "READ_BOARD", "data_type": "float", "board_key": "dhpg_positions.open.left"},
+                "right_position_pct": {"source": "READ_BOARD", "data_type": "float", "board_key": "dhpg_positions.open.right"}
+              },
+              "childs": [],
+              "childBoard": []
+            },
+            {
+              "name": "TimedMultiCommand",
+              "label": "move_to_pick_align",
+              "params": {
+                "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "pick_align"},
+                "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "pick_align_duration"},
+                "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+                "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+                "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
+              },
+              "childs": [],
+              "childBoard": []
+            }
+          ],
+          "childBoard": []
+        },
+        {
+          "name": "TimedMultiCommand",
+          "label": "move_to_pick_approach",
+          "params": {
+            "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "pick_approach"},
+            "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "pick_approach_duration"},
+            "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+            "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+            "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "TimedMultiCommand",
+          "label": "move_to_pick",
+          "params": {
+            "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "pick"},
+            "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "pick_duration"},
+            "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+            "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+            "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "Parallel",
+          "label": "close_dhpg_and_pick_lift",
+          "params": {"policy": {"source": "CUSTOM", "data_type": "string", "value": "success_on_all"}},
+          "childs": [
+            {
+              "name": "SetDhpgPos",
+              "label": "close_dhpg_for_pick",
+              "params": {
+                "left_position_pct": {"source": "READ_BOARD", "data_type": "float", "board_key": "dhpg_positions.close.left"},
+                "right_position_pct": {"source": "READ_BOARD", "data_type": "float", "board_key": "dhpg_positions.close.right"}
+              },
+              "childs": [],
+              "childBoard": []
+            },
+            {
+              "name": "TimedMultiCommand",
+              "label": "move_to_pick_lift",
+              "params": {
+                "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "pick_lift"},
+                "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "pick_lift_duration"},
+                "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+                "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+                "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
+              },
+              "childs": [],
+              "childBoard": []
+            }
+          ],
+          "childBoard": []
+        }
+      ],
+      "childBoard": []
+    }
+  },
+  "hold_one.json": {
+    "tree": {
+      "name": "Sequence",
+      "label": "hold_one",
+      "params": {"memory": {"source": "CUSTOM", "data_type": "bool", "value": true}},
+      "childs": [
+        {
+          "name": "TimedMultiCommand",
+          "label": "move_to_hold",
+          "params": {
+            "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "hold"},
+            "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "hold_duration"},
+            "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+            "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+            "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "SetArmControlMode",
+          "label": "keep_arm_joints",
+          "params": {
+            "control_mode": {"source": "CUSTOM", "data_type": "int", "value": 0}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "TimedTorsoPose",
+          "label": "move_to_hold_torso",
+          "params": {
+            "pose": {"source": "READ_BOARD", "data_type": "json", "board_key": "hold_torso_pose"},
+            "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "hold_torso_duration"},
+            "prepare_arm_control": {"source": "CUSTOM", "data_type": "bool", "value": false}
+          },
+          "childs": [],
+          "childBoard": []
+        }
+      ],
+      "childBoard": []
+    }
+  },
+  "place_one.json": {
+    "tree": {
+      "name": "Sequence",
+      "label": "place_one",
+      "params": {"memory": {"source": "CUSTOM", "data_type": "bool", "value": true}},
+      "childs": [
+        {
+          "name": "TimedMultiCommand",
+          "label": "move_to_place_above",
+          "params": {
+            "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "place_above"},
+            "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "place_above_duration"},
+            "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+            "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+            "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "TimedMultiCommand",
+          "label": "move_to_place",
+          "params": {
+            "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "place"},
+            "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "place_duration"},
+            "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+            "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+            "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "SetDhpgPos",
+          "label": "open_dhpg_for_place",
+          "params": {
+            "left_position_pct": {"source": "READ_BOARD", "data_type": "float", "board_key": "dhpg_positions.open.left"},
+            "right_position_pct": {"source": "READ_BOARD", "data_type": "float", "board_key": "dhpg_positions.open.right"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "WaitSeconds",
+          "label": "wait_after_open_dhpg_for_place",
+          "params": {"duration_sec": {"source": "CUSTOM", "data_type": "float", "value": 1.5}},
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "TimedMultiCommand",
+          "label": "move_to_place_release",
+          "params": {
+            "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "place_release"},
+            "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "place_release_duration"},
+            "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+            "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+            "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "TimedMultiCommand",
+          "label": "move_to_place_retreat",
+          "params": {
+            "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "place_retreat"},
+            "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "place_retreat_duration"},
+            "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+            "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+            "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
+          },
+          "childs": [],
+          "childBoard": []
+        }
+      ],
+      "childBoard": []
+    }
+  }
+}

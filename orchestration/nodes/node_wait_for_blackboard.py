@@ -12,6 +12,7 @@
 fallback_to_virtual 默认 false：真机等不到真实 Tag 时返回 FAILURE，不朝虚拟位姿运动；
 仿真需要超时降级时请在场景中显式设为 true。require_fresh_tag 默认 false。
 检测时间戳使用 ROS 时钟（未启动 ROS 时使用系统时钟），等待超时使用单调时钟。
+可用 xyz_output_key 指定 XYZ 的黑板输出键，默认 latest_tag_<id>_xyz。
 
 fake tag 公式:pose_in_world = virtual_tag_pose_in_odom - stand_in_tag_pos/euler
 → NodeComputePickGoal 算 walk_goal = virtual_tag_pose_in_odom
@@ -23,6 +24,7 @@ import py_trees
 from py_trees.common import Status
 
 from orchestration.nodes.base_node import BaseAction
+from orchestration.nodes.utils.blackboard import read_output_key
 
 
 def _is_dry_run() -> bool:
@@ -47,9 +49,10 @@ class NodeWaitForBlackboard(BaseAction):
         # 注册黑板 key 并初始化（py_trees 2.x 中 register_key 只注册权限，
         # 不会在 Blackboard.storage 中创建 key，导致后续 getattr 抛 KeyError）
         key = f"latest_tag_{self._tag_id}"
+        self._xyz_output_key = read_output_key(self, "xyz_output_key", f"{key}_xyz")
         self.global_blackboard.register_key(key=key, access=py_trees.common.Access.WRITE)
         self.global_blackboard.register_key(
-            key=f"{key}_xyz", access=py_trees.common.Access.WRITE
+            key=self._xyz_output_key, access=py_trees.common.Access.WRITE
         )
         if self.params.get("wait_for_head_scan", False):
             self.global_blackboard.register_key(
@@ -79,7 +82,7 @@ class NodeWaitForBlackboard(BaseAction):
                 if self.global_blackboard.exists(version_key) else 0
             )
             # 清除下游旧 XYZ，但不清除检测对象，避免与并行感知写入互相覆盖。
-            self.global_blackboard.unset(f"latest_tag_{self._tag_id}_xyz")
+            self.global_blackboard.unset(self._xyz_output_key)
 
     def update(self):
         # 干跑不驱动头部，维持立即注入的静态检查语义。
@@ -107,7 +110,7 @@ class NodeWaitForBlackboard(BaseAction):
         timeout = float(self.params.get("real_tag_timeout_sec", 30.0))
         if time.monotonic() - self._start_time >= timeout:
             if not self._fallback_to_virtual:
-                self.global_blackboard.unset(f"latest_tag_{self._tag_id}_xyz")
+                self.global_blackboard.unset(self._xyz_output_key)
                 self.feedback_message = f"real tag {self._tag_id} timeout; virtual fallback disabled"
                 return Status.FAILURE
             self._inject_virtual_tag()
@@ -171,6 +174,4 @@ class NodeWaitForBlackboard(BaseAction):
         if tag is None or tag.pose_in_world is None:
             raise ValueError(f"latest_tag_{self._tag_id} 未就绪")
         pose = tag.pose_in_world
-        self.global_blackboard.set(
-            f"latest_tag_{self._tag_id}_xyz", [pose.x, pose.y, pose.z]
-        )
+        self.global_blackboard.set(self._xyz_output_key, [pose.x, pose.y, pose.z])

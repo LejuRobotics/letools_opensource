@@ -23,18 +23,7 @@
               "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "initial_duration"},
               "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
               "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
-              "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
-              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_multi_command_actual_time", "data_type": "string"}
-            },
-            "childs": [],
-            "childBoard": []
-          },
-          {
-            "name": "WaitSeconds",
-            "label": "move_to_initial_wait",
-            "params": {
-              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_multi_command_actual_time"},
-              "settle_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "motion_settle_time"}
+              "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
             },
             "childs": [],
             "childBoard": []
@@ -58,18 +47,7 @@
               "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "pick_observe_duration"},
               "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
               "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
-              "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
-              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_multi_command_actual_time", "data_type": "string"}
-            },
-            "childs": [],
-            "childBoard": []
-          },
-          {
-            "name": "WaitSeconds",
-            "label": "move_to_pick_observe_wait",
-            "params": {
-              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_multi_command_actual_time"},
-              "settle_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "motion_settle_time"}
+              "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
             },
             "childs": [],
             "childBoard": []
@@ -235,18 +213,7 @@
               "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "initial_duration"},
               "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
               "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
-              "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
-              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_multi_command_actual_time", "data_type": "string"}
-            },
-            "childs": [],
-            "childBoard": []
-          },
-          {
-            "name": "WaitSeconds",
-            "label": "move_to_initial_wait",
-            "params": {
-              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_multi_command_actual_time"},
-              "settle_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "motion_settle_time"}
+              "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"}
             },
             "childs": [],
             "childBoard": []

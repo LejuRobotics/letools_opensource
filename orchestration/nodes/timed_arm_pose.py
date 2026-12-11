@@ -14,7 +14,7 @@ from skills.atomic.refactored_sdk.timed_arm_pose import TimedArmPoseParams, Time
 
 @define_manifest(
     label="定时单/双臂末端目标（MultiCmd）", category=["motion", "arm"], tree_type="studio_smoke",
-    description="6维m/deg，local左6右7、world左4右5；服务返回不等于到位。",
+    description="6维m/deg，local左6右7、world左4右5，默认等待规划时长。",
     params=[
         {"name": "left_pose", "type": "floatArr", "description": "左臂[x,y,z,yaw,pitch,roll]，m/deg，省略不提交"},
         {"name": "right_pose", "type": "floatArr", "description": "右臂6维m/deg，至少提供一侧"},
@@ -22,6 +22,8 @@ from skills.atomic.refactored_sdk.timed_arm_pose import TimedArmPoseParams, Time
         {"name": "frame", "type": "string", "default": "local",
          "description": "局部系 local/base/base_link，世界系 world/odom"},
         {"name": "is_sync", "type": "bool", "default": True, "description": "规划器执行时长同步，不是到位等待"},
+        {"name": "wait_for_duration", "type": "bool", "default": True,
+         "description": "指令受理后等待规划时长结束，期间节点保持 RUNNING"},
         {"name": "prepare_arm_control", "type": "bool", "default": True,
          "description": "发令前请求模式2，失败不发令；切2可能激活旧目标，须先确认控制器状态"},
         {"name": "focus_ee", "type": "bool", "description": "可选：省略不修改；true末端优先、false躯干优先；全局状态"},
@@ -43,7 +45,8 @@ class TimedArmPose(BaseAction):
             values = {}
             for key, default in (("left_pose", None), ("right_pose", None),
                                  ("desire_time", None), ("frame", "local"), ("is_sync", True),
-                                 ("focus_ee", None), ("focus_z", None), ("prepare_arm_control", True)):
+                                 ("focus_ee", None), ("focus_z", None), ("prepare_arm_control", True),
+                                 ("wait_for_duration", True)):
                 board_key = self.params.get(f"{key}__board_key")
                 if board_key:
                     self.global_blackboard.register_key(key=board_key, access=Access.READ)
@@ -68,8 +71,17 @@ class TimedArmPose(BaseAction):
             elif self._dry_run:
                 self._result = Result.ok("dry-run timed_arm_pose")
             else:
-                self._result = self._skill.execute()
+                result = self._skill.execute()
+                if result.success and not self._skill.is_finished():
+                    self.feedback_message = "手臂末端动作已受理，等待规划时长结束"
+                    return Status.RUNNING
+                self._result = result
         self.feedback_message = self._result.message
         if self._result.success and isinstance(self._result.data, dict):
             self.feedback_message += f"; actual_time={self._result.data.get('actual_time')}s（不是到位确认）"
         return Status.SUCCESS if self._result.success else Status.FAILURE
+
+    def terminate(self, new_status: Status) -> None:
+        if (new_status == Status.INVALID and self.status == Status.RUNNING
+                and self._skill is not None and not self._skill.is_finished()):
+            self.feedback_message = self._skill.cancel().message

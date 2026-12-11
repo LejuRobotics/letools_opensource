@@ -23,6 +23,8 @@ from skills.atomic.refactored_sdk.timed_multi_command import TimedMultiCommandPa
          "description": "非空列表，各项包含 planner_index、cmd_vec（m/deg）及可选 desire_time（秒）"},
         {"name": "desire_time", "type": "float", "description": "指令未指定时使用的期望时长（秒）"},
         {"name": "is_sync", "type": "bool", "default": True, "description": "同步各规划器的规划时长"},
+        {"name": "wait_for_duration", "type": "bool", "default": True,
+         "description": "指令受理后等待规划时长结束，期间节点保持 RUNNING"},
         {"name": "prepare_arm_control", "type": "bool", "default": True,
          "description": "先请求手臂模式2，失败时停止提交；切换前须确认控制器残留目标"},
         {"name": "focus_ee", "type": "bool", "description": "可选，提交前设置末端解算焦点"},
@@ -57,6 +59,7 @@ class TimedMultiCommand(BaseAction):
                 commands=self._param("commands"),
                 desire_time=self._param("desire_time"),
                 is_sync=self._param("is_sync", True),
+                wait_for_duration=self._param("wait_for_duration", True),
                 prepare_arm_control=self._param("prepare_arm_control", True),
                 focus_ee=self._param("focus_ee"),
                 focus_z=self._param("focus_z"),
@@ -74,12 +77,23 @@ class TimedMultiCommand(BaseAction):
         if self._result is None:
             if self._skill is None:
                 self._result = Result.fail("TimedMultiCommand 未初始化")
+            elif self._dry_run:
+                self._result = Result.ok("dry-run timed_multi_command")
             else:
-                self._result = Result.ok("dry-run timed_multi_command") if self._dry_run else self._skill.execute()
-                if self._result.success and self._actual_time_output_key:
-                    self._write_actual_time(self._result, self._skill.requested_duration)
+                result = self._skill.execute()
+                if result.success and not self._skill.is_finished():
+                    self.feedback_message = "组合动作已受理，等待规划时长结束"
+                    return Status.RUNNING
+                self._result = result
+            if self._result.success and self._actual_time_output_key:
+                self._write_actual_time(self._result, self._skill.requested_duration)
         self.feedback_message = self._result.message
         return Status.SUCCESS if self._result.success else Status.FAILURE
+
+    def terminate(self, new_status: Status) -> None:
+        if (new_status == Status.INVALID and self.status == Status.RUNNING
+                and self._skill is not None and not self._skill.is_finished()):
+            self.feedback_message = self._skill.cancel().message
 
     def _write_actual_time(self, result: Result, fallback: Optional[float]) -> None:
         data = result.data if isinstance(result.data, dict) else {}

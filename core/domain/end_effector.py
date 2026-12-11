@@ -7,6 +7,7 @@ from typing import List, Optional
 class EndEffectorType(Enum):
     """末端执行器类型"""
     LEJU_CLAW = "leju_claw"       # 乐聚二指夹爪
+    DHPG = "dhpg"                 # 大寰夹爪
     QIANGNAO_HAND = "qiangnao"    # 强脑灵巧手
     SG100_HAND = "sg100"          # 黑漫 SG100 11-DOF 灵巧手
     SUCTION_CUP = "suction_cup"   # 吸盘

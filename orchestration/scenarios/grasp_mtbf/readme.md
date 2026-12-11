@@ -91,7 +91,7 @@ yaw = pitch = 0
 - 场景把 `focus_ee` 黑板值同时传给 `focus_ee` 和 `focus_z`，每批目标前设置两项焦点。
 - 公共运动节点默认 `prepare_arm_control=true`，本场景无需增加前置节点或修改 board：每组躯干/手臂动作发令前调用 `set_arm_control_mode(2)` 并检查切换结果，失败则返回 `FAILURE`，不下发该组运动、不执行后续树动作。模式 0 是保持当前位置，焦点参数不能代替模式准备。
 - 模式准备不查询当前模式，不执行模式 1 的物理复位，动作结束后也不自动切回模式 0。连续动作和导航期间是否释放控制由场景安排；当前树未新增释放动作。若外部统一管理模式，可给运动节点设置 `prepare_arm_control=false`；dry-run 不执行模式切换。
-- `is_sync` 同步同组 planner 的规划时长。每次提交后的 `WaitSeconds` 读取规划时长，再加上 `motion_settle_time`。
+- `is_sync` 同步同组 planner 的规划时长。`TimedMultiCommand` 等待控制器返回的 `actual_time`，字段缺失时使用请求时长。实测到位需要另行确认。
 
 ## 导航与感知开关
 

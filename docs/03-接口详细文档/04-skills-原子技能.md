@@ -15,9 +15,9 @@ skills 层主要负责业务逻辑：参数校验、调用硬件接口、判断�
 | `skills.perception` | 检测、位姿估计和伺服计算 |
 | `skills.utility` | 等待等编排辅助能力 |
 
-行为树节点通过 `orchestration.shared_hardware.get_shared_hardware()` 注入适配器。公开领域下有 66 个直接定义的 Python 模块（不含包初始化文件），其中 56 个列于常用技能及辅助模块表，10 个列于旧版兼容模块表。复杂感知流程使用包结构放置算法、模型和测试，见 [感知与伺服](原子技能库/05-感知与伺服.md)。
+行为树节点通过 `orchestration.shared_hardware.get_shared_hardware()` 注入适配器。公开领域下有 73 个直接定义的 Python 模块（不含包初始化文件），其中 63 个列于常用技能及辅助模块表，10 个列于旧版兼容模块表。复杂感知流程使用包结构放置算法、模型和测试，见 [感知与伺服](原子技能库/05-感知与伺服.md)。
 
-`SetArmJoint`、`SetArmJointTraj`、`SetArmPose`、`SetArmPoseTraj`、`TimedArmJoint`、`TimedArmPose` 六种控制技能及对应节点只处理单次发送调用，不做反馈到位检查。调用返回后缓存结果，`is_finished()` 表示调用已结束，成功不保证机械臂到位。Timed 技能不按服务返回的 `actual_time` 等待；同步 SDK 轨迹仍阻塞到发送调用返回，但不追加反馈轮询。既有模式准备、`get_arm_joint()` / `get_arm_pose()` 查询接口保持不变；`timeout` 仍是技能生命周期超时，不是到位等待时长。
+`TimedArmJoint`、`TimedArmPose`、`TimedTorsoJoint`、`TimedTorsoPose` 和 `TimedMultiCommand` 每次初始化只提交一次。控制器受理后，技能默认按 `actual_time` 非阻塞等待，字段缺失时使用请求时长。等待结束后 `is_finished()` 返回真。同步 SDK 轨迹会阻塞到发送调用返回。实测到位需读取反馈。
 
 ### `SkillBase` —— 技能基类
 
@@ -69,7 +69,7 @@ class HeadControlSdkSkill(SkillBase):
 
 多数硬件技能用 `getattr(self.hardware, "method_name", None)` 取方法，取不到时返回 `Result.fail("Hardware does not implement xxx()")`。纯计算、话题直发和嵌套子树技能有自己的调用方式，以源文件和对应节点为准。
 
-本次退役旧双臂关节 TimedCmd、旧末端多航点 TimedCmd 和单 Tag 双臂轨迹链路，共移除 4 个顶层模块（含场景专属规划技能）。`timed_arm_joint` / `timed_arm_pose` 为当前单次发送技能；等待由独立编排层承担。`arm_ee_dual_timed`、`arm_ee_local_relative_timed`、码垛技能、`arm_reset_sdk` 以及共用 `source_sdk_compat` 继续保留。
+本次退役旧双臂关节 TimedCmd、旧末端多航点 TimedCmd 和单 Tag 双臂轨迹链路，共移除 4 个顶层模块（含场景专属规划技能）。`timed_arm_joint` 和 `timed_arm_pose` 各提交一次运动请求，并默认等待规划时长。`arm_ee_dual_timed`、`arm_ee_local_relative_timed`、码垛技能、`arm_reset_sdk` 以及共用 `source_sdk_compat` 继续保留。
 
 ## 04.02 类与方法详表
 
@@ -79,7 +79,7 @@ class HeadControlSdkSkill(SkillBase):
 
 | 技能文件 | Skill 类 | Params | Adapter 调用 | 功能 |
 |---|---|---|---|---|
-| `manipulation/timed_arm_joint.py` | `TimedArmJointSkill` | `TimedArmJointParams` | `timed_arm_joint()` | 单/双臂 7 维关节目标（固定度，TimedCmd multi planner 8/9），不等待到位 |
+| `manipulation/timed_arm_joint.py` | `TimedArmJointSkill` | `TimedArmJointParams` | `timed_arm_joint()` | 单/双臂 7 维关节目标（固定度，TimedCmd multi planner 8/9），默认等待规划时长 |
 | `manipulation/timed_arm_pose.py` | `TimedArmPoseSkill` | `TimedArmPoseParams` | `timed_arm_pose()` | 单/双臂 6 维末端目标（m/deg）。局部系 `local`（默认）、`base`、`base_link` 用 planner `6/7`，世界系 `world`、`odom` 用 `4/5` |
 | `manipulation/arm_joint_traj_sdk.py` | `ArmJointTrajSdkSkill` | `ArmJointTrajSdkParams` | `send_arm_joint_traj_sdk()` | 手臂 14 关节多关键点轨迹 |
 | `manipulation/reset_arm.py` | `ResetArmSkill` | `ResetArmParams` | `set_arm_control_mode()` | 请求模式 1，等待操作者指定的时长，再请求模式 2 |
@@ -117,9 +117,10 @@ class HeadControlSdkSkill(SkillBase):
 | `motion/leg_joint_timed.py` | `LegJointTimedSkill` | `LegJointTimedParams` | `send_leg_joint_timed()` | 下肢关节（TimedCmd，服务端 Ruckig） |
 | `motion/set_torso_joint.py` | `SetTorsoJointSkill` | `SetTorsoJointParams` | `set_torso_joint()` | 单帧4关节deg；不切模式、不插值、不等待 |
 | `motion/set_torso_pose.py` | `SetTorsoPoseSkill` | `SetTorsoPoseParams` | `set_torso_pose()` | 单帧[x,z,yaw,pitch]，m/deg；y/roll固定为0，无TF变换、不等待 |
-| `motion/timed_torso_joint.py` | `TimedTorsoJointSkill` | `TimedTorsoJointParams` | `timed_torso_joint()` | 4关节固定deg，MultiCmd planner3，返回规划时长，不等待 |
-| `motion/timed_torso_pose.py` | `TimedTorsoPoseSkill` | `TimedTorsoPoseParams` | `timed_torso_pose()` | [x,z,yaw,pitch]固定m/deg，MultiCmd planner2，不等待 |
+| `motion/timed_torso_joint.py` | `TimedTorsoJointSkill` | `TimedTorsoJointParams` | `timed_torso_joint()` | 4 关节固定 deg，MultiCmd planner 3，默认等待规划时长 |
+| `motion/timed_torso_pose.py` | `TimedTorsoPoseSkill` | `TimedTorsoPoseParams` | `timed_torso_pose()` | [x,z,yaw,pitch] 固定 m/deg，MultiCmd planner 2，默认等待规划时长 |
 | `motion/timed_multi_command.py` | `TimedMultiCommandSkill` | `TimedMultiCommandParams` | `timed_multi_command()` | 一次提交一个躯干目标及至少一侧手臂目标。每臂可选择世界系位姿、局部系位姿或关节角，两臂位姿必须同系 |
+| `motion/_timed_command.py` | `planning_duration()` | — | — | Timed 技能内部使用，读取并校验规划时长，缺字段时使用请求时长 |
 | `state/get_torso_joint.py` | `GetTorsoJointSkill` | `GetTorsoJointParams` | `get_torso_joint()` | 4关节反馈，固定deg，缓存新鲜度不保证 |
 | `motion/set_torso_joint_traj.py` | `SetTorsoJointTrajSkill` | `SetTorsoJointTrajParams` | `set_torso_joint_traj()` | SDK TorsoAPI同步轨迹，4维deg，自动插入当前起点、切MPC ArmOnly不恢复 |
 | `state/get_torso_pose.py` | `GetTorsoPoseSkill` | `GetTorsoPoseParams` | `get_torso_pose()` | waist_yaw_link相对base_link的当前TF，m/deg |
@@ -129,6 +130,8 @@ class HeadControlSdkSkill(SkillBase):
 | `state/set_mpc_control_mode.py` | `SetMpcControlModeSkill` | `SetMpcControlModeParams` | `set_mpc_control_mode()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
 | `state/get_mpc_control_mode.py` | `GetMpcControlModeSkill` | `GetMpcControlModeParams` | `get_mpc_control_mode()` | 独立MPC ROS服务，无额外模式切换或缓存回退 |
 | `motion/torso_reset_sdk.py` | `TorsoResetSdkSkill` | `TorsoResetSdkParams` | `reset_torso_to_initial()` | 躯干复位（ROS Service） |
+| `manipulation/set_dhpg_pos.py` | `SetDhpgPosSkill` | `SetDhpgPosParams` | `set_dhpg_pos()` | 一次发布左右夹爪各自的 0–100% 目标位置。速度百分比和兼容电流（A）可省略，分别由下位机按 50% 速度和 50% 力处理 |
+| `manipulation/get_dhpg_state.py` | `GetDhpgStateSkill` | `GetDhpgStateParams` | `get_dhpg_state()` | 读取最近一帧双爪位置、状态和采样信息。无反馈时返回失败 |
 | `manipulation/grasp_ring.py` | `GraspRingSkill` | `GraspRingParams` | `send_ee_pose`、SDK FK 与夹爪 ROS 话题 | 抓圆环：读位姿 → FK → 预抓 → 下抓 → 抬起 |
 | `manipulation/place_ring.py` | `PlaceRingSkill` | `PlaceRingParams` | 末端运动、反馈与夹爪 ROS 话题 | 放圆环 |
 | `manipulation/vacuum_485.py` | `Vacuum485Skill` | `Vacuum485Params` | `adapters.vacuum_485` | 气泵继电器（吸/吹/断电） |
@@ -213,12 +216,13 @@ class HeadControlSdkSkill(SkillBase):
 | | `desire_time` | `Optional[float]` | `None` | 必填，大于 0 的有限秒数 |
 | | `is_sync` | `bool` | `True` | 请求内 planner 的执行时长同步，不是到位等待 |
 | | `prepare_arm_control` | `bool` | `True` | 发令前先请求模式2；失败不发目标。切2可能激活残留目标，现场须先确认 |
+| | `wait_for_duration` | `bool` | `True` | 受理后等待 `actual_time`，缺字段时使用请求时长 |
 | `BimanualJointTrajectoryParams` | `left_arm_joint_traj` / `right_arm_joint_traj` | `Optional[List[List[float]]]` | `None` | 单臂轨迹 |
 | | `bimanual_traj_14d` | `Optional[List[List[float]]]` | `None` | 直接给 14 维 |
 | | `total_time` | `float` | `3.0` | |
 
 `TimedArmJointSkill` 使用 TimedCmd multi planner 8/9，而非 SDK ArmAPI 轨迹循环。
-`Result.data` 由适配器透传，可包含 `actual_time`；成功不表示实测到位，也不根据该时长等待。
+`Result.data` 由适配器透传。`actual_time` 用于规划时间等待，实测到位需读取反馈。
 技能缓存本次执行结果，重新 `initialize()` 后才会发送下一次请求；dry-run 由对应节点负责。
 
 **新双臂接口（原生 SDK / 反馈 / IK / FK）**

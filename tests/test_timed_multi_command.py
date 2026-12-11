@@ -115,7 +115,9 @@ def test_skill_prepares_mode_and_caches_result(mode_ok, monkeypatch):
     hardware.timed_multi_command.return_value = send_result
     commands = [_command(2), _command(6), dict(_command(9), desire_time=3.0)]
     skill = TimedMultiCommandSkill(hardware)
-    assert skill.initialize(TimedMultiCommandParams(commands=commands, desire_time=2.0)).success
+    assert skill.initialize(TimedMultiCommandParams(
+        commands=commands, desire_time=2.0, wait_for_duration=False,
+    )).success
     expected_commands = [dict(commands[0], desire_time=2.0), dict(commands[1], desire_time=2.0), commands[2]]
     commands[1]["cmd_vec"][0] = 99
     expected_commands[1]["cmd_vec"] = _command(6)["cmd_vec"]
@@ -161,6 +163,7 @@ def test_node_reads_board_and_writes_duration(monkeypatch, tmp_path, dry_run, ac
             "commands": {"source": "READ_BOARD", "board_key": "targets.combination"},
             "desire_time": "2.0",
             "prepare_arm_control": False,
+            "wait_for_duration": False,
             "actual_time_output_key": "duration",
         },
     }}))

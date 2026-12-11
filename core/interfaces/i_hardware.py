@@ -3,6 +3,7 @@ from typing import List, Dict, Optional, Union
 from ..domain.result import Result
 from ..domain.pose import Pose6D
 from ..domain.enums import FrameType, MPCControlMode, ArmSide
+from ..domain.dhpg import DhpgState
 from ..domain.end_effector import DualGripperCommand, GripperCommand, HandFingerCommand, SG100HandCommand
 from ..domain.chassis_options import MoveToTargetOptions
 from ..domain.ik import IkSolveRequest
@@ -920,3 +921,18 @@ class IHardware(ABC):
         .. note:: 可选兼容契约，ROS1轮式实现已移除；ROS2实现保留。
         """
         return Result.fail("当前 Hardware Adapter 不支持 get_ee_pose_reach_error")
+
+    # Optional DHPG commands and feedback for adapters with a supported gripper.
+    def set_dhpg_pos(
+        self,
+        left_position_pct: float,
+        right_position_pct: float,
+        speed: Optional[float] = None,
+        current: Optional[float] = None,
+    ) -> Result:
+        """Publish both DHPG targets once, with optional speed (%) and current (A)."""
+        return Result.fail('DHPG is unsupported', error_code='DHPG_UNAVAILABLE')
+
+    def get_dhpg_state(self) -> Optional[DhpgState]:
+        """读取最近一次有效双爪反馈。反馈尚不可用时返回 None。"""
+        return None

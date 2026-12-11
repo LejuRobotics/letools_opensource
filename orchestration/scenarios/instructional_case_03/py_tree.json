@@ -32,76 +32,30 @@
               "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
               "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
               "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
-              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_torso_pose_actual_time", "data_type": "string"}
+              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"}
             },
             "childs": [],
             "childBoard": []
           },
           {
-            "name": "WaitSeconds",
-            "label": "torso_home_wait",
+            "name": "TimedArmJoint",
+            "label": "arms_home_send",
             "params": {
-              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_torso_pose_actual_time"},
-              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"}
-            },
-            "childs": [],
-            "childBoard": []
-          },
-          {
-            "name": "Sequence",
-            "label": "arms_home",
-            "params": {
-              "memory": {
+              "joint_angles": {
+                "source": "READ_BOARD",
+                "board_key": "arm_home_joint_angles"
+              },
+              "desire_time": {
+                "source": "READ_BOARD",
+                "board_key": "motion_duration_sec"
+              },
+              "prepare_arm_control": {
                 "source": "CUSTOM",
-                "value": true,
+                "value": false,
                 "data_type": "bool"
               }
             },
-            "childs": [
-              {
-                "name": "TimedArmJoint",
-                "label": "arms_home_send",
-                "params": {
-                  "joint_angles": {
-                    "source": "READ_BOARD",
-                    "board_key": "arm_home_joint_angles"
-                  },
-                  "desire_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_duration_sec"
-                  },
-                  "prepare_arm_control": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "actual_time_output_key": {
-                    "source": "CUSTOM",
-                    "value": "arms_home__actual_time",
-                    "data_type": "string"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "WaitSeconds",
-                "label": "arms_home_wait",
-                "params": {
-                  "duration_sec": {
-                    "source": "READ_BOARD",
-                    "board_key": "arms_home__actual_time"
-                  },
-                  "settle_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_settle_time_sec"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              }
-            ],
+            "childs": [],
             "childBoard": []
           }
         ],
@@ -133,76 +87,30 @@
               "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
               "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
               "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
-              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_torso_pose_actual_time", "data_type": "string"}
+              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"}
             },
             "childs": [],
             "childBoard": []
           },
           {
-            "name": "WaitSeconds",
-            "label": "torso_left_wait",
+            "name": "TimedArmJoint",
+            "label": "arms_left_send",
             "params": {
-              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_torso_pose_actual_time"},
-              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"}
-            },
-            "childs": [],
-            "childBoard": []
-          },
-          {
-            "name": "Sequence",
-            "label": "arms_left",
-            "params": {
-              "memory": {
+              "joint_angles": {
+                "source": "READ_BOARD",
+                "board_key": "arm_left_joint_angles"
+              },
+              "desire_time": {
+                "source": "READ_BOARD",
+                "board_key": "motion_duration_sec"
+              },
+              "prepare_arm_control": {
                 "source": "CUSTOM",
-                "value": true,
+                "value": false,
                 "data_type": "bool"
               }
             },
-            "childs": [
-              {
-                "name": "TimedArmJoint",
-                "label": "arms_left_send",
-                "params": {
-                  "joint_angles": {
-                    "source": "READ_BOARD",
-                    "board_key": "arm_left_joint_angles"
-                  },
-                  "desire_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_duration_sec"
-                  },
-                  "prepare_arm_control": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "actual_time_output_key": {
-                    "source": "CUSTOM",
-                    "value": "arms_left__actual_time",
-                    "data_type": "string"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "WaitSeconds",
-                "label": "arms_left_wait",
-                "params": {
-                  "duration_sec": {
-                    "source": "READ_BOARD",
-                    "board_key": "arms_left__actual_time"
-                  },
-                  "settle_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_settle_time_sec"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              }
-            ],
+            "childs": [],
             "childBoard": []
           }
         ],
@@ -234,76 +142,30 @@
               "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
               "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
               "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
-              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_torso_pose_actual_time", "data_type": "string"}
+              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"}
             },
             "childs": [],
             "childBoard": []
           },
           {
-            "name": "WaitSeconds",
-            "label": "torso_right_wait",
+            "name": "TimedArmJoint",
+            "label": "arms_right_send",
             "params": {
-              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_torso_pose_actual_time"},
-              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"}
-            },
-            "childs": [],
-            "childBoard": []
-          },
-          {
-            "name": "Sequence",
-            "label": "arms_right",
-            "params": {
-              "memory": {
+              "joint_angles": {
+                "source": "READ_BOARD",
+                "board_key": "arm_right_joint_angles"
+              },
+              "desire_time": {
+                "source": "READ_BOARD",
+                "board_key": "motion_duration_sec"
+              },
+              "prepare_arm_control": {
                 "source": "CUSTOM",
-                "value": true,
+                "value": false,
                 "data_type": "bool"
               }
             },
-            "childs": [
-              {
-                "name": "TimedArmJoint",
-                "label": "arms_right_send",
-                "params": {
-                  "joint_angles": {
-                    "source": "READ_BOARD",
-                    "board_key": "arm_right_joint_angles"
-                  },
-                  "desire_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_duration_sec"
-                  },
-                  "prepare_arm_control": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "actual_time_output_key": {
-                    "source": "CUSTOM",
-                    "value": "arms_right__actual_time",
-                    "data_type": "string"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "WaitSeconds",
-                "label": "arms_right_wait",
-                "params": {
-                  "duration_sec": {
-                    "source": "READ_BOARD",
-                    "board_key": "arms_right__actual_time"
-                  },
-                  "settle_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_settle_time_sec"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              }
-            ],
+            "childs": [],
             "childBoard": []
           }
         ],
@@ -335,76 +197,30 @@
               "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
               "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
               "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
-              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_torso_pose_actual_time", "data_type": "string"}
+              "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"}
             },
             "childs": [],
             "childBoard": []
           },
           {
-            "name": "WaitSeconds",
-            "label": "torso_return_home_wait",
+            "name": "TimedArmJoint",
+            "label": "arms_return_home_send",
             "params": {
-              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_torso_pose_actual_time"},
-              "settle_time": {"source": "READ_BOARD", "board_key": "motion_settle_time_sec"}
-            },
-            "childs": [],
-            "childBoard": []
-          },
-          {
-            "name": "Sequence",
-            "label": "arms_return_home",
-            "params": {
-              "memory": {
+              "joint_angles": {
+                "source": "READ_BOARD",
+                "board_key": "arm_home_joint_angles"
+              },
+              "desire_time": {
+                "source": "READ_BOARD",
+                "board_key": "motion_duration_sec"
+              },
+              "prepare_arm_control": {
                 "source": "CUSTOM",
-                "value": true,
+                "value": false,
                 "data_type": "bool"
               }
             },
-            "childs": [
-              {
-                "name": "TimedArmJoint",
-                "label": "arms_return_home_send",
-                "params": {
-                  "joint_angles": {
-                    "source": "READ_BOARD",
-                    "board_key": "arm_home_joint_angles"
-                  },
-                  "desire_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_duration_sec"
-                  },
-                  "prepare_arm_control": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "actual_time_output_key": {
-                    "source": "CUSTOM",
-                    "value": "arms_return_home__actual_time",
-                    "data_type": "string"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "WaitSeconds",
-                "label": "arms_return_home_wait",
-                "params": {
-                  "duration_sec": {
-                    "source": "READ_BOARD",
-                    "board_key": "arms_return_home__actual_time"
-                  },
-                  "settle_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_settle_time_sec"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              }
-            ],
+            "childs": [],
             "childBoard": []
           }
         ],

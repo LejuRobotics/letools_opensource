@@ -69,18 +69,20 @@ class SkillBase(ISkill):
 
 
 class SingleCallSkill(SkillBase):
-    """每次成功初始化后执行一次，并缓存成功或失败的结果。"""
+    """每次成功初始化后执行一次，缓存结果并支持延迟完成。"""
 
     def __init__(self, name: str) -> None:
         super().__init__(name)
         self._lock = Lock()
         self._ready = False
         self._result: Optional[Result] = None
+        self._finish_deadline: Optional[float] = None
 
     def initialize(self, params: SkillParams) -> Result:
         with self._lock:
             self._ready = False
             self._result = None
+            self._finish_deadline = None
             if not isinstance(params, SkillParams):
                 return Result.fail("参数必须为 SkillParams")
             timeout = self._nonnegative_timeout(params.timeout)
@@ -98,8 +100,25 @@ class SingleCallSkill(SkillBase):
                 self._result = super().execute()
             return self._result
 
+    def _finish_after(self, seconds: float) -> None:
+        """在成功提交后设置非阻塞完成时间。"""
+        self._finish_deadline = time.monotonic() + seconds
+        logger.info("%s 已提交，等待 %.3f 秒", self.name, seconds)
+
     def on_is_finished(self) -> bool:
-        return self._result is not None
+        result = self._result
+        deadline = self._finish_deadline
+        return result is not None and (
+            not result.success or deadline is None or time.monotonic() >= deadline
+        )
+
+    def on_cancel(self) -> Result:
+        if self._finish_deadline is not None:
+            with self._lock:
+                if self._finish_deadline is not None and not self.on_is_finished():
+                    self._result = Result.fail(f"{self.name} 的时长等待已取消")
+                    return Result.ok("已结束等待")
+        return super().on_cancel()
 
     @staticmethod
     def _nonnegative_timeout(value: float) -> Optional[float]:

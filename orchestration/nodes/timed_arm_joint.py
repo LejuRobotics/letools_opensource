@@ -15,16 +15,18 @@ from skills.atomic.refactored_sdk.timed_arm_joint import TimedArmJointParams, Ti
 
 @define_manifest(
     label="定时单/双臂关节目标（MultiCmd）", category=["motion", "arm"], tree_type="studio_smoke",
-    description="左/右7维deg目标可选，planner8/9，服务返回不等于到位。",
+    description="左/右7维deg目标可选，planner8/9，默认等待规划时长。",
     params=[
         {"name": "left_arm_joint", "type": "floatArr", "description": "左臂7维deg，省略表示不提交"},
         {"name": "right_arm_joint", "type": "floatArr", "description": "右臂7维deg，至少提供一侧"},
         {"name": "joint_angles", "type": "floatArr",
          "description": "兼容14维deg输入[左7,右7]，与left/right_arm_joint互斥；运行期读取黑板"},
         {"name": "actual_time_output_key", "type": "string",
-         "description": "可选：成功后写规划秒数，缺失时回退本次desire_time；节点自身不等待"},
+         "description": "可选：成功后写规划秒数，缺失时回退本次 desire_time"},
         {"name": "desire_time", "type": "float", "required": True, "description": "期望秒数，大于0"},
         {"name": "is_sync", "type": "bool", "default": True, "description": "规划器执行时长同步，不是到位等待"},
+        {"name": "wait_for_duration", "type": "bool", "default": True,
+         "description": "指令受理后等待规划时长结束，期间节点保持 RUNNING"},
         {"name": "prepare_arm_control", "type": "bool", "default": True,
          "description": "先请求模式2，失败不发令；切2可能激活旧目标，须先确认控制器状态"},
     ], inputs=[], outputs=[],
@@ -56,7 +58,8 @@ class TimedArmJoint(BaseAction):
             values = {
                 key: self._param(key, default)
                 for key, default in (("left_arm_joint", None), ("right_arm_joint", None),
-                                     ("desire_time", None), ("is_sync", True), ("prepare_arm_control", True))
+                                     ("desire_time", None), ("is_sync", True), ("prepare_arm_control", True),
+                                     ("wait_for_duration", True))
             }
             joint_angles = self._param("joint_angles", None)
             if joint_angles is not None:
@@ -83,7 +86,11 @@ class TimedArmJoint(BaseAction):
             elif self._dry_run:
                 self._result = Result.ok("dry-run timed_arm_joint")
             else:
-                self._result = self._skill.execute()
+                result = self._skill.execute()
+                if result.success and not self._skill.is_finished():
+                    self.feedback_message = "手臂关节动作已受理，等待规划时长结束"
+                    return Status.RUNNING
+                self._result = result
             if self._result.success and self._actual_time_output_key:
                 data = self._result.data if isinstance(self._result.data, dict) else {}
                 duration = data.get("actual_time", self._desire_time)
@@ -100,6 +107,11 @@ class TimedArmJoint(BaseAction):
         if self._result.success and isinstance(self._result.data, dict):
             self.feedback_message += f"; actual_time={self._result.data.get('actual_time')}s（不是到位确认）"
         return Status.SUCCESS if self._result.success else Status.FAILURE
+
+    def terminate(self, new_status: Status) -> None:
+        if (new_status == Status.INVALID and self.status == Status.RUNNING
+                and self._skill is not None and not self._skill.is_finished()):
+            self.feedback_message = self._skill.cancel().message
 
     def _param(self, key: str, default: Any = None) -> Any:
         board_key = self.params.get(f"{key}__board_key")

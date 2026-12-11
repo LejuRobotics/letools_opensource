@@ -1,8 +1,7 @@
 # instructional_case_03：头部、躯干与手臂串行动作
 
 本案例按 `home → left → right → home` 执行四个阶段。每阶段都是带记忆的
-`Sequence`，依次执行 `SetHeadPose`、`TimedTorsoPose`、`WaitSeconds` 和
-`Sequence(TimedArmJoint, WaitSeconds)`。躯干命令与手臂命令分开提交，不同时调用 TimedCmd。
+`Sequence`，依次执行 `SetHeadPose`、`TimedTorsoPose` 和 `TimedArmJoint`。躯干和手臂分别提交 TimedCmd。
 
 所有命令均需在仓库根目录执行。先 dry-run 检查配置，再由测试人员确认真机条件。
 
@@ -16,17 +15,15 @@ Sequence(four_head_arm_torso_phases, memory=true)
 └── Sequence(phase_4_return_home)：头回正 → 躯干 home → 双臂 home
 ```
 
-共 **29 个节点**，包括 9 个 `Sequence` 和 20 个叶子节点。
-每阶段的叶子顺序如下：
+共 **17 个节点**，包括 5 个 `Sequence` 和 12 个叶子节点。
 
 | 节点 | 当前配置与行为 |
 |---|---|
 | `SetHeadPose` | 下发头部 yaw/pitch 目标；不查询头部是否到位 |
-| `TimedTorsoPose` | 一次提交 **planner 2** 躯干 4D 位姿，规划时长写入 `timed_torso_pose_actual_time` |
-| `TimedArmJoint` | 运行时将 `joint_angles` 的 14D 目标拆为左右各 7D，调用 `timed_arm_joint()`；成功后立即返回并写入实际时长 |
-| `WaitSeconds` | 独立读取上述时长，等待 `duration_sec + settle_time`；不查询到位 |
+| `TimedTorsoPose` | 一次提交 **planner 2** 躯干 4D 位姿，等待规划时长 |
+| `TimedArmJoint` | 将 `joint_angles` 的 14D 目标拆为左右各 7D，提交后等待规划时长 |
 
-躯干和手臂分别提交目标，各自的 `WaitSeconds` 读取规划时长并加上 `motion_settle_time_sec`。缺少 `actual_time` 字段时使用本次请求时长。头部运动可能与后续躯干动作重叠。
+Timed 节点使用控制器返回的 `actual_time`，字段缺失时使用本次请求时长。头部运动可能与后续躯干动作重叠，实际到位要看反馈。
 
 ## 当前动作参数
 
@@ -48,7 +45,6 @@ Sequence(four_head_arm_torso_phases, memory=true)
 | `torso_home_pose` / `torso_left_pose` / `torso_right_pose` | 各一个 4D 躯干位姿 |
 | `arm_home_joint_angles` / `arm_left_joint_angles` / `arm_right_joint_angles` | 各一个 14D 双臂关节目标 |
 | `motion_duration_sec` | `3.0`，分别作为躯干 `desire_time` 和手臂 `desire_time` |
-| `motion_settle_time_sec` | `0.5`，躯干与手臂各自额外等待 |
 | `head_left_yaw_deg` / `head_right_yaw_deg` | `20.0` / `-20.0` |
 | `head_center_yaw_deg` / `head_center_pitch_deg` | 均为 `0.0` |
 
@@ -58,8 +54,7 @@ Sequence(four_head_arm_torso_phases, memory=true)
 [0.16, 1.10, 30.0, 0.0]
 ```
 
-每阶段分别申请两段 3 秒运动，而非整个阶段只用 3 秒；实际等待取决于各自返回的
-`actual_time`，再各加 0.5 秒，并有调用和 tick 开销。
+每阶段分别申请两段 3 秒运动，实际等待取决于两次返回的 `actual_time`，流程还包含调用和 tick 开销。
 
 ## 模式与真机前提
 

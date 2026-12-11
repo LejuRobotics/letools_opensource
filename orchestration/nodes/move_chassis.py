@@ -21,6 +21,8 @@ from skills.motion.move_chassis import MoveChassisParams, MoveChassisSkill
     tree_type="studio_smoke",
     description="确认或切换到导航模式，提交相对或地图目标，轮询到达。",
     params=[
+        {"name": "enable", "type": "bool", "default": True,
+         "description": "为 False 时跳过导航并返回成功"},
         {"name": "mode", "type": "string", "default": "relative", "options": ["relative", "map"],
          "description": "relative 为本体相对，map 为地图绝对"},
         {"name": "x", "type": "float", "required": True, "description": "x 坐标或位移，单位米"},
@@ -58,6 +60,9 @@ class MoveChassis(BaseAction):
         self._result = None
         self._output_keys = {}
         try:
+            if not as_bool_param(read_node_param(self, "enable", True), "enable"):
+                self._result = Result.ok("已跳过底盘导航")
+                return
             task_key = read_output_key(self, "task_id_output_key", "chassis_task_id")
             arrived_key = read_output_key(self, "arrived_output_key", "chassis_arrived")
             if task_key == arrived_key:

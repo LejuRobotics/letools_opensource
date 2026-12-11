@@ -1,0 +1,282 @@
+{
+  "inputs": [],
+  "custom": [],
+  "process": [
+    {
+      "key": "dhpg_positions",
+      "remark": "左右大寰夹爪行程百分比",
+      "type": "json",
+      "value": {
+        "open": {"left": 0.0, "right": 0.0},
+        "close": {"left": 100.0, "right": 100.0}
+      }
+    },
+    {
+      "key": "repeat_count",
+      "remark": "完整抓放轮数，1为单轮，0为无限循环；修改后重新加载树",
+      "type": "int",
+      "value": 1
+    },
+    {
+      "key": "mtbf_stop_requested",
+      "remark": "true请求在当前完整抓放轮结束后停止；首轮前为true则不执行动作",
+      "type": "bool",
+      "value": false
+    },
+    {
+      "key": "navigation_config",
+      "remark": "地图导航点 x/y 为米，theta 为度。角速度和到达角度阈值分别为弧度/秒和弧度。",
+      "type": "json",
+      "value": {
+        "enable": false,
+        "pick_point": {"x": 0.083, "y": -0.03, "theta": 11.0},
+        "place_point": {"x": 5.23, "y": 0.91, "theta": -169.0},
+        "pick_options": {
+          "avoid_enabled": false,
+          "avoid_distance": 0.3,
+          "allow_rotation": true,
+          "linear_velocity": 0.2,
+          "angular_velocity": 0.3,
+          "position_threshold": 0.05,
+          "angle_threshold": 0.05
+        },
+        "place_options": {
+          "avoid_enabled": false,
+          "avoid_distance": 0.3,
+          "allow_rotation": true,
+          "linear_velocity": 0.25,
+          "angular_velocity": 0.35,
+          "position_threshold": 0.05,
+          "angle_threshold": 0.05
+        },
+        "timeout": 50.0
+      }
+    },
+    {
+      "key": "pick_tag_id",
+      "remark": "抓取目标 Tag ID",
+      "type": "int",
+      "value": 0
+    },
+    {
+      "key": "place_tag_id",
+      "remark": "放置目标 Tag ID",
+      "type": "int",
+      "value": 6
+    },
+    {
+      "key": "tag_ids",
+      "remark": "Tag 检测节点监听的 ID 列表",
+      "type": "json",
+      "value": [0, 6]
+    },
+    {
+      "key": "use_virtual_tag",
+      "remark": "true时主动使用虚拟Tag；false时等待真实Tag，超时策略由fallback_to_virtual控制",
+      "type": "bool",
+      "value": false
+    },
+    {
+      "key": "fallback_to_virtual",
+      "remark": "真实Tag超时后是否注入虚拟目标；实机默认false，超时失败停止后续动作",
+      "type": "bool",
+      "value": false
+    },
+    {
+      "key": "require_fresh_tag",
+      "remark": "仅接受本次检测阶段开始后的新采集Tag，拒绝旧黑板或感知缓存",
+      "type": "bool",
+      "value": true
+    },
+    {
+      "key": "real_tag_timeout_sec",
+      "remark": "真实Tag等待超时时间，秒",
+      "type": "float",
+      "value": 3.0
+    },
+    {
+      "key": "virtual_tag_pick",
+      "remark": "抓取的虚拟Tag在odom系中的位姿[x,y,z,roll,pitch,yaw]",
+      "type": "json",
+      "value": [0.70, 0.0, 1.10, 0.0, 0.0, 0.0]
+    },
+    {
+      "key": "virtual_tag_place",
+      "remark": "放置的虚拟Tag在odom系中的位姿[x,y,z,roll,pitch,yaw]",
+      "type": "json",
+      "value": [1.05, 0.0, 1.50, 0.0, 0.0, 0.0]
+    },
+    {
+      "key": "box_size",
+      "remark": "箱子在BASE系下的尺寸[x,y,z]，单位米。标准搬箱模板值，按工位标定填写。",
+      "type": "json",
+      "value": [0.34, 0.58, 0.26]
+    },
+    {
+      "key": "pick_position_offset",
+      "remark": "抓取目标相对抓取Tag的位置偏置[x,y,z]，单位米。标准搬箱模板值，按工位标定填写。",
+      "type": "json",
+      "value": [0.05, 0.0, 0.0]
+    },
+    {
+      "key": "place_position_offset",
+      "remark": "放置目标相对放置Tag的位置偏置[x,y,z]，单位米。标准搬箱模板值，按工位标定填写。",
+      "type": "json",
+      "value": [-0.40, 0.0, -0.40]
+    },
+    {"key": "pick_tag_xyz", "remark": "本轮抓取目标 Tag 的 [x,y,z]，供抓取关键点计算。", "type": "json", "value": null},
+    {"key": "place_tag_xyz", "remark": "本轮放置目标 Tag 的 [x,y,z]，供放置关键点计算。", "type": "json", "value": null},
+    {
+      "key": "is_sync",
+      "remark": "组合动作中各规划器是否同步完成。",
+      "type": "bool",
+      "value": true
+    },
+    {
+      "key": "focus_ee",
+      "remark": "组合动作的末端焦点。focus_z 使用相同的设置。",
+      "type": "bool",
+      "value": false
+    },
+    {
+      "key": "head_observation_targets",
+      "remark": "抓取和放置观察位置的头部 yaw/pitch，单位度",
+      "type": "json",
+      "value": {
+        "pick": {"yaw": 0.0, "pitch": 0.0},
+        "place": {"yaw": 0.0, "pitch": 0.0}
+      }
+    },
+    {
+      "key": "initial",
+      "remark": "initial动作",
+      "type": "json",
+      "value": [
+        {"planner_index": 2, "cmd_vec": [0.12, 1.00, 0.0, 0.0]},
+        {"planner_index": 8, "cmd_vec": [57.0, 41.5, -11.3, -143.5, 21.3, 38.3, 2.3]},
+        {"planner_index": 9, "cmd_vec": [57.0, -41.5, 11.3, -143.5, -21.3, -38.3, 2.3]}
+      ]
+    },
+    {"key": "initial_duration", "remark": "initial动作执行时间，秒", "type": "float", "value": 3.0},
+    {
+      "key": "pick_observe",
+      "remark": "抓取观察躯干位姿 [x 米, z 米, yaw 度, pitch 度]",
+      "type": "json",
+      "value": [0.12, 1.00, 0.0, 0.0]
+    },
+    {"key": "pick_observe_duration", "remark": "pick_observe动作执行时间，秒", "type": "float", "value": 3.0},
+    {
+      "key": "pick_align",
+      "remark": "pick_align对齐动作，末端角度单位为度",
+      "type": "json",
+      "value": [
+        {"planner_index": 2, "cmd_vec": [0.12, 1.00, 0.0, 0.0]},
+        {"planner_index": 6, "cmd_vec": [0.50, 0.40, 1.00, 0.0, -90.0, -12.0]},
+        {"planner_index": 7, "cmd_vec": [0.50, -0.40, 1.00, 0.0, -90.0, 12.0]}
+      ]
+    },
+    {"key": "pick_align_duration", "remark": "pick_align动作执行时间，秒", "type": "float", "value": 3.0},
+    {
+      "key": "pick_approach",
+      "remark": "pick_approach接近动作，末端角度单位为度",
+      "type": "json",
+      "value": [
+        {"planner_index": 2, "cmd_vec": [0.12, 1.00, 0.0, 0.0]},
+        {"planner_index": 6, "cmd_vec": [0.50, 0.40, 1.00, 0.0, -90.0, -12.0]},
+        {"planner_index": 7, "cmd_vec": [0.50, -0.40, 1.00, 0.0, -90.0, 12.0]}
+      ]
+    },
+    {"key": "pick_approach_duration", "remark": "pick_approach动作执行时间，秒", "type": "float", "value": 3.0},
+    {
+      "key": "pick",
+      "remark": "pick动作",
+      "type": "json",
+      "value": [
+        {"planner_index": 2, "cmd_vec": [0.12, 1.00, 0.0, 0.0]},
+        {"planner_index": 6, "cmd_vec": [0.50, 0.35, 1.00, 0.0, -90.0, -12.0]},
+        {"planner_index": 7, "cmd_vec": [0.50, -0.35, 1.00, 0.0, -90.0, 12.0]}
+      ]
+    },
+    {"key": "pick_duration", "remark": "pick动作执行时间，秒", "type": "float", "value": 3.0},
+    {
+      "key": "pick_lift",
+      "remark": "pick_lift动作",
+      "type": "json",
+      "value": [
+        {"planner_index": 2, "cmd_vec": [0.12, 1.00, 0.0, 0.0]},
+        {"planner_index": 6, "cmd_vec": [0.50, 0.35, 1.10, 0.0, -90.0, -12.0]},
+        {"planner_index": 7, "cmd_vec": [0.50, -0.35, 1.10, 0.0, -90.0, 12.0]}
+      ]
+    },
+    {"key": "pick_lift_duration", "remark": "pick_lift动作执行时间，秒", "type": "float", "value": 3.0},
+    {
+      "key": "hold",
+      "remark": "本轮持箱时的躯干与双臂组合运动目标。",
+      "type": "json",
+      "value": [
+        {"planner_index": 2, "cmd_vec": [0.12, 1.00, 0.0, 0.0]},
+        {"planner_index": 6, "cmd_vec": [0.50, 0.35, 0.80, 0.0, -90.0, -12.0]},
+        {"planner_index": 7, "cmd_vec": [0.50, -0.35, 0.80, 0.0, -90.0, 12.0]}
+      ]
+    },
+    {"key": "hold_duration", "remark": "持箱动作请求时长，秒", "type": "float", "value": 3.0},
+    {
+      "key": "hold_torso_pose",
+      "remark": "持箱后的躯干位姿",
+      "type": "json",
+      "value": [0.12, 0.97, 0.0, 0.0]
+    },
+    {"key": "hold_torso_duration", "remark": "持箱后躯干动作请求时长，秒", "type": "float", "value": 3.0},
+    {
+      "key": "place_observe",
+      "remark": "放置观察躯干位姿 [x 米, z 米, yaw 度, pitch 度]",
+      "type": "json",
+      "value": [0.12, 1.20, 0.0, 0.0]
+    },
+    {"key": "place_observe_duration", "remark": "place_observe动作执行时间，秒", "type": "float", "value": 3.0},
+    {
+      "key": "place_above",
+      "remark": "place_above动作",
+      "type": "json",
+      "value": [
+        {"planner_index": 2, "cmd_vec": [0.12, 1.00, 0.0, 0.0]},
+        {"planner_index": 6, "cmd_vec": [0.50, 0.35, 1.10, 0.0, -90.0, -12.0]},
+        {"planner_index": 7, "cmd_vec": [0.50, -0.35, 1.10, 0.0, -90.0, 12.0]}
+      ]
+    },
+    {"key": "place_above_duration", "remark": "place_above动作执行时间，秒", "type": "float", "value": 3.0},
+    {
+      "key": "place",
+      "remark": "place动作",
+      "type": "json",
+      "value": [
+        {"planner_index": 2, "cmd_vec": [0.12, 1.00, 0.0, 0.0]},
+        {"planner_index": 6, "cmd_vec": [0.50, 0.35, 1.00, 0.0, -90.0, -12.0]},
+        {"planner_index": 7, "cmd_vec": [0.50, -0.35, 1.00, 0.0, -90.0, 12.0]}
+      ]
+    },
+    {"key": "place_duration", "remark": "place动作执行时间，秒", "type": "float", "value": 3.0},
+    {
+      "key": "place_release",
+      "remark": "place_release动作",
+      "type": "json",
+      "value": [
+        {"planner_index": 2, "cmd_vec": [0.12, 1.00, 0.0, 0.0]},
+        {"planner_index": 6, "cmd_vec": [0.50, 0.40, 1.00, 0.0, -90.0, -12.0]},
+        {"planner_index": 7, "cmd_vec": [0.50, -0.40, 1.00, 0.0, -90.0, 12.0]}
+      ]
+    },
+    {"key": "place_release_duration", "remark": "place_release动作执行时间，秒", "type": "float", "value": 3.0},
+    {
+      "key": "place_retreat",
+      "remark": "place_retreat后撤动作，末端角度单位为度",
+      "type": "json",
+      "value": [
+        {"planner_index": 2, "cmd_vec": [0.12, 1.00, 0.0, 0.0]},
+        {"planner_index": 6, "cmd_vec": [0.50, 0.40, 1.00, 0.0, -90.0, -12.0]},
+        {"planner_index": 7, "cmd_vec": [0.50, -0.40, 1.00, 0.0, -90.0, 12.0]}
+      ]
+    },
+    {"key": "place_retreat_duration", "remark": "place_retreat动作执行时间，秒", "type": "float", "value": 3.0}
+  ]
+}

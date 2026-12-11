@@ -3,12 +3,6 @@
   "custom": [],
   "process": [
     {
-      "key": "timed_multi_command_actual_time",
-      "remark": "最近一次组合目标的规划秒数",
-      "type": "json",
-      "value": null
-    },
-    {
       "key": "repeat_count",
       "remark": "完整抓放轮数，1为单轮，0为无限循环；修改后重新加载树",
       "type": "int",
@@ -134,12 +128,6 @@
       "remark": "同一组规划器是否同步完成",
       "type": "bool",
       "value": true
-    },
-    {
-      "key": "motion_settle_time",
-      "remark": "运动结束后的额外稳定等待时间，秒",
-      "type": "float",
-      "value": 0.5
     },
     {
       "key": "initial",

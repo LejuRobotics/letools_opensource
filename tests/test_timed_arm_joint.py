@@ -47,7 +47,7 @@ def test_skill_prepares_mode_before_target_once_and_snapshots(prepare, side, har
     result = skill.execute()
     assert result is hw.timed_arm_joint.return_value
     assert skill.execute() is result
-    assert skill.is_finished()
+    assert not skill.is_finished()
     expected = [call.set_arm_control_mode(2)] if prepare else []
     expected += [call.timed_arm_joint(left_arm_joint=JOINT if side in ("left", "both") else None,
                                     right_arm_joint=JOINT if side in ("right", "both") else None,
@@ -101,6 +101,7 @@ def test_invalid_policy_rejected_before_hardware(hardware, value, monkeypatch):
 @pytest.mark.parametrize("dry_run", [True, False])
 def test_node_defaults_and_runtime_policy(hardware, monkeypatch, dry_run):
     hw, getter = hardware
+    hw.timed_arm_joint.return_value = Result.ok(data={"actual_time": 0.0})
     monkeypatch.setenv("STUDIO_DRY_RUN", "1" if dry_run else "0")
     node = motion.TimedArmJoint("joint", "joint", "test", {
         "left_arm_joint": json.dumps(JOINT), "desire_time": "2.5"})

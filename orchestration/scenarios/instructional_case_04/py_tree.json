@@ -38,65 +38,29 @@
             "childBoard": []
           },
           {
-            "name": "Sequence",
-            "label": "arm_and_torso_home_sequence",
+            "name": "TimedMultiCommand",
+            "label": "arm_and_torso_home",
             "params": {
-              "memory": {
+              "commands": {
+                "source": "READ_BOARD",
+                "board_key": "home_commands"
+              },
+              "desire_time": {
+                "source": "READ_BOARD",
+                "board_key": "motion_duration_sec"
+              },
+              "focus_ee": {
                 "source": "CUSTOM",
-                "value": true,
+                "value": false,
+                "data_type": "bool"
+              },
+              "focus_z": {
+                "source": "CUSTOM",
+                "value": false,
                 "data_type": "bool"
               }
             },
-            "childs": [
-              {
-                "name": "TimedMultiCommand",
-                "label": "arm_and_torso_home",
-                "params": {
-                  "commands": {
-                    "source": "READ_BOARD",
-                    "board_key": "home_commands"
-                  },
-                  "desire_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_duration_sec"
-                  },
-                  "focus_ee": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "focus_z": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "actual_time_output_key": {
-                    "source": "CUSTOM",
-                    "value": "timed_multi_command_actual_time",
-                    "data_type": "string"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "WaitSeconds",
-                "label": "arm_and_torso_home_wait",
-                "params": {
-                  "duration_sec": {
-                    "source": "READ_BOARD",
-                    "board_key": "timed_multi_command_actual_time"
-                  },
-                  "settle_time": {
-                    "source": "CUSTOM",
-                    "value": 0.5,
-                    "data_type": "float"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              }
-            ],
+            "childs": [],
             "childBoard": []
           }
         ],
@@ -176,65 +140,29 @@
             "childBoard": []
           },
           {
-            "name": "Sequence",
-            "label": "arm_and_torso_left_sequence",
+            "name": "TimedMultiCommand",
+            "label": "arm_and_torso_left",
             "params": {
-              "memory": {
+              "commands": {
+                "source": "READ_BOARD",
+                "board_key": "forward_and_left_commands"
+              },
+              "desire_time": {
+                "source": "READ_BOARD",
+                "board_key": "motion_duration_sec"
+              },
+              "focus_ee": {
                 "source": "CUSTOM",
-                "value": true,
+                "value": false,
+                "data_type": "bool"
+              },
+              "focus_z": {
+                "source": "CUSTOM",
+                "value": false,
                 "data_type": "bool"
               }
             },
-            "childs": [
-              {
-                "name": "TimedMultiCommand",
-                "label": "arm_and_torso_left",
-                "params": {
-                  "commands": {
-                    "source": "READ_BOARD",
-                    "board_key": "forward_and_left_commands"
-                  },
-                  "desire_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_duration_sec"
-                  },
-                  "focus_ee": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "focus_z": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "actual_time_output_key": {
-                    "source": "CUSTOM",
-                    "value": "timed_multi_command_actual_time",
-                    "data_type": "string"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "WaitSeconds",
-                "label": "arm_and_torso_left_wait",
-                "params": {
-                  "duration_sec": {
-                    "source": "READ_BOARD",
-                    "board_key": "timed_multi_command_actual_time"
-                  },
-                  "settle_time": {
-                    "source": "CUSTOM",
-                    "value": 0.5,
-                    "data_type": "float"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              }
-            ],
+            "childs": [],
             "childBoard": []
           }
         ],
@@ -314,65 +242,29 @@
             "childBoard": []
           },
           {
-            "name": "Sequence",
-            "label": "arm_and_torso_right_sequence",
+            "name": "TimedMultiCommand",
+            "label": "arm_and_torso_right",
             "params": {
-              "memory": {
+              "commands": {
+                "source": "READ_BOARD",
+                "board_key": "forward_and_right_commands"
+              },
+              "desire_time": {
+                "source": "READ_BOARD",
+                "board_key": "motion_duration_sec"
+              },
+              "focus_ee": {
                 "source": "CUSTOM",
-                "value": true,
+                "value": false,
+                "data_type": "bool"
+              },
+              "focus_z": {
+                "source": "CUSTOM",
+                "value": false,
                 "data_type": "bool"
               }
             },
-            "childs": [
-              {
-                "name": "TimedMultiCommand",
-                "label": "arm_and_torso_right",
-                "params": {
-                  "commands": {
-                    "source": "READ_BOARD",
-                    "board_key": "forward_and_right_commands"
-                  },
-                  "desire_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_duration_sec"
-                  },
-                  "focus_ee": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "focus_z": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "actual_time_output_key": {
-                    "source": "CUSTOM",
-                    "value": "timed_multi_command_actual_time",
-                    "data_type": "string"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "WaitSeconds",
-                "label": "arm_and_torso_right_wait",
-                "params": {
-                  "duration_sec": {
-                    "source": "READ_BOARD",
-                    "board_key": "timed_multi_command_actual_time"
-                  },
-                  "settle_time": {
-                    "source": "CUSTOM",
-                    "value": 0.5,
-                    "data_type": "float"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              }
-            ],
+            "childs": [],
             "childBoard": []
           }
         ],
@@ -452,65 +344,29 @@
             "childBoard": []
           },
           {
-            "name": "Sequence",
-            "label": "arm_and_torso_return_home_sequence",
+            "name": "TimedMultiCommand",
+            "label": "arm_and_torso_return_home",
             "params": {
-              "memory": {
+              "commands": {
+                "source": "READ_BOARD",
+                "board_key": "home_commands"
+              },
+              "desire_time": {
+                "source": "READ_BOARD",
+                "board_key": "motion_duration_sec"
+              },
+              "focus_ee": {
                 "source": "CUSTOM",
-                "value": true,
+                "value": false,
+                "data_type": "bool"
+              },
+              "focus_z": {
+                "source": "CUSTOM",
+                "value": false,
                 "data_type": "bool"
               }
             },
-            "childs": [
-              {
-                "name": "TimedMultiCommand",
-                "label": "arm_and_torso_return_home",
-                "params": {
-                  "commands": {
-                    "source": "READ_BOARD",
-                    "board_key": "home_commands"
-                  },
-                  "desire_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "motion_duration_sec"
-                  },
-                  "focus_ee": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "focus_z": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "actual_time_output_key": {
-                    "source": "CUSTOM",
-                    "value": "timed_multi_command_actual_time",
-                    "data_type": "string"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "WaitSeconds",
-                "label": "arm_and_torso_return_home_wait",
-                "params": {
-                  "duration_sec": {
-                    "source": "READ_BOARD",
-                    "board_key": "timed_multi_command_actual_time"
-                  },
-                  "settle_time": {
-                    "source": "CUSTOM",
-                    "value": 0.5,
-                    "data_type": "float"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              }
-            ],
+            "childs": [],
             "childBoard": []
           }
         ],

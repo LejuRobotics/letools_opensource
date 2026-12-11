@@ -179,6 +179,8 @@ def test_complete_tree_dry_run_uses_all_eight_updated_command_groups(repeat_coun
         leaves = [node for node in tree.root.iterate() if not node.children]
         moves = [node for node in leaves if node.__class__.__name__ == 'TimedMultiCommand']
         assert len(moves) == 11
+        assert not any(node.__class__.__name__ == 'WaitSeconds' for node in leaves)
+        assert all({'wait_for_duration', 'actual_time_output_key'}.isdisjoint(node.params) for node in moves)
         assert len(submitted) == 11 * repeat_count
         for node, commands in zip(moves * repeat_count, submitted):
             key = node.params['commands__board_key']
@@ -213,7 +215,6 @@ def test_detection_timeout_stops_tree_before_phase_motion(board, monkeypatch, ph
     from orchestration.nodes.node_wait_for_blackboard import NodeWaitForBlackboard
 
     monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
-    monkeypatch.setattr("orchestration.nodes.wait_seconds._DRY_RUN", True)
     board.set("repeat_count", 3)
     hardware = MagicMock()
     hardware.perception.get_tag_detections.return_value = []
@@ -278,7 +279,6 @@ def test_complete_rounds_refresh_tags_and_obey_stop_boundaries(board, monkeypatc
     from orchestration.nodes.node_wait_for_blackboard import NodeWaitForBlackboard
 
     monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
-    monkeypatch.setattr("orchestration.nodes.wait_seconds._DRY_RUN", False)
     board.set("repeat_count", 3)
     board.set("mtbf_stop_requested", stop_at == "before")
     enable_head_pose = stop_at == "none"
