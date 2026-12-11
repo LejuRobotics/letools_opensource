@@ -26,8 +26,7 @@ EXCLUDED_PREFIXES = (
 )
 
 # 用户 2026-10-10 定案：扩大到全仓源码目录（原先只扫 docs/**/*.md 与根 README.md）
-# docs_internal/ 已移出 docs/ 到仓库根（同日第二次定案），必须显式列出，
-# 否则那 13 份内部文档会悄悄掉出链接扫描范围。
+# docs_internal/ 在仓库根，显式列出以扫描内部文档链接。
 SCAN_ROOTS = (
     "docs",
     "docs_internal",
@@ -41,20 +40,17 @@ SCAN_ROOTS = (
     "infrastructure",
 )
 
-# 各章目标篇目数。03 章增加节点与场景引用索引，现共 12 篇。
-# 内部人员专用篇目移入 docs_internal/完整文档/。
-# 模仿学习案例为 04 章第 11 篇，真机案例为第 12 篇（04 章共 13 篇）。
+# 各章顶层 Markdown 篇目数。
 CHAPTER_ARTICLE_COUNTS = {
-    "01-介绍": 7,
-    "02-环境安装": 5,
-    "03-接口详细文档": 12,
-    "04-简单案例运行": 13,
-    "05-进阶开发指南": 7,
-    "06-常见问题FAQ": 8,
-    "07-补充内容": 2,
-    "08-贡献指南": 6,
+    "01-概述": 2,
+    "02-环境安装": 2,
+    "03-快速上手": 3,
+    "04-接口说明": 8,
+    "05-案例示教": 6,
+    "06-进阶开发": 3,
+    "07-常见问题": 7,
 }
-TOTAL_ARTICLES = sum(CHAPTER_ARTICLE_COUNTS.values())  # 60 篇，另有公开文档首页
+TOTAL_ARTICLES = sum(CHAPTER_ARTICLE_COUNTS.values())
 
 # 历史失效链接已修复或取消链接；后续新增失效链接不允许入库。
 KNOWN_DEAD_LINKS = ()
@@ -221,6 +217,25 @@ def test_no_dead_links_beyond_baseline():
 
 
 @pytest.mark.unit
+def test_public_docs_do_not_link_to_internal_directories():
+    """开源制成品排除所有 ``*_internal/`` 目录，公开文档的链接须在制成品中可达。"""
+    internal_links = set()
+    for source in _iter_markdown_sources(DOC_SITE_ROOTS):
+        for raw in _iter_markdown_links(source.read_text(encoding="utf-8")):
+            path, _ = _split_target(raw)
+            if not path or _is_skipped_target(path):
+                continue
+            destination = (source.parent / urllib.parse.unquote(path)).resolve()
+            if REPO_ROOT in destination.parents and any(
+                part.endswith("_internal") for part in destination.relative_to(REPO_ROOT).parts
+            ):
+                internal_links.add((source.relative_to(REPO_ROOT).as_posix(), path))
+    assert not internal_links, "公开文档链接到发布时排除的内部目录：\n" + "\n".join(
+        f"  {source} -> {path}" for source, path in sorted(internal_links)
+    )
+
+
+@pytest.mark.unit
 def test_baseline_entries_still_present():
     """基线条目必须仍然真的是死链。
 
@@ -365,7 +380,7 @@ def test_chapter_article_count(chapter, expected):
 
 @pytest.mark.unit
 def test_total_article_count():
-    """核对八章正文的篇目合计；公开文档首页另列。"""
+    """核对七章正文的篇目合计。公开文档首页另列。"""
     total = sum(
         len(list((REPO_ROOT / "docs" / chapter).glob("*.md")))
         for chapter in CHAPTER_ARTICLE_COUNTS
@@ -376,12 +391,7 @@ def test_total_article_count():
 
 @pytest.mark.unit
 def test_readme_nav_covers_every_chapter():
-    """首页导航必须链到全部 8 章。
-
-    8f4255a8 把首页的 08 章导航整段删掉，上面几条用例依然全绿：篇数按目录扫、
-    死链按链接扫，没人看「首页还链不链得到这一章」。这里补上这一面。
-    只查链接目标，不查标题措辞，正文怎么改写都不会误报。
-    """
+    """首页必须提供通往各章节的导航。"""
     text = (REPO_ROOT / "docs" / "README.md").read_text(encoding="utf-8")
     missing = [name for name in CHAPTER_ARTICLE_COUNTS if f"(./{name}/" not in text]
     assert not missing, f"docs/README.md 导航缺少：{missing}"

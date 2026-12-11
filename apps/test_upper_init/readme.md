@@ -7,7 +7,7 @@
 
 轻量级机器人行为树启动工具，仅负责从 JSON 加载并运行行为树，**所有业务逻辑由行为树配置定义**。支持离线验证（无 ROS）和 ROS 环境运行。
 
-> 编排层主入口 `orchestration/main.py` 默认场景为 `instructional_case_01`，详见 [行为树编排（orchestration）说明](../../docs/03-接口详细文档/05-orchestration-行为树编排.md)。本启动器是**通用、场景无关**的入口，建议新场景优先使用本启动器。
+> 编排层主入口 `orchestration/main.py` 默认场景为 `instructional_case_01`。本启动器是**通用、场景无关**的入口，建议新场景优先使用本启动器。[一次场景运行经过哪些组件](../../docs/06-进阶开发/01-系统架构与分层.md#一次场景运行经过哪些组件)
 
 <!-- AUTO-GENERATED:START directory-tree -->
 ## 目录结构
@@ -187,7 +187,7 @@ skills
 - `board.json` 支持两种结构:扁平 dict 或分组 list(启动器自动识别)
 - 子树 JSON 的 `interface.inputs` 字段描述该子树需要的外部输入
 - 节点类自动从 `orchestration/nodes/` 发现:snake_case 文件名 → PascalCase 类名
-- 详细编排机制见 [行为树编排（orchestration）说明](../../docs/03-接口详细文档/05-orchestration-行为树编排.md)
+- 编排和节点扩展见[各层扩展指南](../../docs/06-进阶开发/02-各层扩展指南.md)
 - 完整链路示例见各 scenario 自带 readme(如 [instructional_case_05](../../orchestration/scenarios/instructional_case_05/README.md))
 
 ---
