@@ -13,13 +13,13 @@
 > | 📖 文档 |  链接 |
 > |:---|:---:|
 > | 文档站首页（先从这里选路线） | [docs/README.md](docs/README.md) |
-> | 第一个 dry-run（不连 ROS、不连机器人） | [01-最小可运行示例.md](docs/04-简单案例运行/01-最小可运行示例.md) |
-> | 机器人背景知识（按需阅读） | [01-机器人基础通识.md](docs/01-介绍/01-机器人基础通识.md) |
-> | 分层架构（权威说明） | [04-系统架构与分层.md](docs/01-介绍/04-系统架构与分层.md) |
-> | 启动与安装步骤 | [03-安装步骤.md](docs/02-环境安装/03-安装步骤.md) |
-> | 常见问题 (FAQ) | [06-常见问题FAQ/](docs/06-常见问题FAQ/) |
-> | 主要身体部位 API 参考 | [01-上半身控制接口.md](docs/03-接口详细文档/API参考/01-上半身控制接口.md) |
-> | 相机与底盘 API 参考 | [02-相机与底盘接口.md](docs/03-接口详细文档/API参考/02-相机与底盘接口.md) |
+> | 第一个 dry-run（不连 ROS、不连机器人） | [不连接机器人](docs/03-快速上手/01-不连接机器人.md) |
+> | 机器人背景知识 | [背景知识与术语](docs/01-概述/02-背景知识与术语.md) |
+> | 分层架构 | [系统架构与分层](docs/06-进阶开发/01-系统架构与分层.md) |
+> | 启动与安装步骤 | [仿真环境](docs/02-环境安装/01-仿真环境.md) · [真机环境](docs/02-环境安装/02-真机环境.md) |
+> | 常见问题 (FAQ) | [常见问题](docs/README.md#07-常见问题) |
+> | 主要身体部位 API 参考 | [头部](docs/04-接口说明/01-头部.md) · [上肢](docs/04-接口说明/02-上肢.md) · [下肢](docs/04-接口说明/03-下肢.md) |
+> | 相机与底盘 API 参考 | [相机](docs/04-接口说明/07-相机.md) · [底盘](docs/04-接口说明/06-底盘.md) |
 
 `LeTools` 把机器人能力拆成几层。执行一个场景时，控制命令的大致流向如下：
 
@@ -39,7 +39,7 @@ drivers + infrastructure 底层 SDK / ROS / 相机 / 消息包
 
 `core` 不在这条链上：它定义接口与数据模型（`IHardware`、`Result`、`Pose6D` 等）并提供通用工具，被上面每一层引用。
 `adapters` 把接口接到机器人，`skills` 封装单个动作，`orchestration` 把动作排成任务，`apps` 提供可直接运行的例子。
-模块之间允许的 import 方向与已知例外见 [04-系统架构与分层.md](docs/01-介绍/04-系统架构与分层.md)。
+模块之间允许的 import 方向与已知例外见 [系统架构与分层](docs/06-进阶开发/01-系统架构与分层.md#依赖规则与现存例外)。
 
 ***
 
@@ -71,7 +71,7 @@ drivers + infrastructure 底层 SDK / ROS / 相机 / 消息包
 
 ## 🛠️ 安装
 
-详细部署安装步骤请参考[03-安装步骤.md](docs/02-环境安装/03-安装步骤.md)
+详细部署安装步骤见[仿真环境](docs/02-环境安装/01-仿真环境.md)和[真机环境](docs/02-环境安装/02-真机环境.md)。
 
 **1. 安装 Python 依赖**
 
@@ -153,7 +153,7 @@ export PYTHONPATH=$(pwd):$PYTHONPATH
 python3 apps/test_kuavo_5w_sdk_adapter/sdk/01_head/test_head_control.py
 ```
 
-> 📘 示例脚本按 `apps/test_kuavo_5w_sdk_adapter/sdk/` 下的子目录分类，实际目录名依次为 `01_head`、`02_arm`、`03_lower_body`、`04_base`、`05_mode`、`06_feedback`；各测试目录的定位见 [apps 测试与示例应用](docs/03-接口详细文档/06-apps-测试与示例应用.md)
+> 📘 示例脚本按 [SDK 测试目录](apps/test_kuavo_5w_sdk_adapter/sdk/)下的子目录分类，目录名依次为 `01_head`、`02_arm`、`03_lower_body`、`04_base`、`05_mode`、`06_feedback`。
 
 ***
 
@@ -207,7 +207,7 @@ adapters/hardware/leju_wheeled/*.py
 
 > 📘 **推荐阅读顺序：** 新手建议按以下顺序阅读和运行：
 >
-> 1. [apps 测试与示例应用](docs/03-接口详细文档/06-apps-测试与示例应用.md)
+> 1. [测试与调试](docs/06-进阶开发/03-测试与调试.md)
 > 2. `apps/test_kuavo_5w_sdk_adapter/sdk/01_head/`，先跑头部示例
 > 3. `core/interfaces/i_hardware.py`，理解硬件能力边界
 > 4. `adapters/hardware/leju_wheeled/hardware.py`，理解 mixin 组合方式
@@ -264,7 +264,7 @@ LeTools
 │   └── ros_packages/            # catkin 工作空间
 ├── config/                      # 配置文件
 ├── scripts/                     # 安装与运行脚本
-└── docs/                        # 文档站：01-介绍 … 07-补充内容（入口 `docs/README.md`）
+└── docs/                        # 文档站：01-概述 … 07-常见问题（入口 `docs/README.md`）
 ```
 
 > 📘 小结：`core` 定规则，`adapters` 接硬件，`drivers/infrastructure` 管底层通信，`skills` 封动作，`orchestration` 排任务，`apps` 负责把这些能力跑起来。
@@ -329,7 +329,7 @@ LeTools
 | ---------------------------------- | -------------------------------------- |
 | `drivers/leju/end_effector.py`     | 乐聚末端执行器封装，给 adapter 的末端执行器 mixin 使用    |
 | `drivers/leju/kuavo_humanoid_sdk/` | SDK submodule 目标目录，安装成功后包含底层 Kuavo SDK |
-| [drivers 层与 SDK 说明](docs/03-接口详细文档/07-drivers-与-SDK.md) | drivers 层与 SDK 的说明        |
+| [SDK 安装与版本管理](scripts/sdk_tools/README.md) | SDK 安装、卸载及版本管理说明        |
 
 > 如果 SDK 子模块没有下载成功，`drivers/leju/kuavo_humanoid_sdk` 可能为空或不存在，SDK 控制脚本会 import 失败。
 
@@ -641,7 +641,7 @@ orchestration/nodes/my_action_move.py           # MyActionMove
 
 ## 💬 常见问题
 
-遇到问题先查阅 **[06-常见问题FAQ/](docs/06-常见问题FAQ/)**，汇总了环境搭建、SDK 安装、版本兼容、行为树运行、相机与视觉、性能与稳定性等方面的常见问题及解决方案。
+遇到问题先查阅 **[常见问题](docs/README.md#07-常见问题)**，汇总了环境搭建、SDK 安装、版本兼容、行为树运行、相机与视觉、性能与稳定性等方面的常见问题及解决方案。
 
 以下是几个最常见的快速解决：
 
@@ -726,7 +726,7 @@ cd ~/LeTools
 
 我们鼓励反馈问题，使之可被搜索、归档，也方便后来者复用。
 
-请前往 [GitCode Issues](https://gitcode.com/OpenLET/letools_opensource/issues) 使用 Issue 模板提交问题，并附上版本、运行命令和第一个错误日志。需要填写的信息见 [FAQ：反馈模板怎么填](docs/06-常见问题FAQ/07-开闭源与文档.md)。
+请前往 [GitCode Issues](https://gitcode.com/OpenLET/letools_opensource/issues) 使用 Issue 模板提交问题，并附上版本、运行命令和第一个错误日志。需要填写的信息见[怎样提交可定位的问题](docs/07-常见问题/07-其他问题与反馈.md#怎样提交可定位的问题)。
 
 ## 📄 许可证
 

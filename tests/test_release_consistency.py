@@ -25,8 +25,11 @@ SDK_VERSION_ENV = Path("scripts/sdk_tools/sdk_version.env")
 # SDK 子模块路径，与 scripts/sdk_tools/common.sh 的 SUBMODULE_PATH 同值
 SDK_SUBMODULE_PATH = "drivers/leju/kuavo_humanoid_sdk"
 
-# 03 章 SDK 篇（stage 3 摘掉「(占位)」后缀后仍匹配）
-SDK_DOC_DIR = Path("docs/03-接口详细文档")
+SDK_DOCS = (
+    Path("docs/02-环境安装/01-仿真环境.md"),
+    Path("docs/02-环境安装/02-真机环境.md"),
+    Path("docs/07-常见问题/03-SDK与版本.md"),
+)
 
 _SEMVER_RE = re.compile(r"\b\d+\.\d+\.\d+\b")
 _COMMIT_RE = re.compile(r"\b[0-9a-f]{40}\b")
@@ -149,10 +152,25 @@ def _gitmodules_pinned_back_blob() -> str | None:
     return current_blob if known_blobs and current_blob in known_blobs else None
 
 
-def _sdk_doc_path() -> Path:
-    docs = sorted((REPO_ROOT / SDK_DOC_DIR).glob("06-*.md"))
-    assert docs, f"{SDK_DOC_DIR}/06-*.md 不存在（SDK 篇缺失或改名）"
-    return docs[0]
+def _assert_sdk_docs_match_pin_and_tag(pin: str, tag: str) -> None:
+    for doc in SDK_DOCS:
+        path = REPO_ROOT / doc
+        assert path.is_file(), f"缺少 SDK 文档 {doc}"
+        text = path.read_text(encoding="utf-8")
+        assert SDK_VERSION_ENV.as_posix() in text, f"{doc} 未引用 SDK 版本锁定文件 {SDK_VERSION_ENV}"
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            for token in _COMMIT_RE.findall(line):
+                assert token == pin, (
+                    f"{doc}:{lineno} 写的 commit 与 pin 不一致："
+                    f"期望 {pin}（来自 `git ls-tree HEAD -- {SDK_SUBMODULE_PATH}`），实际 {token}。"
+                )
+            # 只在版本文件的引用行核对版本号，避免误识别 Ubuntu 等依赖版本。
+            if SDK_VERSION_ENV.name in line:
+                for token in _SEMVER_RE.findall(line):
+                    assert token == tag, (
+                        f"{doc}:{lineno} 在引用 {SDK_VERSION_ENV} 的同一行写了版本 {token}："
+                        f"期望 {tag!r}（来自 {SDK_VERSION_ENV} 的 SDK_REPO_TAG），实际 {token!r}。"
+                    )
 
 
 def test_sdk_version_doc_single_source():
@@ -213,7 +231,7 @@ def test_sdk_version_doc_single_source():
     if repo_reason is not None:
         pytest.skip(
             f"{repo_reason}；无法读 `git ls-tree HEAD` 的 gitlink pin，"
-            f"故未校验 pin、06 篇文档与 pin 的一致性。"
+            f"故未校验 pin 及 SDK 文档与 pin 的一致性。"
             f"需比对时在带 .git 的工作副本里运行本测试。"
         )
     tree = _git("ls-tree", "HEAD", "--", SDK_SUBMODULE_PATH)
@@ -224,29 +242,13 @@ def test_sdk_version_doc_single_source():
     )
     pin = fields[2]
 
-    # —— 文档侧：06 篇里写出来的值必须能在权威源里对上 ——
-    doc = _sdk_doc_path()
-    rel_doc = doc.relative_to(REPO_ROOT).as_posix()
-    for lineno, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), start=1):
-        for token in _COMMIT_RE.findall(line):
-            assert token == pin, (
-                f"{rel_doc}:{lineno} 写的 commit 与 pin 不一致："
-                f"期望 {pin}（来自 `git ls-tree HEAD -- {SDK_SUBMODULE_PATH}`），实际 {token}。"
-            )
-        # 只查「引用版本权威源的那一行」上的 N.N.N——避免误伤同篇里其他版本号
-        # （如 Ubuntu 20.04.6 之类），那样的误报会挡住无关的文档改动。
-        if "sdk_version.env" in line:
-            for token in _SEMVER_RE.findall(line):
-                assert token == tag, (
-                    f"{rel_doc}:{lineno} 在引用 {SDK_VERSION_ENV} 的同一句里写了版本 {token}："
-                    f"期望 {tag!r}（来自 {SDK_VERSION_ENV} 的 SDK_REPO_TAG），实际 {token!r}。"
-                )
+    _assert_sdk_docs_match_pin_and_tag(pin, tag)
 
     # —— 腿 3b/3c：需要子模块仓库内的 refs，判不了就明确 skip ——
     reason = _submodule_unusable_reason()
     if reason is not None:
         pytest.skip(
-            f"{reason}；已校验 .gitmodules.branch、gitlink pin 与 06 篇文档，"
+            f"{reason}；已校验 .gitmodules.branch、gitlink pin 与 SDK 文档，"
             f"未校验子模块内的 tag↔pin 与 pin↔分支。"
             f"需比对时执行：git submodule update --init {SDK_SUBMODULE_PATH}"
         )

@@ -90,7 +90,7 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 
 核对加载路径和 `tick 后根状态: Status.SUCCESS`，不能只看退出码（当前 dry-run
 即使根为 `FAILURE` 也可能退出 0）。dry-run 不验证实际到位或运动安全。
-完成 [运行环境与安全检查](../../../docs/04-简单案例运行/02-执行命令.md)，确认控制器、
+完成[运行环境与安全检查](../../../docs/03-快速上手/03-真机上运行一个动作.md)，确认控制器、
 ROS/TF 与 LowLevel SDK 就绪后，再由测试人员进行真机运行：
 
 ```bash
