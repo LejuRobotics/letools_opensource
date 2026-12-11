@@ -987,6 +987,9 @@ class PalletDetectionNode:
                    else float(stamp)) if stamp is not None else None
         except (TypeError, ValueError):
             key = None
+        rotation = getattr(self, '_frame_normal_rot_deg', self._normal_rot_deg)
+        if key is not None:
+            key = (key, rotation)
         cached = rec.get('cam')
         if cached is not None:
             if len(cached) == 2:
@@ -1027,7 +1030,7 @@ class PalletDetectionNode:
         R_cam_base = R_base_cam.T
 
         n_base = self._rotate_normal_base(
-            np.asarray(rec['normal'], np.float64), self._normal_rot_deg)
+            np.asarray(rec['normal'], np.float64), rotation)
         n_cam = R_cam_base @ n_base
         n_norm = float(np.linalg.norm(n_cam))
         if not np.isfinite(n_norm) or n_norm < 1e-9:
@@ -1703,6 +1706,8 @@ class PalletDetectionNode:
             # ★ 本帧记录快照：normal 与 D 必须来自同一份记录。
             #   记录被 call 0 整体替换时，这一帧继续用旧快照，下一帧换新的。
             self._frame_record = self._record
+            # 切段消息可能在求法向和求 D 之间到达，两者必须使用同一旋转。
+            self._frame_normal_rot_deg = self._normal_rot_deg
             normal, src_or_why = self._normal_for_frame(color_msg, depth)
             if normal is None:
                 # **法向缺失 = 不发布**。绝不回退到单位阵/竖直向下 ——
@@ -1810,6 +1815,9 @@ class PalletDetectionNode:
                 if diag.get(k) is not None}
             payload = build_payload(final, diag, self.k, latency_ms=ms,
                                     normal_source=src_or_why, normal=normal)
+            if src_or_why == 'record':
+                rotation = '/'.join(f'{v:.6f}' for v in self._frame_normal_rot_deg)
+                payload['diag'] += f',normal_rot_deg={rotation}'
             self.pub.publish(self._to_msg(payload, color_msg.header, diag=diag))
             self._last_pub_stamp = self._last_frame_stamp
             self._n_pub += 1

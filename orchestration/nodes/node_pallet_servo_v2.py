@@ -564,9 +564,8 @@ class NodePalletServoV2(BaseAction):
                                         "box_plane_height_mm": 250}, ...]}, ...]`
                           槽位里 `ref_edges` 是 **final（stage=0）** 的待伺服边；
                           `initial` 是 **initial（stage=1）** 的覆盖，没写就回落。
-                          阶段覆盖只认 ref_edges / box_plane_height_mm /
-                          e_right_bias_px / e_bottom_bias_px；mode / side /
-                          normal_rot_deg 是槽位属性，不随阶段变。
+                          阶段可覆盖参考边、箱高、误差偏置，并用 base_pitch_comp_deg
+                          指定相对标定的前倾量。normal_rot_deg 指定槽位的基准视角。
                           槽位必须从 1 连续编号；`slot` 只在当前箱型内编号。
                           服务一次传 `(slot, box_type, stage)`，激活时解析成一份
                           SlotPlan，运行路径不再自己拼参考边/偏置/箱高。
@@ -2115,10 +2114,9 @@ class NodePalletServoV2(BaseAction):
         _slot_mode_now, _ = (
             (plan.mode, plan.side) if (slot > 0 and plan is not None)
             else ("pallet", "none"))
-        self._publish_detect_mode(slot, _slot_mode_now)
-        # ★ 法向视角旋转（2026-11-03）：切到 4/5/9/10 这类"从托盘对面看"的档时，
-        #   把记录法向按配置旋转后再交给检测器；切回 1/2/3/6/7/8 时自动归零。
+        # 开启检测前下发本阶段的有效旋转，包含槽位视角和底盘俯仰补偿。
         self._publish_normal_rot(slot, plan)
+        self._publish_detect_mode(slot, _slot_mode_now)
         # ★ 诊断心跳（2026-11-06）：输入/配对/出数/拒绝一条线看全。
         self._diag_heartbeat(slot, _slot_mode_now)
 
@@ -3824,7 +3822,7 @@ class NodePalletServoV2(BaseAction):
         """按当前档位发**法向视角旋转** `[roll, pitch, yaw]`（度）。纯输出，不抛。
 
         机器人换到托盘对面后，call 0 记录在 base_link 里的法向要按
-        `R(B1←B0)` 旋转后才能用。该旋转按档配置（`SlotPlan.normal_rot_deg`）；
+        `R(B1←B0)` 旋转后才能用。`SlotPlan.normal_rot_deg` 已合成槽位视角和阶段俯仰；
         `slot <= 0` 时发全 0（未激活 / 观测期间用记录原值）。
         变了立刻发，没变每 1s 补一条（latched 的第二道保险）。
         """
@@ -4453,6 +4451,7 @@ class NodePalletServoV2(BaseAction):
             self._active_slot = 0
             self._slot_version += 1
         self._force_detect_mode_off()
+        self._publish_normal_rot(-1)
         self._cleanup_slot_service()
         self._cleanup_ros_publisher("_detect_mode_pub")
         self._detect_mode_msg = None

@@ -2162,7 +2162,7 @@ def parse_args():
     parser.add_argument(
         "--service-timeout",
         type=float,
-        default=15.0,
+        default=25.0,
         help="Seconds to wait for the shared inference service",
     )
     parser.add_argument(
@@ -2408,7 +2408,7 @@ def parse_args():
     parser.add_argument(
         "--servo-max-runtime",
         type=float,
-        default=20.0,
+        default=30.0,
         help="Maximum active servo time in seconds; 0 disables the timeout",
     )
     parser.add_argument(
