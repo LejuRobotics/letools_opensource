@@ -145,8 +145,7 @@
             "label": "compute_hold_key_points",
             "params": {
               "phase": {"source": "CUSTOM", "data_type": "string", "value": "hold"},
-              "pick_lift": {"source": "READ_BOARD", "data_type": "json", "board_key": "pick_lift"},
-              "pick": {"source": "READ_BOARD", "data_type": "json", "board_key": "pick"}
+              "pick_lift": {"source": "READ_BOARD", "data_type": "json", "board_key": "pick_lift"}
             },
             "childs": [],
             "childBoard": []

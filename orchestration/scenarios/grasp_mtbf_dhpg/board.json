@@ -15,7 +15,7 @@
       "key": "repeat_count",
       "remark": "完整抓放轮数，1为单轮，0为无限循环；修改后重新加载树",
       "type": "int",
-      "value": 1
+      "value": 0
     },
     {
       "key": "mtbf_stop_requested",
@@ -28,9 +28,9 @@
       "remark": "地图导航点 x/y 为米，theta 为度。角速度和到达角度阈值分别为弧度/秒和弧度。",
       "type": "json",
       "value": {
-        "enable": false,
-        "pick_point": {"x": 0.083, "y": -0.03, "theta": 11.0},
-        "place_point": {"x": 5.23, "y": 0.91, "theta": -169.0},
+        "enable": true,
+        "pick_point": {"x": 0.477, "y": 0.088, "theta": 5.12},
+        "place_point": {"x": 5.23, "y": 0.8, "theta": -173.0},
         "pick_options": {
           "avoid_enabled": false,
           "avoid_distance": 0.3,
@@ -110,19 +110,19 @@
       "key": "box_size",
       "remark": "箱子在BASE系下的尺寸[x,y,z]，单位米。标准搬箱模板值，按工位标定填写。",
       "type": "json",
-      "value": [0.34, 0.58, 0.26]
+      "value": [0.29, 0.39, 0.22]
     },
     {
       "key": "pick_position_offset",
       "remark": "抓取目标相对抓取Tag的位置偏置[x,y,z]，单位米。标准搬箱模板值，按工位标定填写。",
       "type": "json",
-      "value": [0.05, 0.0, 0.0]
+      "value": [-0.03, 0.0, 0.22]
     },
     {
       "key": "place_position_offset",
       "remark": "放置目标相对放置Tag的位置偏置[x,y,z]，单位米。标准搬箱模板值，按工位标定填写。",
       "type": "json",
-      "value": [-0.40, 0.0, -0.40]
+      "value": [-0.85, 0.0, -0.10]
     },
     {"key": "pick_tag_xyz", "remark": "本轮抓取目标 Tag 的 [x,y,z]，供抓取关键点计算。", "type": "json", "value": null},
     {"key": "place_tag_xyz", "remark": "本轮放置目标 Tag 的 [x,y,z]，供放置关键点计算。", "type": "json", "value": null},
@@ -143,7 +143,7 @@
       "remark": "抓取和放置观察位置的头部 yaw/pitch，单位度",
       "type": "json",
       "value": {
-        "pick": {"yaw": 0.0, "pitch": 0.0},
+        "pick": {"yaw": 0.0, "pitch": 20.0},
         "place": {"yaw": 0.0, "pitch": 0.0}
       }
     },
@@ -224,7 +224,7 @@
       "key": "hold_torso_pose",
       "remark": "持箱后的躯干位姿",
       "type": "json",
-      "value": [0.12, 0.97, 0.0, 0.0]
+      "value": [0.12, 1.20, 0.0, 0.0]
     },
     {"key": "hold_torso_duration", "remark": "持箱后躯干动作请求时长，秒", "type": "float", "value": 3.0},
     {
