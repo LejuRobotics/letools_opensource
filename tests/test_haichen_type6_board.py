@@ -1,7 +1,8 @@
-"""Native type6 board regression with real planning/JSON control flow, no hardware.
+"""Native type6 regression with a temporary board and real JSON control flow.
 
 Motion and perception leaves only record execution. Native preparation, ForEach,
 RunIfBlackboard, single-step gates and initial-servo decisions stay executable.
+The test-only board is never deployed and does not require a type6 board in the repo.
 """
 from importlib.util import find_spec, module_from_spec
 import json
@@ -19,8 +20,6 @@ from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
 pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIO = ROOT / "orchestration/scenarios/haicheng_box_internal"
-BOARD = SCENARIO / "board_type6.json"
-PICKS = [19, 20, 21, 22, 23, 24]
 PLACES = [2, 1, 4, 3, 5, 6]
 STATUS = py_trees.common.Status
 
@@ -33,10 +32,10 @@ def _local_module(name):
     return module
 
 
-def _load_board():
+def _load_board(path):
     board = py_trees.blackboard.Client(name="native_type6_board", namespace="/")
-    _load_board_into_blackboard(board, str(BOARD))
-    keys = [item["key"] for group in json.loads(BOARD.read_text()).values() for item in group]
+    _load_board_into_blackboard(board, str(path))
+    keys = [item["key"] for group in json.loads(path.read_text()).values() for item in group]
     return board, {key: board.get(key) for key in keys}
 
 
@@ -59,7 +58,58 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.chdir(ROOT)
 
 
-def test_native_cli_explicit_board_loads_type6_instead_of_scene_default(monkeypatch, tmp_path):
+@pytest.fixture
+def native_board(monkeypatch, tmp_path):
+    from orchestration.nodes.haichen_internal import CartonProfiles
+
+    monkeypatch.setattr(CartonProfiles, "_PROFILE_DIR", str(SCENARIO / "carton_profiles"))
+    monkeypatch.setattr(CartonProfiles, "_PROFILE_CACHE", {})
+    monkeypatch.setattr(CartonProfiles, "_ALIAS_CACHE", {})
+    profile = CartonProfiles.get_carton_profile("type6")
+    per_layer = profile["layout"]["boxes_per_layer"]
+    total = profile["layout"]["total_cartons"]
+    assert per_layer == 6
+    picks = list(range(total - per_layer + 1, total + 1))
+
+    # Keep a complete grouped board for the native loader and JSON macros, while
+    # choosing test control inputs explicitly instead of deploying another board.
+    data = json.loads((SCENARIO / "board.json").read_text())
+    overrides = {
+        "offline_fixture_id": ("string", "native-type6-test-only"),
+        "box_type": ("string", "type6"),
+        "top_orientation": ("string", "pose_1"),
+        "skip_top_sequence_infer": ("bool", "true"),
+        "default_sequence": ("intArr", ",".join(map(str, picks))),
+        "place_sequence": ("intArr", ",".join(map(str, PLACES))),
+        "use_wms_pick_plan": ("bool", "true"),
+        "wms_box_type": ("string", ""),
+        "wms_layer_count": ("int", "1"),
+        "wms_pick_count": ("int", "1"),
+        "depalletize_mode": ("string", "composed"),
+        "enable_dynamic_place_slot": ("bool", "true"),
+        "enable_pallet_calibration": ("bool", "true"),
+        "enable_initial_place_servo": ("bool", "true"),
+        "enable_direct_drop": ("bool", "false"),
+        "single_step_enabled": ("bool", "false"),
+        "single_step_hold_timeout_s": ("float", "25.0"),
+        "place_servo_window": ("int", "1"),
+    }
+    for entries in data.values():
+        for item in entries:
+            if item["key"] in overrides:
+                kind, value = overrides[item["key"]]
+                item.update(type=kind, value=value, defaultValue=value)
+    present = {item["key"] for entries in data.values() for item in entries}
+    data["test_inputs"] = [
+        {"key": key, "type": kind, "value": value, "defaultValue": value}
+        for key, (kind, value) in overrides.items() if key not in present
+    ]
+    path = tmp_path / "native_type6_board.json"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return SimpleNamespace(path=path, picks=picks, profile=profile)
+
+
+def test_native_cli_explicit_board_loads_type6_instead_of_scene_default(monkeypatch, tmp_path, native_board):
     from apps.test_upper_init_internal import run_carton_behavior_tree_json as entry
     from orchestration.engine.behavior_tree_controller import BehaviorTreeController
 
@@ -76,14 +126,15 @@ def test_native_cli_explicit_board_loads_type6_instead_of_scene_default(monkeypa
     monkeypatch.setattr(entry, "_install_terminal_tee", lambda: None)
     monkeypatch.setattr(entry.generic_runner, "init_logging", lambda: None)
     monkeypatch.setattr(sys, "argv", [str(ROOT / "apps/test_upper_init_internal/run_carton_behavior_tree_json.py"),
-                                     "--board", str(BOARD), "--dry-run"])
+                                     "--board", str(native_board.path), "--dry-run"])
 
     entry.main()  # Real wrapper, argument parsing and grouped-board loader.
 
     board = captured["board"]
     assert captured["tree"] == SCENARIO / "py_tree.json"
+    assert board.get("offline_fixture_id") == "native-type6-test-only"
     assert board.get("box_type") == "type6"
-    assert board.get("default_sequence") == PICKS
+    assert board.get("default_sequence") == native_board.picks
     assert board.get("place_sequence") == PLACES
     assert board.get("enable_direct_drop") is False
     assert board.get("single_step_enabled") is False
@@ -93,12 +144,7 @@ def test_native_cli_explicit_board_loads_type6_instead_of_scene_default(monkeypa
 
 
 @pytest.fixture
-def native_planner(monkeypatch):
-    from orchestration.nodes.haichen_internal import CartonProfiles
-
-    monkeypatch.setattr(CartonProfiles, "_PROFILE_DIR", str(SCENARIO / "carton_profiles"))
-    monkeypatch.setattr(CartonProfiles, "_PROFILE_CACHE", {})
-    monkeypatch.setattr(CartonProfiles, "_ALIAS_CACHE", {})
+def native_planner(monkeypatch, native_board):
     monkeypatch.setitem(sys.modules, "rospy", SimpleNamespace(
         loginfo=lambda *args: None, logwarn=lambda *args: None, logerr=lambda *args: None,
     ))
@@ -110,39 +156,40 @@ def native_planner(monkeypatch):
                         SimpleNamespace(CartonPreActionError=RuntimeError, get_top_layer_slots=no_vision))
     monkeypatch.setattr("builtins.input", lambda prompt: "")  # Simulate the original start confirmation.
     module = _local_module("orchestration.nodes.haichen_internal.carton_prepare_workflow")
-    board, values = _load_board()
+    board, values = _load_board(native_board.path)
     ctx = SimpleNamespace(main_flow_params=values, box_type=values["box_type"], hardware=None,
                           cancellation=SimpleNamespace(is_cancelled=lambda: False),
                           enable_pressure_drop_guard=False)
     return SimpleNamespace(module=module, board=board, values=values, ctx=ctx,
-                           profile=CartonProfiles.get_carton_profile("type6"))
+                           profile=native_board.profile, picks=native_board.picks)
 
 
 def test_native_prepare_uses_six_valid_type6_boxes_despite_wms_count_one(native_planner):
     rig = native_planner
-    assert rig.profile["layout"]["total_cartons"] == 24
+    assert len(rig.picks) == rig.profile["layout"]["boxes_per_layer"] == 6
     assert rig.values["skip_top_sequence_infer"] is True
     assert rig.values["wms_pick_count"] == 1
     node = rig.module.CartonPrepareWorkflow("prepare", "prepare", "", {})
     node.bind_runtime(rig.ctx)
     node.tick_once()
     assert node.status == STATUS.SUCCESS, node.feedback_message
-    assert rig.ctx.workflow_pick_sequence == PICKS
+    assert rig.ctx.workflow_pick_sequence == rig.picks
     assert rig.ctx.workflow_place_sequence == PLACES
     assert rig.ctx.workflow_pick_place_pairs == [
-        {"pick_box_index": pick, "place_box_index": place} for pick, place in zip(PICKS, PLACES)
+        {"pick_box_index": pick, "place_box_index": place} for pick, place in zip(rig.picks, PLACES)
     ]
-    assert all(1 <= box <= rig.profile["layout"]["total_cartons"] for box in PICKS)
+    assert all(1 <= box <= rig.profile["layout"]["total_cartons"] for box in rig.picks)
 
 
-def test_native_prepare_rejects_the_old_31_to_36_sequence(native_planner):
+def test_native_prepare_rejects_sequence_above_type6_capacity(native_planner):
     rig = native_planner
-    rig.ctx.main_flow_params["default_sequence"] = [31, 32, 33, 34, 35, 36]
+    total = rig.profile["layout"]["total_cartons"]
+    rig.ctx.main_flow_params["default_sequence"] = list(range(total + 1, total + 7))
     node = rig.module.CartonPrepareWorkflow("prepare", "prepare", "", {})
     node.bind_runtime(rig.ctx)
     node.tick_once()
     assert node.status == STATUS.FAILURE
-    assert "越界" in node.feedback_message and "1-24" in node.feedback_message
+    assert "越界" in node.feedback_message and f"1-{total}" in node.feedback_message
 
 
 @pytest.fixture
@@ -265,19 +312,19 @@ def test_native_json_completes_six_boxes_through_selected_release_branch(native_
     if direct_drop:
         rig.board.set("enable_direct_drop", True)
     assert _run_graph(rig) == STATUS.SUCCESS, repr(rig.failures)
-    assert rig.built_pairs == list(zip(PICKS, PLACES))
+    assert rig.built_pairs == list(zip(rig.picks, PLACES))
     releases = [(source, label) for source, kind, label, _ in rig.traces if kind == "CartonVacuumOff"]
     release_label = "turn_off_vacuum_direct_drop" if direct_drop else "turn_off_vacuum"
-    assert releases == [(source, release_label) for source in PICKS]
+    assert releases == [(source, release_label) for source in rig.picks]
     pick_moves = [source for source, kind, _, _ in rig.traces if kind == "CartonPickEeBaseTimedMove"]
-    assert pick_moves == PICKS
+    assert pick_moves == rig.picks
     place_moves = [(source, stage) for source, kind, _, stage in rig.traces if kind == "CartonPlaceArmMove"]
     assert place_moves == ([] if direct_drop else [
-        (source, stage) for source in PICKS for stage in ("default", "forward", "post_release")
+        (source, stage) for source in rig.picks for stage in ("default", "forward", "post_release")
     ])
     tails = [source for source, _, label, _ in rig.traces if label == "post_place_torso"]
-    assert tails == ([] if direct_drop else PICKS)
-    assert rig.board.get("current_carton_layer") == 4
+    assert tails == ([] if direct_drop else rig.picks)
+    assert rig.board.get("current_carton_layer") == rig.profile["layout"]["total_layers"]
     assert rig.board.get("current_carton_slot") == 6
 
 
@@ -285,7 +332,7 @@ def test_missing_direct_drop_key_reproduces_native_json_condition_failure(native
     rig = native_graph
     rig.board.unset("enable_direct_drop")
     assert _run_graph(rig) == STATUS.FAILURE
-    assert rig.built_pairs == [(19, 2)]
+    assert rig.built_pairs == [(rig.picks[0], PLACES[0])]
     assert any("enable_direct_drop" in message and "读取执行条件失败" in message
                for _, message in rig.failures), rig.failures
     assert not [row for row in rig.traces if row[1] in ("CartonPlaceArmMove", "CartonVacuumOff")]
