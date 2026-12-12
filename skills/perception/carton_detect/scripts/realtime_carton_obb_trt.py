@@ -705,9 +705,14 @@ class CameraPointProjector:
 class LockedObbTracker:
     """Keep following the initially selected carton instead of rescoring targets."""
 
-    def __init__(self, max_center_jump_px, max_depth_jump_m):
+    def __init__(
+        self, max_center_jump_px, max_depth_jump_m, *,
+        prefer_leftmost_on_acquire=False, prefer_rightmost_on_acquire=False,
+    ):
         self.max_center_jump_px = max_center_jump_px
         self.max_depth_jump_m = max_depth_jump_m
+        self.prefer_leftmost_on_acquire = prefer_leftmost_on_acquire
+        self.prefer_rightmost_on_acquire = prefer_rightmost_on_acquire
         self.last_rect = None
         self.last_depth_m = None
 
@@ -719,7 +724,12 @@ class LockedObbTracker:
         if not candidates:
             return None
         if self.last_rect is None:
-            selected = max(candidates, key=lambda item: item[3])
+            if self.prefer_leftmost_on_acquire:
+                selected = min(candidates, key=lambda item: (item[0][0][0], -item[3]))
+            elif self.prefer_rightmost_on_acquire:
+                selected = max(candidates, key=lambda item: (item[0][0][0], item[3]))
+            else:
+                selected = max(candidates, key=lambda item: item[3])
         else:
             previous_center = np.asarray(self.last_rect[0], dtype=np.float32)
             matches = []
@@ -1202,6 +1212,8 @@ class CartonObbServoService:
             return "max_linear_speed_m_s must be positive"
         if request.target_x_m <= 0.0:
             return "target_x_m must be positive"
+        if request.prefer_leftmost_on_acquire and request.prefer_rightmost_on_acquire:
+            return "Leftmost and rightmost acquisition preferences are mutually exclusive"
         if bool(getattr(request, "auto_target_x", False)):
             auto_values = (
                 request.horizontal_target_x_m,
@@ -1402,6 +1414,8 @@ class CartonObbServoService:
             tracker = LockedObbTracker(
                 args.servo_max_center_jump,
                 args.servo_max_depth_jump,
+                prefer_leftmost_on_acquire=request.prefer_leftmost_on_acquire,
+                prefer_rightmost_on_acquire=request.prefer_rightmost_on_acquire,
             )
             orientation_filter = CartonOrientationVoteFilter(
                 args.servo_orientation_vote_window,
@@ -1445,11 +1459,15 @@ class CartonObbServoService:
                         depth_m,
                         color_stamp,
                     )
+                acquiring = tracker.last_rect is None
                 selected = tracker.select(candidates)
                 debug_frame_count += 1
                 if selected is not None:
                     debug_selected_count += 1
-                if debug_frame_count == 1:
+                if debug_frame_count == 1 or (
+                    acquiring and selected is not None
+                    and (request.prefer_leftmost_on_acquire or request.prefer_rightmost_on_acquire)
+                ):
                     valid_depths = [
                         float(distance)
                         for distance in depth_readings
@@ -1467,6 +1485,10 @@ class CartonObbServoService:
                         f"obb={len(detections)} "
                         f"valid_depth={len(valid_depths)} "
                         f"candidates={len(candidates)} "
+                        f"prefer_leftmost_on_acquire={request.prefer_leftmost_on_acquire} "
+                        f"prefer_rightmost_on_acquire={request.prefer_rightmost_on_acquire} "
+                        f"candidate_x_px={[round(item[0][0][0], 1) for item in candidates]} "
+                        f"selected_x_px={None if selected is None else round(selected[0][0][0], 1)} "
                         f"depths={[round(v, 3) for v in sorted(valid_depths)]} "
                         f"prefer_top_layer={args.prefer_top_layer} "
                         f"z_margin={args.top_layer_z_margin:.3f}m "
@@ -1710,7 +1732,9 @@ class CartonObbServoService:
                 f"target_x={request.target_x_m:.3f}m, "
                 f"auto_target_x={bool(getattr(request, 'auto_target_x', False))}, "
                 f"horizontal={float(getattr(request, 'horizontal_target_x_m', 0.0)):.3f}m, "
-                f"vertical={float(getattr(request, 'vertical_target_x_m', 0.0)):.3f}m",
+                f"vertical={float(getattr(request, 'vertical_target_x_m', 0.0)):.3f}m, "
+                f"prefer_leftmost_on_acquire={request.prefer_leftmost_on_acquire}, "
+                f"prefer_rightmost_on_acquire={request.prefer_rightmost_on_acquire}",
                 flush=True,
             )
             response = self._run_servo(request)

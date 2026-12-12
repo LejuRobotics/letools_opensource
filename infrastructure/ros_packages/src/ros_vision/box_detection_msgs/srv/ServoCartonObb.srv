@@ -8,6 +8,11 @@ float32 target_x_m
 bool auto_target_x
 float32 horizontal_target_x_m
 float32 vertical_target_x_m
+
+# 为 true 时，仅首次锁定按候选框中心从左到右优先。
+bool prefer_leftmost_on_acquire
+# 为 true 时，仅首次锁定按候选框中心从右到左优先；不能与偏左同时开启。
+bool prefer_rightmost_on_acquire
 ---
 bool success
 string message
