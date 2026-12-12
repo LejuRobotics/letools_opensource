@@ -32,10 +32,9 @@ initial → nav_to_pick → pick_observe
 
 在 [board.json](board.json) 的 `head_observation_targets` 中填写 `pick` 和 `place` 的 `yaw`、`pitch`，单位为度，然后将 `enable_head_pose` 设为 `true`。默认关闭，角度留空。每轮进入对应的 Tag 检测前，`SetHeadPose` 读取黑板并提交一次目标。发送成功后进入检测，发送失败时结束本轮。
 
-## 修改相机、二维码与导航途经点
+## 修改相机、二维码与场景参数
 
-按现场修改相机参数、换用其他 ID 或尺寸的二维码、在导航途中加入途经点的完整步骤，见文档
-[10-搬箱场景-grasp_mtbf · 五、按现场修改](../../../docs/04-简单案例运行/10-搬箱场景-grasp_mtbf.md#五按现场修改)。
+场景参数核对、相机配置和二维码 ID 及尺寸的调整方法见[识别二维码搬运箱子](../../../docs/05-案例示教/05-识别二维码搬运箱子.md)。
 
 ## 关键点规则
 

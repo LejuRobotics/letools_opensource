@@ -93,7 +93,7 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 `tick 后根状态: Status.SUCCESS`，不能只看退出码（当前 dry-run 根失败也可能退出 0）。
 dry-run 只验证树能加载和执行离线分支。
 
-真机需先按 [执行命令](../../../docs/04-简单案例运行/02-执行命令.md) 准备控制器、ROS/TF、
+真机需先按[真机上运行一个动作](../../../docs/03-快速上手/03-真机上运行一个动作.md)准备控制器、ROS/TF、
 SDK、TimedCmd 及模式/焦点服务，确认底盘的 `/move_base/base_move` 和 `/move_base/check_arrived`
 可用、底盘权限可读取和切换、无其他在途任务。清空机器人四周和头/臂/躯干运动范围，核对限位并安排急停监护后，
 由测试人员运行：

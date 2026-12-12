@@ -65,7 +65,7 @@ Sequence
 TimedCmd、Arm SDK 和 LowLevel SDK manager，但初始化请求不代表环境就绪。
 **本案例阶段 1 显式设置 `prepare_arm_control=false`，`TimedArmJoint` 不切换手臂模式**：真机前需确认处于允许 TimedCmd
 接管的外部控制模式，且控制器、ROS/TF、SDK 与模式服务可用；后续 SDK 阶段的模式切换
-不能替代阶段 1 的前置条件。环境准备见 [执行命令](../../../docs/04-简单案例运行/02-执行命令.md)。
+不能替代阶段 1 的前置条件。环境准备见[真机上运行一个动作](../../../docs/03-快速上手/03-真机上运行一个动作.md)。
 
 ## 从 board 加载参数
 

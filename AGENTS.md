@@ -24,7 +24,7 @@ source infrastructure/ros_packages/devel/setup.bash   # ROS 消息包 (kuavo_msg
 export ROBOT_VERSION=62                               # 5W 轮臂版本
 ```
 
-- 子模块版本由 `scripts/kuavo_humanoid_sdk_tools/sdk_version.env` 锁定，运行 `scripts/install_sdk.sh` 安装。
+- 子模块版本由 `scripts/sdk_tools/sdk_version.env` 锁定，运行 `scripts/sdk_tools/install.sh` 安装。
 - 测试前先 `source /opt/ros/noetic/setup.bash`，否则 `adapters/hardware/leju_wheeled/tests` 整个根 collection error。
 - ROS 发行版：**Noetic**。`infrastructure/ros_packages/` 用 `catkin build` 编译；其中 `build.sh` 是 `kuavo_tf2_web_republisher` 的专用编译脚本。
 - 子模块两个，来源由 `.gitmodules` 配置：`drivers/leju/kuavo_humanoid_sdk`（gitcode，branch dev）、`LeTools-Learning`（github，branch main）。
@@ -135,7 +135,7 @@ apps/              按测试层级组织的测试脚本
 
 ## 7. 文档在哪里
 
-- `docs/` 是**公开面**，会同步上官网；每章篇目数被 `tests/test_docs_links.py:47` 的 `CHAPTER_ARTICLE_COUNTS` 硬断言锁住（合计 59 篇见 `:57`）——**新增篇章必须先改该常量**，否则 CI 红。
+- `docs/` 是**公开面**，会同步上官网。现有七章共 31 篇，首页另计。调整章目时同步更新 `tests/test_docs_links.py` 的 `CHAPTER_ARTICLE_COUNTS` 和 `tests/test_docs_structure.py` 的 `CHAPTERS`。
 - `docs_internal/` 是内部文档，不随开源产物外发（`*_internal/` 在 CI 里被 rsync 排除）。新的内部文档放这里，不会触发守卫。
 - 写含命令的讲义类文档时，遵守 `tests/test_docs_path_baseline.py` 的路径基准规则。
 
