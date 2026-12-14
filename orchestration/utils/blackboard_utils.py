@@ -38,7 +38,7 @@ def apply_flat_board_json(
     json_file_path: str,
 ) -> None:
     """
-    加载扁平 dict 格式的 board.json（如 studio_smoke_v1）。
+    加载扁平 dict 格式的 board.json。
     顶层键直接写入黑板，值为 dict/list 等原生类型。
     """
     if not os.path.exists(json_file_path):

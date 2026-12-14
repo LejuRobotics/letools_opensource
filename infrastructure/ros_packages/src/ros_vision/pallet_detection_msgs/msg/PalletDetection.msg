@@ -58,7 +58,7 @@ float32[2] size_mm
 # ⚠️ 本字段是 **T_cam_pallet 投影出来的四角**，不是独立测量 —— 它是给不想自己
 # 投影的冗余字段。契约上应当等于"把台面矩形的四个毫米角点
 # (0,0)/(W,0)/(W,H)/(0,H) 用内参 K 投到像素"的结果 ——
-# 下游 `skills/atomic/perception/pallet_servo/render.py` 的
+# 下游 `skills/perception/pallet_servo/render.py` 的
 # `_project_pallet_quad()` 干的正是这件事，可以直接对照。
 geometry_msgs/Point32[4] corners_uv
 

@@ -17,7 +17,7 @@
 ## 上游话题：`box_detection_msgs/BoxDetection`
 
 默认话题 `/box/detection`，发布者是本仓库的 `carton_obb` 包
-（算法 2026-10-15 起在 `skills/atomic/perception/carton_detect/`，与托盘那条链同构：
+（算法 2026-10-15 起在 `skills/perception/carton_detect/`，与托盘那条链同构：
 **算法进 `skills/`、ROS 壳进 `infrastructure/`**）。
 它有**四角**，正好是伺服要的东西：
 

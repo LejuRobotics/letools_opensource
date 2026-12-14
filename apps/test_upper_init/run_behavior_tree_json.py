@@ -67,7 +67,7 @@ def _load_board_into_blackboard(blackboard_client, board_path: str):
         return
 
     # 兼容两种 board 结构：
-    # 1) 扁平 dict（如 studio_smoke_v1/refactored_sdk_atomic_v1）—— 顶层键直接进黑板
+    # 1) 扁平 dict（如 instructional_case_03）—— 顶层键直接进黑板
     # 2) 分组 list（顶层是「组名 → 带 key/remark/type/value 的条目数组」）
     try:
         with open(board_path, "r", encoding="utf-8") as f:
@@ -187,9 +187,43 @@ def main():
     _ensure_sys_path(studio_root, orch_root)
     init_logging()
 
-    # 行为树节点会动态导入 kuavo_msgs 等 catkin 生成包。
+    # ROS1/ROS2 分流：本地配置 config/robot_config.yaml 的 ros_version 决定；
+    # 没有该文件时再看 --hardware-config / 场景 hardware_config.json 的 robot_type；
+    # 都没有则默认 ROS 1 原路径。配置文件由模板复制而来、不进仓库；
+    # 缺文件/缺字段/解析失败按 ROS 1。
+    _robot_cfg_path = Path(studio_root) / "config" / "robot_config.yaml"
+    _config_ros_version = 1
+    if _robot_cfg_path.is_file():
+        try:
+            import yaml as _yaml
+
+            _robot_cfg = _yaml.safe_load(_robot_cfg_path.read_text(encoding="utf-8")) or {}
+            _config_ros_version = int(_robot_cfg.get("ros_version", 1))
+        except Exception as _exc:
+            print(f"[apps] robot_config.yaml 解析失败，按 ROS 1 处理: {_exc}")
+            logger.info("[apps] robot_config.yaml 解析失败，按 ROS 1 处理: %s", _exc)
+    hw_mode = "ros1"
+    if _config_ros_version == 2:
+        hw_mode = "ros2"
+        print("[apps] robot_config.yaml: ros_version=2，走 ROS 2")
+        logger.info("[apps] robot_config.yaml: ros_version=2，走 ROS 2")
+    elif not args.dry_run and args.hardware_config and os.path.isfile(
+        os.path.abspath(args.hardware_config)
+    ):
+        try:
+            with open(os.path.abspath(args.hardware_config), "r", encoding="utf-8") as _f:
+                hw_mode = (
+                    "ros2"
+                    if json.load(_f).get("robot_type")
+                    in ("leju_wheeled_ros2", "ros2_wheeled")
+                    else "ros1"
+                )
+        except Exception:
+            hw_mode = "ros1"
+
+    # 行为树节点会动态导入 kuavo_msgs 等 catkin 生成包（仅 ROS 1 需要）。
     # 在正式入口统一补齐路径，避免要求每个节点或 Driver 各自修改 sys.path。
-    if not args.dry_run:
+    if not args.dry_run and hw_mode == "ros1":
         from core.common.ros_environment import ensure_local_ros_python_path
 
         ensure_local_ros_python_path(Path(studio_root))
@@ -307,19 +341,29 @@ def main():
             logger.info("[apps][dry-run] tick 后根状态: %s", tree.root.status)
         return
 
-    # ROS 模式：初始化节点、预热硬件、运行主循环
-    try:
-        import rospy
-    except Exception as e:
-        raise RuntimeError(f"当前环境不可用 rospy（若非 ROS 环境请使用 --dry-run）：{e}")
+    # ROS 模式：hw_mode 已在上方按场景配置判定
+    if hw_mode == "ros2":
+        # 必须先于任何 adapters.hardware 导入：跳过 ROS 1 硬件链
+        os.environ.setdefault("LEJU_HW_SKIP_ROS1", "1")
+        import rclpy
 
-    rospy.init_node(args.ros_node, log_level=rospy.INFO)
+        if not rclpy.ok():
+            rclpy.init()
+        # 日志收敛原因与 ROS 1 分支相同
+        init_logging(force=True)
+    else:
+        try:
+            import rospy
+        except Exception as e:
+            raise RuntimeError(f"当前环境不可用 rospy（若非 ROS 环境请使用 --dry-run）：{e}")
 
-    # 【重要】rospy.init_node() 会重装 root 上的 handler，清除我们的日志配置，
-    # 需立即重新收敛，否则此后到硬件初始化之间的日志不会落入 LeTools 日志文件。
-    init_logging(force=True)
+        rospy.init_node(args.ros_node, log_level=rospy.INFO)
 
-    controller.init_services()
+        # 【重要】rospy.init_node() 会重装 root 上的 handler，清除我们的日志配置，
+        # 需立即重新收敛，否则此后到硬件初始化之间的日志不会落入 LeTools 日志文件。
+        init_logging(force=True)
+
+        controller.init_services()
 
     # 预热硬件：提前触发 HardwareFactory.create + initialize，
     # 避免第一个 tick 在行为树 tick 循环内初始化阻塞 20+ 秒。
@@ -327,7 +371,14 @@ def main():
         from orchestration.shared_hardware import get_shared_hardware, set_hardware_config
 
         # 显式硬件配置优先；否则回退到场景目录的 hardware_config.json。
-        if hardware_config_path:
+        # robot_config.yaml 选择 ROS 2 且没有可用硬件配置文件时，使用 ROS 2 默认配置。
+        if hw_mode == "ros2" and not (
+            hardware_config_path and os.path.isfile(hardware_config_path)
+        ):
+            set_hardware_config({"robot_type": "leju_wheeled_ros2"})
+            print("[apps] ROS 2：使用 leju_wheeled_ros2 硬件（无需 --hardware-config）")
+            logger.info("[apps] ROS 2：使用 leju_wheeled_ros2 硬件")
+        elif hardware_config_path:
             if os.path.isfile(hardware_config_path):
                 with open(hardware_config_path, "r", encoding="utf-8") as f:
                     set_hardware_config(json.load(f))
@@ -341,6 +392,8 @@ def main():
         _hw = get_shared_hardware()
         print(f"[apps] 硬件预热完成: {type(_hw).__name__}")
         logger.info("[apps] 硬件预热完成: %s", type(_hw).__name__)
+        if hw_mode == "ros2":
+            controller.pre_tick_hook = _hw.spin_once
     except Exception as e:
         # 初始化失败后继续运行只会在首个硬件节点中重复初始化，并掩盖真正原因。
         print(f"[apps] 硬件预热失败: {e}")
@@ -362,6 +415,13 @@ def main():
             logger.error("[apps] 行为树失败原因: %s", feedback)
 
     if args.spin:
+        if hw_mode == "ros2":
+            import rclpy
+
+            logger.info("[apps] --spin: 保持节点运行（Ctrl+C 退出）")
+            while rclpy.ok():
+                _hw.spin_once(0.1)
+            return
         rospy.loginfo("[apps] --spin: 保持节点运行（Ctrl+C 退出）")
         rospy.spin()
         return

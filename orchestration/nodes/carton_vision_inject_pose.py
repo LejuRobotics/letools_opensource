@@ -12,7 +12,7 @@ from py_trees.common import Status
 
 from orchestration.nodes.base_node import BaseAction
 from orchestration.shared_hardware import get_shared_hardware
-from orchestration.nodes.carton_sequence import build_pick_summary
+from orchestration.nodes.haichen_internal.carton_sequence import build_pick_summary
 from orchestration.utils.manifest_decorators import define_manifest
 
 _DRY_RUN = os.environ.get("STUDIO_DRY_RUN", "").lower() in ("1", "true", "yes")
@@ -220,7 +220,7 @@ class CartonVisionInjectPose(BaseAction):
         # --- 5b. 写入不满垛字段（estimated_total / top_ids / pick_sequence 等） ---
         self._inject_top_carton_fields(result, data)
 
-        # --- 6. 写入完成（ArmEeTimedCmdMove.initialise() 会通过 board_key 运行时读取）---
+        # --- 6. 写入完成，下游运动节点通过 board_key 运行时读取 ---
 
         if HAS_ROSPY:
             rospy.loginfo(

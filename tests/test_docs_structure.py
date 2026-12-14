@@ -18,23 +18,18 @@ DOCS = REPO_ROOT / "docs"
 # 按 basename 匹配，两种位置实测均正确排除。
 DOCS_INTERNAL = REPO_ROOT / "docs_internal"
 
-# 章节目录名，原与飞书《16_LeTools项目文档目录方案》逐字一致；
-# 2026-10-31 收敛开源文档：「发布与贡献」移入 docs_internal/完整文档/，补充内容改为 07 章。
+# 公开文档的七个章节目录。
 CHAPTERS = (
-    "01-介绍",
+    "01-概述",
     "02-环境安装",
-    "03-接口详细文档",
-    "04-简单案例运行",
-    "05-进阶开发指南",
-    "06-常见问题FAQ",
-    "07-补充内容",
-    "08-贡献指南",
+    "03-快速上手",
+    "04-接口说明",
+    "05-案例示教",
+    "06-进阶开发",
+    "07-常见问题",
 )
 
-# docs_internal/ 应包含的 13 份文件（相对 docs_internal/ 的 POSIX 路径）。
-# 用白名单而不是「恰 13 份」计数：计数断言会误伤在该目录下新增文档
-# （2026-10-13 新增一份报告即掉到 1 failed, 28 passed）。
-# 白名单只防「既有文件被删/改名/挪走」，新增文件不再触发失败。
+# 此清单跟踪必须留在 docs_internal/ 的文件，允许新增文档。
 DOCS_INTERNAL_FILES = (
     "00-技能节点场景速查.md",
     "托盘伺服部署与跑通.md",
@@ -50,21 +45,35 @@ DOCS_INTERNAL_FILES = (
     "guides/LOGGING_COMPLETE_GUIDE.md",
     "guides/ROS_ADAPTER_BEST_PRACTICES.md",
     "guides/SDK_Integration_Guide.md",
+    "ros2/README.md",
+    "ros2_opensource/README.md",
+    "技术索引/04-skills-原子技能.md",
+    "技术索引/11-节点清单.md",
+    "文档全量书写计划.md",
+    "文档改进方案-2026-11-13.md",
+    "阶段二接口草稿核验记录.md",
 )
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("name", CHAPTERS)
 def test_chapter_directory_exists(name):
-    """8 个章节目录逐个存在且是目录。"""
+    """七个章节目录逐个存在且是目录。"""
     assert (DOCS / name).is_dir(), f"缺少章节目录 docs/{name}/"
 
 
 @pytest.mark.unit
 def test_all_chapters_present():
-    """章节目录集合恰好等于目标集合，没有漏建。"""
-    actual = {p.name for p in DOCS.iterdir() if p.is_dir() and p.name in CHAPTERS}
-    assert actual == set(CHAPTERS), f"章节目录集合不符，缺少：{set(CHAPTERS) - actual}"
+    """公开文档的编号目录与章目清单一致。"""
+    actual = {
+        path.name
+        for path in DOCS.iterdir()
+        if path.is_dir() and path.name[:2].isdigit() and path.name[2:3] == "-"
+    }
+    expected = set(CHAPTERS)
+    assert actual == expected, (
+        f"章节目录缺少 {sorted(expected - actual)}，多出 {sorted(actual - expected)}"
+    )
 
 
 @pytest.mark.unit
@@ -109,11 +118,7 @@ def test_docs_internal_moved_to_root():
     """docs_internal/ 在仓库根（与 module_internal/ 同级），受保护文件都在。"""
     assert DOCS_INTERNAL.is_dir(), "缺少仓库根 docs_internal/"
     assert not (DOCS / "docs_internal").exists(), "docs/docs_internal/ 应已移走"
-    assert not (DOCS / "00-技能节点场景速查.md").exists(), "技能节点场景速查应保留在 docs_internal/"
-    actual = {
-        p.relative_to(DOCS_INTERNAL).as_posix()
-        for p in DOCS_INTERNAL.rglob("*")
-        if p.is_file()
-    }
-    missing = set(DOCS_INTERNAL_FILES) - actual
-    assert not missing, f"docs_internal/ 缺少文件：{sorted(missing)}"
+    missing = [name for name in DOCS_INTERNAL_FILES if not (DOCS_INTERNAL / name).is_file()]
+    assert not missing, f"docs_internal/ 缺少文件：{missing}"
+    leaked = [name for name in DOCS_INTERNAL_FILES if (DOCS / name).exists()]
+    assert not leaked, f"docs/ 包含内部文件：{leaked}"

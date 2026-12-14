@@ -9,7 +9,7 @@
   （托盘被手里那个箱子挡死正是邻居路线的场景，见 `neighbor_merge_spec.md` §8.1）。
 
 邻居场景的几何（箱子摆在哪、谁是谁的邻居）与
-`skills/atomic/perception/pallet_servo/tests/test_neighbor.py` 同一套合成布局：
+`skills/perception/pallet_servo/tests/test_neighbor.py` 同一套合成布局：
 真实尺寸 530×350mm、左列长边横放、右列长边竖放。这里**只借用布局**，判据是
 节点层的（出不出数、走哪条路、reason 是什么），算法层的判据归那个文件。
 

@@ -9,8 +9,8 @@
 
 三条硬规矩（DOCS-29）：
 
-1. **读事实源，不复制事实**：节点数从 ``@define_manifest`` 装饰器数出来，技能数从
-   ``skills/atomic/refactored_sdk/*.py`` 数出来，不把 57 / 33 / 11 / 107 写进断言。
+1. **读事实源，不复制事实**：节点数从 ``@define_manifest`` 装饰器数出来，技能模块从
+   ``skills/`` 的公开领域目录读取。
 2. **不读本机绝对路径**：一律从 ``Path(__file__).resolve().parents[1]`` 起算。
 3. **期望值当前就不成立时用 ``xfail`` 标注并写明阻塞项**，不放宽断言去迁就。
 
@@ -25,25 +25,20 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOCS = REPO_ROOT / "docs"
+TECHNICAL_INDEX = Path("docs_internal") / "技术索引"
 SKILLS = REPO_ROOT / "skills"
 NODES_DIR = REPO_ROOT / "orchestration" / "nodes"
-REFACTORED_SDK_DIR = SKILLS / "atomic" / "refactored_sdk"
 MIXINS_DIR = REPO_ROOT / "adapters" / "hardware" / "leju_wheeled" / "mixins"
 
 # ---------------------------------------------------------------------------
 # 守卫 1｜E1 例外计数
 # ---------------------------------------------------------------------------
 
-# 声明 E1 规模的两篇（同源，口径必须一致）：01-04 面向读者、05-01 面向贡献者。
-E1_DOC_PATHS = (
-    "docs/01-介绍/04-系统架构与分层.md",
-    "docs/05-进阶开发指南/01-扩展总则与分层规范.md",
-)
+E1_DOC = DOCS / "06-进阶开发" / "01-系统架构与分层.md"
 
 # 计数口径（DOCS-24 定案）：**只用文件数**。扫描 ``skills/**/*.py`` 里
 # ``import adapters`` / ``from adapters``（AST 判定，注释与文档字符串里的
-# 提及不算），再按文档自己声明的「是否排除 ``*_internal/``」决定算哪个数：
-# 不排除 = 11 文件，排除 = 9 文件。
+# 提及不算），再按文档声明的范围计数。
 _E1_HEADING_RE = re.compile(r"^###\s+E1[：:]")
 _HEADING_RE = re.compile(r"^#{2,3}\s")
 _E1_SUMMARY_ROW_RE = re.compile(r"^\|\s*E1\s*\|")
@@ -53,7 +48,7 @@ _E1_SUMMARY_ROW_RE = re.compile(r"^\|\s*E1\s*\|")
 # 少认了前者就等于放着主数字不守（DOCS-30 MEDIUM 1）。
 _BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
 _FILE_COUNT_RE = re.compile(r"(\d+)\s*个?\s*文件")
-# 口径声明：文档自己写清「排除 ``*_internal/``」时按 9 文件算，没写就按 11 文件算。
+# 口径声明：文档自己写清「排除 ``*_internal/``」时按公开范围计数。
 # 要求「排除」与 ``_internal`` 出现在同一句里，避免 E1 里提到别的 ``_internal`` 路径
 # （例如表格里列了 ``haichen_internal/`` 的技能文件）被误读成口径声明。
 # 2026-10-31：公开文档不再出现 ``*_internal`` 字样，改写为「按开源发布范围统计」——
@@ -128,45 +123,39 @@ def test_e1_exception_count():
     扫描 ``skills/**/*.py`` 的 ``import adapters`` / ``from adapters``（AST 判定，
     注释与文档字符串里的提及不算）。两种口径都算得出来：
 
-    - **不排除 ``*_internal/``：11 文件**（默认口径）
-    - **排除 ``*_internal/``：9 文件**（文档须在 E1 小节里写明「排除 ``*_internal/``」）
+    - **全仓范围**（默认口径）
+    - **开源发布范围**（须在 E1 小节声明）
 
     规则：写的数字必须真等于某个口径的实测值（否则是编的）；写的是排除口径的值时，
-    文档必须把这条口径声明出来（否则读者无从复现）。两篇（``01-04`` / ``05-01``）
-    都要有声明。
+    文档必须声明该口径。
     """
     all_count = len(_adapters_importer_files(exclude_internal=False))
     excl_count = len(_adapters_importer_files(exclude_internal=True))
+    doc_path = E1_DOC.relative_to(REPO_ROOT).as_posix()
+    declarations = _e1_declarations(E1_DOC.read_text(encoding="utf-8"))
+    assert declarations, f"{doc_path}：E1 小节与小结表里都没有规模声明"
+    section_text = "\n".join(snippet for _, snippet in declarations)
+    declares_excl_caliber = bool(_E1_EXCLUDE_CALIBER_RE.search(section_text))
+    declared_any = False
     problems = []
-    for doc_path in E1_DOC_PATHS:
-        text = (REPO_ROOT / doc_path).read_text(encoding="utf-8")
-        declarations = _e1_declarations(text)
-        if not declarations:
-            problems.append(f"{doc_path}：E1 小节与小结表里都没有规模声明")
-            continue
-        section_text = "\n".join(snippet for _, snippet in declarations)
-        declares_excl_caliber = bool(_E1_EXCLUDE_CALIBER_RE.search(section_text))
-        declared_any = False
-        for lineno, snippet in declarations:
-            for declared in _declared_file_counts(snippet):
-                declared_any = True
-                if declared not in (all_count, excl_count):
-                    problems.append(
-                        f"{doc_path}:{lineno} 声明 {declared} 文件，"
-                        f"期望：{all_count} 文件（不排除 *_internal/）或 {excl_count} 文件（排除），"
-                        f"实际：{declared}；原文：{snippet.strip()}"
-                    )
-                elif declared == excl_count and not declares_excl_caliber:
-                    problems.append(
-                        f"{doc_path}:{lineno} 声明 {declared} 文件（排除 *_internal/ 口径），"
-                        f"期望：E1 小节里写明「排除 *_internal/」，实际：未声明该口径；"
-                        f"原文：{snippet.strip()}"
-                    )
-        if not declared_any:
-            problems.append(
-                f"{doc_path}：E1 小节声明存在但未给出「N 文件」数字"
-                f"（实测 {all_count} 文件，口径：不排除 *_internal/）"
-            )
+    for lineno, snippet in declarations:
+        for declared in _declared_file_counts(snippet):
+            declared_any = True
+            if declared not in (all_count, excl_count):
+                problems.append(
+                    f"{doc_path}:{lineno} 声明 {declared} 文件，"
+                    f"期望 {all_count} 文件（全仓范围）或 {excl_count} 文件（开源发布范围）。"
+                    f"原文：{snippet.strip()}"
+                )
+            elif declared == excl_count and not declares_excl_caliber:
+                problems.append(
+                    f"{doc_path}:{lineno} 声明 {declared} 文件，E1 小节须声明按开源发布范围统计。"
+                    f"原文：{snippet.strip()}"
+                )
+    if not declared_any:
+        problems.append(
+            f"{doc_path}：E1 小节声明存在但未给出「N 文件」数字（全仓实测 {all_count} 文件）。"
+        )
     assert not problems, "E1 计数与文档声明不一致：\n" + "\n".join(f"  {p}" for p in problems)
 
 
@@ -236,7 +225,7 @@ def test_no_bare_json_placeholder():
 # 守卫 4｜节点清单 ↔ @define_manifest
 # ---------------------------------------------------------------------------
 
-NODE_LIST_DOC = "docs/03-接口详细文档/11-节点清单.md"
+NODE_LIST_DOC = TECHNICAL_INDEX / "11-节点清单.md"
 
 # 篇内条目形态：``### 2.1 `ArmEeBurstTimedMove` ``
 _NODE_ENTRY_RE = re.compile(r"^###\s+(\d+\.\d+)\s+`([^`]+)`")
@@ -293,50 +282,53 @@ def test_nodes_manifest_sync():
 
 
 # ---------------------------------------------------------------------------
-# 守卫 5｜refactored_sdk 技能文件 ↔ 技能总表
+# 守卫 5｜公开领域模块 ↔ 技能总表
 # ---------------------------------------------------------------------------
 
-SKILLS_DOC = "docs/03-接口详细文档/04-skills-原子技能.md"
-SKILLS_TABLE_HEADING = "### refactored_sdk 技能总表"
-# 总表行形态：``| `arm_ee_traj_local_sdk.py` | `ArmEETrajLocalSdkSkill` | ... |``
-_SKILL_ROW_RE = re.compile(r"^\|\s*`([^`]+\.py)`\s*\|")
+SKILLS_DOC = TECHNICAL_INDEX / "04-skills-原子技能.md"
+SKILLS_TABLE_HEADINGS = {"### 常用技能与辅助模块", "### 旧版兼容模块"}
+_SKILL_ROW_RE = re.compile(r"^\|\s*`([^`]+/[^`]+\.py)`\s*\|")
 
 
-def _refactored_sdk_files():
-    """``skills/atomic/refactored_sdk/*.py``（不含 ``__init__.py``）文件名集合。"""
-    return {path.name for path in REFACTORED_SDK_DIR.glob("*.py") if path.name != "__init__.py"}
+def _public_skill_modules():
+    """技能总表覆盖公开领域直接定义的模块，感知算法包另设索引。"""
+    return {
+        path.relative_to(SKILLS).as_posix()
+        for domain in SKILLS.iterdir()
+        if domain.is_dir() and not domain.name.endswith("_internal") and not domain.name.startswith("_")
+        for path in domain.glob("*.py")
+        if path.name != "__init__.py"
+    }
 
 
 def _skills_table_rows():
-    """技能总表里被列出的 **.py 名 → 行号**；只取该小节，不误收别处的表格行。"""
+    """取得技能表列出的模块相对路径及行号。"""
     lines = (REPO_ROOT / SKILLS_DOC).read_text(encoding="utf-8").splitlines()
     rows = {}
     in_section = False
     for lineno, line in enumerate(lines, 1):
-        if line.startswith("### "):
-            in_section = line.startswith(SKILLS_TABLE_HEADING)
+        if _HEADING_RE.match(line):
+            in_section = line.strip() in SKILLS_TABLE_HEADINGS
             continue
         if not in_section:
             continue
         match = _SKILL_ROW_RE.match(line)
         if match:
+            assert match.group(1) not in rows, f"{SKILLS_DOC}:{lineno} 重复列出 {match.group(1)}"
             rows[match.group(1)] = lineno
     return rows
 
 
 @pytest.mark.unit
-def test_skills_refactored_sdk_table():
-    """技能总表列出的文件集合必须与 ``refactored_sdk/`` 实际文件集合双向相等。
-
-    没有技能类的 ``__init__.py`` 不入表，也不算源；只比文件集合，不比方法签名——
-    表格里的「Adapter 调用」「功能」两列是描述，不是可机械核对的契约。
-    """
-    files = _refactored_sdk_files()
+def test_public_skills_table():
+    """技能总表和公开领域模块集合须双向相等。"""
+    files = _public_skill_modules()
     rows = _skills_table_rows()
+    assert files and rows, "技能源码或文档总表为空"
     only_doc = sorted(set(rows) - files)
     only_src = sorted(files - set(rows))
     assert not (only_doc or only_src), (
-        f"{SKILLS_DOC} 技能总表与 {REFACTORED_SDK_DIR.relative_to(REPO_ROOT).as_posix()}/ 不一致"
+        f"{SKILLS_DOC} 技能总表与 skills/ 下的公开模块不一致"
         f"（文档 {len(rows)} 行 / 源码 {len(files)} 个文件，期望：双向差集为空）：\n"
         + "\n".join(f"  仅文档有：{name}（第 {rows[name]} 行），源码里没有这个文件" for name in only_doc)
         + "\n".join(f"  仅源码有：{name}，总表未列出" for name in only_src)
@@ -349,9 +341,7 @@ def test_skills_refactored_sdk_table():
 
 # 引用形态：`` `NN-MM-篇名` `` / `` `NN-MM` `` / `` `NN-MM-篇名.md` ``。
 # 只校验 ``NN-MM`` 编号段能在该章下解析到一个真实文件，**不**要求篇名逐字等于
-# 文件名——仓库里存在「用正文标题称呼」的写法（`` `08-01-术语表` `` 指向
-# ``01-参考资料.md``、`` `08-04-许可证` `` 指向 ``03-许可证.md``），断言篇名会产出
-# 一批假阳性，把一个干净的守卫变成噪音源。
+# 文件名，正文可以用不同措辞称呼被引用的文档。
 _XREF_RE = re.compile(r"`(\d{2})-(\d{2})(?:-([^`]*?))?`")
 
 

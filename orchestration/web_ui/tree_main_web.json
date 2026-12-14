@@ -28,7 +28,7 @@
         "inputs": []
       },
       "handleData": {
-        "description": "studio_smoke_seq",
+        "description": "simple_head_move_sequence",
         "name": "root",
         "inparams": {
           "memory": {
@@ -39,8 +39,8 @@
         }
       }
     },
-    "id": "ecd8fbed-9218-42dd-bf81-1f64064ba609",
-    "label": "studio_smoke_seq",
+    "id": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
+    "label": "simple_head_move_sequence",
     "position": {
       "x": 500,
       "y": 500
@@ -81,7 +81,7 @@
           "inputs": []
         },
         "handleData": {
-          "description": "studio_smoke_seq",
+          "description": "simple_head_move_sequence",
           "name": "root",
           "inparams": {
             "memory": {
@@ -92,8 +92,8 @@
           }
         }
       },
-      "id": "ecd8fbed-9218-42dd-bf81-1f64064ba609",
-      "label": "studio_smoke_seq",
+      "id": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
+      "label": "simple_head_move_sequence",
       "position": {
         "x": 500,
         "y": 500
@@ -108,10 +108,10 @@
       "cells": "node",
       "data": {
         "fetchData": {
-          "label": "WaitForEnter",
+          "label": "SetHeadPose",
           "shape": "CUSTOM_RECTCOMP",
           "data": {},
-          "key": "WaitForEnter",
+          "key": "SetHeadPose",
           "parentSource": [
             {
               "key": "skill",
@@ -124,36 +124,248 @@
               "level": 1
             },
             {
-              "key": "WaitForEnter",
-              "title": "按Enter继续",
+              "key": "SetHeadPose",
+              "title": "设置头部姿态",
               "level": 2
             }
           ],
           "isFillAll": true,
           "inputs": [
             {
-              "key": "message",
-              "label": "暂停时的提示信息",
+              "key": "yaw",
+              "label": "yaw（deg）。",
               "purpose": "CUSTOM",
-              "type": "string",
+              "type": "float",
               "order": 1
+            },
+            {
+              "key": "pitch",
+              "label": "pitch（deg）。",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 2
             }
           ]
         },
         "handleData": {
-          "description": "wait_enter",
-          "name": "WaitForEnter",
+          "description": "turn_head_left",
+          "name": "SetHeadPose",
           "inparams": {
-            "message": {
-              "value": "studio_smoke_v1: 按 Enter 开始冒烟",
-              "source": "CUSTOM",
-              "data_type": "string"
+            "yaw": {
+              "source": "READ_BOARD",
+              "board_key": "head_left_yaw_deg"
+            },
+            "pitch": {
+              "source": "READ_BOARD",
+              "board_key": "head_center_pitch_deg"
             }
           }
         }
       },
-      "id": "0ac5b6c8-1f79-4400-ba06-9609d782c144",
-      "label": "wait_enter",
+      "id": "60be2991-ac8c-4b5d-9bef-8fe24a3328b2",
+      "label": "turn_head_left",
+      "position": {
+        "x": -400.0,
+        "y": 650
+      },
+      "shape": "CUSTOM_RECTCOMP",
+      "size": {
+        "width": 148,
+        "height": 107
+      }
+    },
+    {
+      "cells": "node",
+      "data": {
+        "fetchData": {
+          "label": "WaitSeconds",
+          "shape": "CUSTOM_RECTCOMP",
+          "data": {},
+          "key": "WaitSeconds",
+          "parentSource": [
+            {
+              "key": "skill",
+              "title": "skill",
+              "level": 0
+            },
+            {
+              "key": "studio_smoke",
+              "title": "studio_smoke",
+              "level": 1
+            },
+            {
+              "key": "WaitSeconds",
+              "title": "等待(秒)",
+              "level": 2
+            }
+          ],
+          "isFillAll": true,
+          "inputs": [
+            {
+              "key": "duration_sec",
+              "label": "等待秒数",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 1
+            },
+            {
+              "key": "settle_time",
+              "label": "额外等待秒数，与duration_sec相加",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 2
+            }
+          ]
+        },
+        "handleData": {
+          "description": "hold_left",
+          "name": "WaitSeconds",
+          "inparams": {
+            "duration_sec": {
+              "source": "READ_BOARD",
+              "board_key": "head_hold_duration_sec"
+            }
+          }
+        }
+      },
+      "id": "1739a932-cb76-47c3-b3c1-09d600e50fc1",
+      "label": "hold_left",
+      "position": {
+        "x": -200.0,
+        "y": 650
+      },
+      "shape": "CUSTOM_RECTCOMP",
+      "size": {
+        "width": 148,
+        "height": 107
+      }
+    },
+    {
+      "cells": "node",
+      "data": {
+        "fetchData": {
+          "label": "SetHeadPose",
+          "shape": "CUSTOM_RECTCOMP",
+          "data": {},
+          "key": "SetHeadPose",
+          "parentSource": [
+            {
+              "key": "skill",
+              "title": "skill",
+              "level": 0
+            },
+            {
+              "key": "studio_smoke",
+              "title": "studio_smoke",
+              "level": 1
+            },
+            {
+              "key": "SetHeadPose",
+              "title": "设置头部姿态",
+              "level": 2
+            }
+          ],
+          "isFillAll": true,
+          "inputs": [
+            {
+              "key": "yaw",
+              "label": "yaw（deg）。",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 1
+            },
+            {
+              "key": "pitch",
+              "label": "pitch（deg）。",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 2
+            }
+          ]
+        },
+        "handleData": {
+          "description": "turn_head_right",
+          "name": "SetHeadPose",
+          "inparams": {
+            "yaw": {
+              "source": "READ_BOARD",
+              "board_key": "head_right_yaw_deg"
+            },
+            "pitch": {
+              "source": "READ_BOARD",
+              "board_key": "head_center_pitch_deg"
+            }
+          }
+        }
+      },
+      "id": "3aca6b84-7af6-4dc8-8e1d-b34b0891202c",
+      "label": "turn_head_right",
+      "position": {
+        "x": 0.0,
+        "y": 650
+      },
+      "shape": "CUSTOM_RECTCOMP",
+      "size": {
+        "width": 148,
+        "height": 107
+      }
+    },
+    {
+      "cells": "node",
+      "data": {
+        "fetchData": {
+          "label": "WaitSeconds",
+          "shape": "CUSTOM_RECTCOMP",
+          "data": {},
+          "key": "WaitSeconds",
+          "parentSource": [
+            {
+              "key": "skill",
+              "title": "skill",
+              "level": 0
+            },
+            {
+              "key": "studio_smoke",
+              "title": "studio_smoke",
+              "level": 1
+            },
+            {
+              "key": "WaitSeconds",
+              "title": "等待(秒)",
+              "level": 2
+            }
+          ],
+          "isFillAll": true,
+          "inputs": [
+            {
+              "key": "duration_sec",
+              "label": "等待秒数",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 1
+            },
+            {
+              "key": "settle_time",
+              "label": "额外等待秒数，与duration_sec相加",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 2
+            }
+          ]
+        },
+        "handleData": {
+          "description": "hold_right",
+          "name": "WaitSeconds",
+          "inparams": {
+            "duration_sec": {
+              "source": "READ_BOARD",
+              "board_key": "head_hold_duration_sec"
+            }
+          }
+        }
+      },
+      "id": "b112b0c0-86de-499a-8409-529e86b42b04",
+      "label": "hold_right",
       "position": {
         "x": 200.0,
         "y": 650
@@ -168,10 +380,10 @@
       "cells": "node",
       "data": {
         "fetchData": {
-          "label": "ChassisShortMove",
+          "label": "SetHeadPose",
           "shape": "CUSTOM_RECTCOMP",
           "data": {},
-          "key": "ChassisShortMove",
+          "key": "SetHeadPose",
           "parentSource": [
             {
               "key": "skill",
@@ -184,72 +396,46 @@
               "level": 1
             },
             {
-              "key": "ChassisShortMove",
-              "title": "底盘短动",
+              "key": "SetHeadPose",
+              "title": "设置头部姿态",
               "level": 2
             }
           ],
           "isFillAll": true,
           "inputs": [
             {
-              "key": "vx",
-              "label": "m/s",
+              "key": "yaw",
+              "label": "yaw（deg）。",
               "purpose": "CUSTOM",
               "type": "float",
               "order": 1
             },
             {
-              "key": "vy",
-              "label": "m/s",
+              "key": "pitch",
+              "label": "pitch（deg）。",
               "purpose": "CUSTOM",
               "type": "float",
               "order": 2
-            },
-            {
-              "key": "vyaw",
-              "label": "rad/s",
-              "purpose": "CUSTOM",
-              "type": "float",
-              "order": 3
-            },
-            {
-              "key": "duration_sec",
-              "label": "秒",
-              "purpose": "CUSTOM",
-              "type": "float",
-              "order": 4
             }
           ]
         },
         "handleData": {
-          "description": "chassis_short",
-          "name": "ChassisShortMove",
+          "description": "return_head_to_center_after_yaw",
+          "name": "SetHeadPose",
           "inparams": {
-            "vx": {
-              "value": "0.15",
-              "source": "CUSTOM",
-              "data_type": "float"
+            "yaw": {
+              "source": "READ_BOARD",
+              "board_key": "head_center_yaw_deg"
             },
-            "vy": {
-              "value": "0.0",
-              "source": "CUSTOM",
-              "data_type": "float"
-            },
-            "vyaw": {
-              "value": "0.0",
-              "source": "CUSTOM",
-              "data_type": "float"
-            },
-            "duration_sec": {
-              "value": "2.0",
-              "source": "CUSTOM",
-              "data_type": "float"
+            "pitch": {
+              "source": "READ_BOARD",
+              "board_key": "head_center_pitch_deg"
             }
           }
         }
       },
-      "id": "987d54d8-bdc3-4f45-b68c-4f4b27ab7a0b",
-      "label": "chassis_short",
+      "id": "5ee4f9ad-b700-4fa6-9c5e-34757f0ba42b",
+      "label": "return_head_to_center_after_yaw",
       "position": {
         "x": 400.0,
         "y": 650
@@ -264,10 +450,10 @@
       "cells": "node",
       "data": {
         "fetchData": {
-          "label": "MoveHead",
+          "label": "SetHeadPose",
           "shape": "CUSTOM_RECTCOMP",
           "data": {},
-          "key": "MoveHead",
+          "key": "SetHeadPose",
           "parentSource": [
             {
               "key": "skill",
@@ -280,88 +466,46 @@
               "level": 1
             },
             {
-              "key": "MoveHead",
-              "title": "控制头部移动",
+              "key": "SetHeadPose",
+              "title": "设置头部姿态",
               "level": 2
             }
           ],
           "isFillAll": true,
           "inputs": [
             {
-              "key": "mode",
-              "label": "manual / from_board / smoke",
+              "key": "yaw",
+              "label": "yaw（deg）。",
               "purpose": "CUSTOM",
-              "type": "string",
+              "type": "float",
               "order": 1
             },
             {
-              "key": "yaw_rad",
-              "label": "smoke 模式 yaw（弧度）",
+              "key": "pitch",
+              "label": "pitch（deg）。",
               "purpose": "CUSTOM",
               "type": "float",
               "order": 2
-            },
-            {
-              "key": "pitch_rad",
-              "label": "smoke 模式 pitch（弧度）",
-              "purpose": "CUSTOM",
-              "type": "float",
-              "order": 3
-            },
-            {
-              "key": "count",
-              "label": "重复计数",
-              "purpose": "CUSTOM",
-              "type": "int",
-              "order": 4
-            },
-            {
-              "key": "head_event_timeout",
-              "label": "ms",
-              "purpose": "CUSTOM",
-              "type": "int",
-              "order": 5
-            },
-            {
-              "key": "head_search_yaws",
-              "label": "manual 模式",
-              "purpose": "CUSTOM",
-              "type": "string",
-              "order": 6
-            },
-            {
-              "key": "head_search_pitchs",
-              "label": "manual 模式",
-              "purpose": "CUSTOM",
-              "type": "string",
-              "order": 7
             }
           ]
         },
         "handleData": {
-          "description": "move_head_smoke",
-          "name": "MoveHead",
+          "description": "look_up",
+          "name": "SetHeadPose",
           "inparams": {
-            "mode": {
-              "value": "smoke",
-              "source": "CUSTOM",
-              "data_type": "string"
+            "yaw": {
+              "source": "READ_BOARD",
+              "board_key": "head_center_yaw_deg"
             },
-            "yaw_rad": {
-              "value": "0.2",
-              "source": "CUSTOM",
-              "data_type": "float"
-            },
-            "pitch_rad": {
-              "value": "0.1",
-              "source": "CUSTOM",
-              "data_type": "float"
+            "pitch": {
+              "source": "READ_BOARD",
+              "board_key": "head_up_pitch_deg"
             }
           }
         }
       },
-      "id": "71e90b17-15bb-4140-9883-0b11c7731db5",
-      "label": "move_head_smoke",
+      "id": "e2b36cc9-0473-4f84-8b16-44bfef517a2b",
+      "label": "look_up",
       "position": {
         "x": 600.0,
         "y": 650
@@ -376,10 +520,10 @@
       "cells": "node",
       "data": {
         "fetchData": {
-          "label": "MoveArmBaseJointTrajectories",
+          "label": "WaitSeconds",
           "shape": "CUSTOM_RECTCOMP",
           "data": {},
-          "key": "MoveArmBaseJointTrajectories",
+          "key": "WaitSeconds",
           "parentSource": [
             {
               "key": "skill",
@@ -392,38 +536,250 @@
               "level": 1
             },
             {
-              "key": "MoveArmBaseJointTrajectories",
-              "title": "手臂关节轨迹运动",
+              "key": "WaitSeconds",
+              "title": "等待(秒)",
               "level": 2
             }
           ],
           "isFillAll": true,
           "inputs": [
             {
-              "key": "use_board_trajectory",
-              "label": "true 时用黑板末帧走 arm_control",
+              "key": "duration_sec",
+              "label": "等待秒数",
               "purpose": "CUSTOM",
-              "type": "string",
+              "type": "float",
               "order": 1
+            },
+            {
+              "key": "settle_time",
+              "label": "额外等待秒数，与duration_sec相加",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 2
             }
           ]
         },
         "handleData": {
-          "description": "arm_smoke",
-          "name": "MoveArmBaseJointTrajectories",
+          "description": "hold_up",
+          "name": "WaitSeconds",
           "inparams": {
-            "use_board_trajectory": {
-              "value": "true",
-              "source": "CUSTOM",
-              "data_type": "string"
+            "duration_sec": {
+              "source": "READ_BOARD",
+              "board_key": "head_hold_duration_sec"
             }
           }
         }
       },
-      "id": "57628bb3-afde-4511-a9ba-d25b2d06d8ee",
-      "label": "arm_smoke",
+      "id": "503f3bb8-6b6f-49e5-b539-8a7285cab792",
+      "label": "hold_up",
       "position": {
         "x": 800.0,
+        "y": 650
+      },
+      "shape": "CUSTOM_RECTCOMP",
+      "size": {
+        "width": 148,
+        "height": 107
+      }
+    },
+    {
+      "cells": "node",
+      "data": {
+        "fetchData": {
+          "label": "SetHeadPose",
+          "shape": "CUSTOM_RECTCOMP",
+          "data": {},
+          "key": "SetHeadPose",
+          "parentSource": [
+            {
+              "key": "skill",
+              "title": "skill",
+              "level": 0
+            },
+            {
+              "key": "studio_smoke",
+              "title": "studio_smoke",
+              "level": 1
+            },
+            {
+              "key": "SetHeadPose",
+              "title": "设置头部姿态",
+              "level": 2
+            }
+          ],
+          "isFillAll": true,
+          "inputs": [
+            {
+              "key": "yaw",
+              "label": "yaw（deg）。",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 1
+            },
+            {
+              "key": "pitch",
+              "label": "pitch（deg）。",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 2
+            }
+          ]
+        },
+        "handleData": {
+          "description": "look_down",
+          "name": "SetHeadPose",
+          "inparams": {
+            "yaw": {
+              "source": "READ_BOARD",
+              "board_key": "head_center_yaw_deg"
+            },
+            "pitch": {
+              "source": "READ_BOARD",
+              "board_key": "head_down_pitch_deg"
+            }
+          }
+        }
+      },
+      "id": "37e5503a-87fb-4e89-99bb-fae4df1c24bd",
+      "label": "look_down",
+      "position": {
+        "x": 1000.0,
+        "y": 650
+      },
+      "shape": "CUSTOM_RECTCOMP",
+      "size": {
+        "width": 148,
+        "height": 107
+      }
+    },
+    {
+      "cells": "node",
+      "data": {
+        "fetchData": {
+          "label": "WaitSeconds",
+          "shape": "CUSTOM_RECTCOMP",
+          "data": {},
+          "key": "WaitSeconds",
+          "parentSource": [
+            {
+              "key": "skill",
+              "title": "skill",
+              "level": 0
+            },
+            {
+              "key": "studio_smoke",
+              "title": "studio_smoke",
+              "level": 1
+            },
+            {
+              "key": "WaitSeconds",
+              "title": "等待(秒)",
+              "level": 2
+            }
+          ],
+          "isFillAll": true,
+          "inputs": [
+            {
+              "key": "duration_sec",
+              "label": "等待秒数",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 1
+            },
+            {
+              "key": "settle_time",
+              "label": "额外等待秒数，与duration_sec相加",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 2
+            }
+          ]
+        },
+        "handleData": {
+          "description": "hold_down",
+          "name": "WaitSeconds",
+          "inparams": {
+            "duration_sec": {
+              "source": "READ_BOARD",
+              "board_key": "head_hold_duration_sec"
+            }
+          }
+        }
+      },
+      "id": "018f4577-d220-42ee-a079-a49b7c05215a",
+      "label": "hold_down",
+      "position": {
+        "x": 1200.0,
+        "y": 650
+      },
+      "shape": "CUSTOM_RECTCOMP",
+      "size": {
+        "width": 148,
+        "height": 107
+      }
+    },
+    {
+      "cells": "node",
+      "data": {
+        "fetchData": {
+          "label": "SetHeadPose",
+          "shape": "CUSTOM_RECTCOMP",
+          "data": {},
+          "key": "SetHeadPose",
+          "parentSource": [
+            {
+              "key": "skill",
+              "title": "skill",
+              "level": 0
+            },
+            {
+              "key": "studio_smoke",
+              "title": "studio_smoke",
+              "level": 1
+            },
+            {
+              "key": "SetHeadPose",
+              "title": "设置头部姿态",
+              "level": 2
+            }
+          ],
+          "isFillAll": true,
+          "inputs": [
+            {
+              "key": "yaw",
+              "label": "yaw（deg）。",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 1
+            },
+            {
+              "key": "pitch",
+              "label": "pitch（deg）。",
+              "purpose": "CUSTOM",
+              "type": "float",
+              "order": 2
+            }
+          ]
+        },
+        "handleData": {
+          "description": "return_head_to_center_after_pitch",
+          "name": "SetHeadPose",
+          "inparams": {
+            "yaw": {
+              "source": "READ_BOARD",
+              "board_key": "head_center_yaw_deg"
+            },
+            "pitch": {
+              "source": "READ_BOARD",
+              "board_key": "head_center_pitch_deg"
+            }
+          }
+        }
+      },
+      "id": "48b38cd0-a4af-47dd-926f-895f1fa5e440",
+      "label": "return_head_to_center_after_pitch",
+      "position": {
+        "x": 1400.0,
         "y": 650
       },
       "shape": "CUSTOM_RECTCOMP",
@@ -437,14 +793,14 @@
     {
       "cells": "edge",
       "data": {},
-      "id": "479b17c4-794b-480f-9fe1-cf86db01833e",
+      "id": "ae258977-ab92-465d-832a-d40a2d93f05d",
       "label": null,
       "source": {
-        "cell": "ecd8fbed-9218-42dd-bf81-1f64064ba609",
+        "cell": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
         "port": "bottom"
       },
       "target": {
-        "cell": "0ac5b6c8-1f79-4400-ba06-9609d782c144",
+        "cell": "60be2991-ac8c-4b5d-9bef-8fe24a3328b2",
         "port": "top"
       },
       "tools": {
@@ -454,14 +810,14 @@
     {
       "cells": "edge",
       "data": {},
-      "id": "74e03eef-d52f-4b1f-bd4f-a11607e8a3cf",
+      "id": "9e325f07-d627-42bc-a951-dc8abf30a27e",
       "label": null,
       "source": {
-        "cell": "ecd8fbed-9218-42dd-bf81-1f64064ba609",
+        "cell": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
         "port": "bottom"
       },
       "target": {
-        "cell": "987d54d8-bdc3-4f45-b68c-4f4b27ab7a0b",
+        "cell": "1739a932-cb76-47c3-b3c1-09d600e50fc1",
         "port": "top"
       },
       "tools": {
@@ -471,14 +827,14 @@
     {
       "cells": "edge",
       "data": {},
-      "id": "aff8e9f2-dcce-4f2d-83fd-1e0d50f06c89",
+      "id": "7bbb94c2-5278-442f-ba8e-cdbd03cf3e5a",
       "label": null,
       "source": {
-        "cell": "ecd8fbed-9218-42dd-bf81-1f64064ba609",
+        "cell": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
         "port": "bottom"
       },
       "target": {
-        "cell": "71e90b17-15bb-4140-9883-0b11c7731db5",
+        "cell": "3aca6b84-7af6-4dc8-8e1d-b34b0891202c",
         "port": "top"
       },
       "tools": {
@@ -488,14 +844,116 @@
     {
       "cells": "edge",
       "data": {},
-      "id": "81b40ca8-d4ef-4e0d-a4b5-0895d7730d8c",
+      "id": "187d2692-0290-43fe-a045-b168ada8c5d5",
       "label": null,
       "source": {
-        "cell": "ecd8fbed-9218-42dd-bf81-1f64064ba609",
+        "cell": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
         "port": "bottom"
       },
       "target": {
-        "cell": "57628bb3-afde-4511-a9ba-d25b2d06d8ee",
+        "cell": "b112b0c0-86de-499a-8409-529e86b42b04",
+        "port": "top"
+      },
+      "tools": {
+        "items": []
+      }
+    },
+    {
+      "cells": "edge",
+      "data": {},
+      "id": "ce4caf66-69f3-40dd-bf3d-c7e77c586f6d",
+      "label": null,
+      "source": {
+        "cell": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
+        "port": "bottom"
+      },
+      "target": {
+        "cell": "5ee4f9ad-b700-4fa6-9c5e-34757f0ba42b",
+        "port": "top"
+      },
+      "tools": {
+        "items": []
+      }
+    },
+    {
+      "cells": "edge",
+      "data": {},
+      "id": "e2937855-ee3c-4d47-83e0-9d9f209e7d0b",
+      "label": null,
+      "source": {
+        "cell": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
+        "port": "bottom"
+      },
+      "target": {
+        "cell": "e2b36cc9-0473-4f84-8b16-44bfef517a2b",
+        "port": "top"
+      },
+      "tools": {
+        "items": []
+      }
+    },
+    {
+      "cells": "edge",
+      "data": {},
+      "id": "0f5492d7-4c32-45b4-a67a-4183d1abb897",
+      "label": null,
+      "source": {
+        "cell": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
+        "port": "bottom"
+      },
+      "target": {
+        "cell": "503f3bb8-6b6f-49e5-b539-8a7285cab792",
+        "port": "top"
+      },
+      "tools": {
+        "items": []
+      }
+    },
+    {
+      "cells": "edge",
+      "data": {},
+      "id": "09a3fe04-b673-49e5-be22-8ad601acefb1",
+      "label": null,
+      "source": {
+        "cell": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
+        "port": "bottom"
+      },
+      "target": {
+        "cell": "37e5503a-87fb-4e89-99bb-fae4df1c24bd",
+        "port": "top"
+      },
+      "tools": {
+        "items": []
+      }
+    },
+    {
+      "cells": "edge",
+      "data": {},
+      "id": "98d50002-4c4f-4aca-adbd-e4e55c220f48",
+      "label": null,
+      "source": {
+        "cell": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
+        "port": "bottom"
+      },
+      "target": {
+        "cell": "018f4577-d220-42ee-a079-a49b7c05215a",
+        "port": "top"
+      },
+      "tools": {
+        "items": []
+      }
+    },
+    {
+      "cells": "edge",
+      "data": {},
+      "id": "5c470b10-e702-4650-bd12-971dad0725f3",
+      "label": null,
+      "source": {
+        "cell": "fa79ddc5-84ec-4ba5-b108-681ffc5670e9",
+        "port": "bottom"
+      },
+      "target": {
+        "cell": "48b38cd0-a4af-47dd-926f-895f1fa5e440",
         "port": "top"
       },
       "tools": {

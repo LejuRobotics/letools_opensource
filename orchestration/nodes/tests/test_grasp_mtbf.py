@@ -134,7 +134,7 @@ def test_complete_tree_dry_run_uses_all_eight_updated_command_groups(repeat_coun
         from apps.test_upper_init.run_behavior_tree_json import _load_board_into_blackboard
         import orchestration.engine.py_trees_compat
         from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
-        from skills.atomic.refactored_sdk.multi_timed_command import MultiTimedCommandSkill
+        from skills.atomic.refactored_sdk.timed_multi_command import TimedMultiCommandSkill
 
         scenario = Path('orchestration/scenarios/grasp_mtbf')
         board = Client(name='tree_test', namespace='/')
@@ -148,20 +148,20 @@ def test_complete_tree_dry_run_uses_all_eight_updated_command_groups(repeat_coun
         }
         for phase, keys in stages.items():
             children = subtrees[f'{phase}_one.json']['tree']['childs']
-            moves = [node for node in children if node['name'] == 'MultiTimedCommandMove']
+            moves = [node for node in children if node['name'] == 'TimedMultiCommand']
             assert [node['params']['commands']['board_key'] for node in moves] == keys
         assert board.get('fallback_to_virtual') is False
         assert board.get('require_fresh_tag') is True
 
         submitted = []
-        original = MultiTimedCommandSkill.on_initialize
+        original = TimedMultiCommandSkill.on_initialize
         def record(skill, params):
             result = original(skill, params)
-            submitted.append(copy.deepcopy(skill.commands))
+            submitted.append(copy.deepcopy(skill._commands))
             return result
 
         with patch('orchestration.shared_hardware.get_shared_hardware', side_effect=AssertionError('unexpected hardware access')), \
-             patch.object(MultiTimedCommandSkill, 'on_initialize', record):
+             patch.object(TimedMultiCommandSkill, 'on_initialize', record):
             factory = BehaviorTreeFactory(board, enable_parallel_loading=False,
                 subtree_json_path=str(scenario / 'py_tree_child.json'))
             tree = factory.load_tree_from_json(str(scenario / 'py_tree.json'))
@@ -177,13 +177,12 @@ def test_complete_tree_dry_run_uses_all_eight_updated_command_groups(repeat_coun
 
         assert tree.root.status == Status.SUCCESS, tree.root.status
         leaves = [node for node in tree.root.iterate() if not node.children]
-        moves = [node for node in leaves if node.__class__.__name__ == 'MultiTimedCommandMove']
+        moves = [node for node in leaves if node.__class__.__name__ == 'TimedMultiCommand']
         assert len(moves) == 11
         assert len(submitted) == 11 * repeat_count
         for node, commands in zip(moves * repeat_count, submitted):
             key = node.params['commands__board_key']
             assert node.status == Status.SUCCESS, (node.label, node.feedback_message)
-            assert not node._error, node._error
             expected = board.get(key)
             assert [c['cmd_vec'] for c in commands] == [c['cmd_vec'] for c in expected], key
             assert all(c['desire_time'] == board.get(f'{key}_duration') for c in commands), key
@@ -210,10 +209,11 @@ def test_detection_timeout_stops_tree_before_phase_motion(board, monkeypatch, ph
     import orchestration.engine.py_trees_compat
     from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
     from orchestration.nodes.chassis_navigation_move import ChassisNavigationMove
-    from orchestration.nodes.multi_timed_command_move import MultiTimedCommandMove
+    from orchestration.nodes.timed_multi_command import TimedMultiCommand
     from orchestration.nodes.node_wait_for_blackboard import NodeWaitForBlackboard
 
     monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
+    monkeypatch.setattr("orchestration.nodes.wait_seconds._DRY_RUN", True)
     board.set("repeat_count", 3)
     hardware = MagicMock()
     hardware.perception.get_tag_detections.return_value = []
@@ -227,11 +227,8 @@ def test_detection_timeout_stops_tree_before_phase_motion(board, monkeypatch, ph
         assert wait._require_fresh_tag is True
         assert wait.parent.children[0] is wait
 
-    def skip_motion(node):
-        node._error = ""
-
-    with patch.object(MultiTimedCommandMove, "initialise", skip_motion), \
-         patch.object(MultiTimedCommandMove, "update", return_value=Status.SUCCESS), \
+    with patch.object(TimedMultiCommand, "initialise"), \
+         patch.object(TimedMultiCommand, "update", return_value=Status.SUCCESS), \
          patch.object(ChassisNavigationMove, "initialise"), \
          patch.object(ChassisNavigationMove, "update", return_value=Status.SUCCESS), \
          patch("orchestration.nodes.node_percep.get_shared_hardware", return_value=hardware), \
@@ -262,7 +259,7 @@ def test_detection_timeout_stops_tree_before_phase_motion(board, monkeypatch, ph
             label = getattr(node, "label", node.name)
             if label in [f"compute_{phase}_key_points", f"{phase}_one"]:
                 assert node.status == Status.INVALID
-            if isinstance(node, MultiTimedCommandMove) and node.params.get("commands__board_key") in _STAGES[phase]:
+            if isinstance(node, TimedMultiCommand) and node.params.get("commands__board_key") in _STAGES[phase]:
                 assert node.status == Status.INVALID
         assert f"/latest_tag_{1 if phase == 'pick' else 2}_xyz" not in Blackboard.storage
         assert tree.root.iterations == 0
@@ -276,24 +273,30 @@ def test_complete_rounds_refresh_tags_and_obey_stop_boundaries(board, monkeypatc
     from core.domain.result import Result
     import orchestration.engine.py_trees_compat
     from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
-    import orchestration.nodes.multi_timed_command_move as motion
+    import orchestration.nodes.timed_multi_command as motion
     from orchestration.nodes.chassis_navigation_move import ChassisNavigationMove
     from orchestration.nodes.node_wait_for_blackboard import NodeWaitForBlackboard
 
     monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
-    monkeypatch.setattr(motion, "_DRY_RUN", False)
+    monkeypatch.setattr("orchestration.nodes.wait_seconds._DRY_RUN", False)
     board.set("repeat_count", 3)
     board.set("mtbf_stop_requested", stop_at == "before")
+    enable_head_pose = stop_at == "none"
+    head_targets = {"pick": {"yaw": -7.0, "pitch": 11.0}, "place": {"yaw": 8.0, "pitch": 13.0}}
+    board.set("enable_head_pose", enable_head_pose)
+    board.set("head_observation_targets", head_targets)
     hardware = MagicMock()
+    hardware.set_head_pose.return_value = Result.ok()
     hardware.set_arm_control_mode.return_value = Result.ok()
     hardware.set_focus_ee.return_value = Result.ok()
     hardware.set_focus_z.return_value = Result.ok()
     monkeypatch.setattr(motion, "get_shared_hardware", lambda: hardware)
+    monkeypatch.setattr("orchestration.nodes.set_head_pose.get_shared_hardware", lambda: hardware)
     monkeypatch.setattr("orchestration.nodes.node_percep.get_shared_hardware", lambda: hardware)
     monkeypatch.setattr("orchestration.shared_hardware.get_shared_hardware",
                         lambda: pytest.fail("unexpected real hardware access"))
-    monkeypatch.setattr("skills.atomic.refactored_sdk.multi_timed_command.time.sleep", lambda _: None)
     clock = {"now": 100.0}
+    monkeypatch.setattr("time.time", lambda: clock["now"])
     monkeypatch.setattr("orchestration.nodes.node_wait_for_blackboard._tag_time", lambda: clock["now"])
     monkeypatch.setattr("orchestration.nodes.node_wait_for_blackboard.time.monotonic", lambda: clock["now"])
 
@@ -318,6 +321,8 @@ def test_complete_rounds_refresh_tags_and_obey_stop_boundaries(board, monkeypatc
         phase = next((phase for phase, wait in waits.items() if wait.status == Status.RUNNING), None)
         if phase is None:
             return []
+        if enable_head_pose:
+            assert hardware.set_head_pose.call_args.kwargs == head_targets[phase]
         round_number = tree.root.iterations + 1
         key = (round_number, phase)
         attempts[key] = attempts.get(key, 0) + 1
@@ -334,21 +339,21 @@ def test_complete_rounds_refresh_tags_and_obey_stop_boundaries(board, monkeypatc
 
     hardware.perception.get_tag_detections.side_effect = detect
     initialized = []
-    original = motion.MultiTimedCommandMove.initialise
+    original = motion.TimedMultiCommand.initialise
 
     def record(node):
         original(node)
-        assert not node._error, node.feedback_message
-        initialized.append((node.params["commands__board_key"], copy.deepcopy(node._skill.commands)))
+        assert node._result is None, node.feedback_message
+        initialized.append((node.params["commands__board_key"], copy.deepcopy(node._skill._commands)))
 
-    monkeypatch.setattr(motion.MultiTimedCommandMove, "initialise", record)
+    monkeypatch.setattr(motion.TimedMultiCommand, "initialise", record)
 
     def send(**kwargs):
-        if stop_at == "failure_second" and hardware.send_timed_multi_commands.call_count == 12:
+        if stop_at == "failure_second" and hardware.timed_multi_command.call_count == 12:
             return Result.fail("second round motion failed")
         return Result.ok()
 
-    hardware.send_timed_multi_commands.side_effect = send
+    hardware.timed_multi_command.side_effect = send
     for _ in range(200):
         clock["now"] += 1.0
         tree.tick()
@@ -366,9 +371,16 @@ def test_complete_rounds_refresh_tags_and_obey_stop_boundaries(board, monkeypatc
     actual_keys = [key for key, _ in initialized]
     assert actual_keys == expected_keys * expected_rounds + (["initial"] if stop_at == "failure_second" else [])
     assert navigation == ["pick_point", "place_point"] * expected_rounds
-    assert hardware.send_timed_multi_commands.call_count == len(initialized)
+    expected_head_targets = [head_targets[phase] for phase in ("pick", "place")] * expected_rounds
+    assert [call.kwargs for call in hardware.set_head_pose.call_args_list] == (
+        expected_head_targets if enable_head_pose else []
+    )
+    assert hardware.timed_multi_command.call_count == len(initialized)
     assert hardware.set_arm_control_mode.call_count == len(initialized)
     assert all(call.args == (2,) for call in hardware.set_arm_control_mode.call_args_list)
+    for focus in (hardware.set_focus_ee, hardware.set_focus_z):
+        assert focus.call_count == len(initialized)
+        assert all(call.args == (board.get("focus_ee"),) for call in focus.call_args_list)
     for number in range(expected_rounds):
         for key, commands in initialized[number * 11:(number + 1) * 11]:
             if key in _STAGES["pick"] + _STAGES["place"]:

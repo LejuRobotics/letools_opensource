@@ -4,11 +4,20 @@
 每次检测到目标 tag,自增对应 version(用于其他节点判断"tag 更新过")。
 """
 import os
+from time import monotonic
+from typing import List, Set
+
 import py_trees
 from py_trees.common import Status
 
+from core.common.logger import get_logger
+from core.domain.perception import TagDetection
 from orchestration.nodes.base_node import BaseAction
 from orchestration.shared_hardware import get_shared_hardware
+
+
+logger = get_logger(__name__)
+_DETECTION_LOG_INTERVAL_SEC = 1.0
 
 
 def _is_dry_run() -> bool:
@@ -20,13 +29,15 @@ class NodePercep(BaseAction):
 
     - dry-run:SUCCESS(不调硬件)
     - 进入节点 start()，离开节点 stop()；检测停止时保留相机。
-    - 非 dry-run:每 tick 拉取一次 tag detections,匹配 → 写黑板 + version++ → RUNNING
+    - 非 dry-run:每 tick 拉取一次检测结果，更新所有命中的 ID，然后返回 RUNNING。
     """
 
     def __init__(self, name, label, namespace, params):
         super(NodePercep, self).__init__(name, label, namespace, params)
         self._perception = None
         self._start_error = ""
+        self._logged_tag_ids: Set[int] = set()
+        self._next_detection_log_at = 0.0
         # 注册黑板 key(对每个 tag_id) + 初始化 version=0
         for tag_id in self.params.get("tag_ids", []):
             self.global_blackboard.register_key(
@@ -40,10 +51,12 @@ class NodePercep(BaseAction):
             # 初始 version=0,保证 getattr 不 KeyError
             setattr(self.global_blackboard, f"latest_tag_{tag_id}_version", 0)
 
-    def initialise(self):
+    def initialise(self) -> None:
         self.feedback_message = "percep scanning"
         self._perception = None
         self._start_error = ""
+        self._logged_tag_ids.clear()
+        self._next_detection_log_at = 0.0
         if _is_dry_run() or self.params.get("use_virtual_tag", False):
             return
         try:
@@ -65,7 +78,7 @@ class NodePercep(BaseAction):
                 self.feedback_message = f"AprilTag 停止失败: {result.message}"
             self._perception = None
 
-    def update(self):
+    def update(self) -> Status:
         if _is_dry_run():
             return Status.SUCCESS
 
@@ -77,16 +90,48 @@ class NodePercep(BaseAction):
         if self._start_error or self._perception is None:
             return Status.FAILURE
         detections = self._perception.get_tag_detections()
-        target_ids = set(self.params.get("tag_ids", []))
+        pending_ids = set(self.params.get("tag_ids", []))
+        matches = []
 
         for det in detections:
-            if det.tag_id in target_ids:
-                setattr(self.global_blackboard, f"latest_tag_{det.tag_id}", det)
-                # 自增 version(spec § 12 黑板契约)
-                cur = getattr(self.global_blackboard, f"latest_tag_{det.tag_id}_version", 0)
-                setattr(self.global_blackboard, f"latest_tag_{det.tag_id}_version", cur + 1)
-                self.feedback_message = f"percep detected tag {det.tag_id}"
-                # 持续 RUNNING(由 Parallel 父节点根据其他子节点状态决定何时终止)
-                return Status.RUNNING
+            tag_id = det.tag_id
+            if tag_id not in pending_ids:
+                continue
 
+            key = f"latest_tag_{tag_id}"
+            version_key = f"{key}_version"
+            setattr(self.global_blackboard, key, det)
+            version = getattr(self.global_blackboard, version_key, 0)
+            setattr(self.global_blackboard, version_key, version + 1)
+            self.feedback_message = f"percep detected tag {tag_id}"
+            # 同一个 ID 在本 tick 只用第一条检测结果。
+            pending_ids.remove(tag_id)
+            matches.append(det)
+
+        if matches:
+            self._log_detections(matches)
+        # 由 Parallel 父节点根据其他子节点状态决定何时终止。
         return Status.RUNNING
+
+    def _log_detections(self, detections: List[TagDetection]) -> None:
+        tag_ids = {det.tag_id for det in detections}
+        now = monotonic()
+        # 新目标可能在下一个 tick 就让并行组退出，首次检测到时立即记录。
+        if now < self._next_detection_log_at and tag_ids <= self._logged_tag_ids:
+            return
+
+        poses = []
+        for det in detections:
+            pose = det.pose_in_world
+            pose_values = None if pose is None else [round(float(value), 4) for value in pose.to_list()]
+            poses.append({
+                "tag_id": det.tag_id,
+                "frame_id": det.frame_id,
+                "pose": pose_values,
+            })
+        logger.info(
+            "[%s] AprilTag 位姿列表 [x, y, z, yaw, pitch, roll] (m, rad) %s",
+            self.label or self.name, poses,
+        )
+        self._logged_tag_ids.update(tag_ids)
+        self._next_detection_log_at = now + _DETECTION_LOG_INTERVAL_SEC

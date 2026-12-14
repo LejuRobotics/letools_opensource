@@ -16,13 +16,24 @@
         "params": {"memory": {"source": "CUSTOM", "data_type": "bool", "value": true}},
         "childs": [
           {
-            "name": "MultiTimedCommandMove",
+            "name": "TimedMultiCommand",
             "label": "move_to_initial",
             "params": {
               "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "initial"},
               "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "initial_duration"},
               "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
               "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+              "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_multi_command_actual_time", "data_type": "string"}
+            },
+            "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "WaitSeconds",
+            "label": "move_to_initial_wait",
+            "params": {
+              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_multi_command_actual_time"},
               "settle_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "motion_settle_time"}
             },
             "childs": [],
@@ -40,16 +51,45 @@
             "childBoard": []
           },
           {
-            "name": "MultiTimedCommandMove",
+            "name": "TimedMultiCommand",
             "label": "move_to_pick_observe",
             "params": {
               "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "pick_observe"},
               "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "pick_observe_duration"},
               "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
               "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+              "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_multi_command_actual_time", "data_type": "string"}
+            },
+            "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "WaitSeconds",
+            "label": "move_to_pick_observe_wait",
+            "params": {
+              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_multi_command_actual_time"},
               "settle_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "motion_settle_time"}
             },
             "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "RunIfBlackboard",
+            "label": "set_pick_head_pose_if_enabled",
+            "params": {"condition_key": "enable_head_pose"},
+            "childs": [
+              {
+                "name": "SetHeadPose",
+                "label": "set_pick_head_pose",
+                "params": {
+                  "yaw": {"source": "READ_BOARD", "board_key": "head_observation_targets.pick.yaw"},
+                  "pitch": {"source": "READ_BOARD", "board_key": "head_observation_targets.pick.pitch"}
+                },
+                "childs": [],
+                "childBoard": []
+              }
+            ],
             "childBoard": []
           },
           {
@@ -117,6 +157,24 @@
             "childBoard": []
           },
           {
+            "name": "RunIfBlackboard",
+            "label": "set_place_head_pose_if_enabled",
+            "params": {"condition_key": "enable_head_pose"},
+            "childs": [
+              {
+                "name": "SetHeadPose",
+                "label": "set_place_head_pose",
+                "params": {
+                  "yaw": {"source": "READ_BOARD", "board_key": "head_observation_targets.place.yaw"},
+                  "pitch": {"source": "READ_BOARD", "board_key": "head_observation_targets.place.pitch"}
+                },
+                "childs": [],
+                "childBoard": []
+              }
+            ],
+            "childBoard": []
+          },
+          {
             "name": "Parallel",
             "label": "place_tag_detection",
             "params": {"policy": {"source": "CUSTOM", "data_type": "string", "value": "success_on_one"}},
@@ -170,13 +228,24 @@
             "childBoard": []
           },
           {
-            "name": "MultiTimedCommandMove",
+            "name": "TimedMultiCommand",
             "label": "move_to_initial",
             "params": {
               "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "initial"},
               "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "initial_duration"},
               "focus_ee": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
               "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"},
+              "focus_z": {"source": "READ_BOARD", "data_type": "bool", "board_key": "focus_ee"},
+              "actual_time_output_key": {"source": "CUSTOM", "value": "timed_multi_command_actual_time", "data_type": "string"}
+            },
+            "childs": [],
+            "childBoard": []
+          },
+          {
+            "name": "WaitSeconds",
+            "label": "move_to_initial_wait",
+            "params": {
+              "duration_sec": {"source": "READ_BOARD", "board_key": "timed_multi_command_actual_time"},
               "settle_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "motion_settle_time"}
             },
             "childs": [],

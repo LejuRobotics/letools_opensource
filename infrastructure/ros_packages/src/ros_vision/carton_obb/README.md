@@ -30,13 +30,13 @@ bag / 相机 ──/camera/color/image_raw──→  carton_obb  ──/box/dete
 | `launch/carton_obb.launch` | 起节点的 launch |
 
 ⚠️ **算法和权重都不在这里。** 纯函数核心（letterbox / OBB 解码 / 旋转 NMS / 选箱打分 /
-角度）2026-10-15 搬到了 `skills/atomic/perception/carton_detect/` —— 与托盘那条链
+角度）2026-10-15 搬到了 `skills/perception/carton_detect/` —— 与托盘那条链
 同构：**算法进 `skills/`、ROS 壳进 `infrastructure/`**。本包只订阅话题、跑推理、发话题。
 
 **权重与导出脚本也跟着算法走**（2026-10-19）：`carton_detect/models/carton_obb.onnx`
 与 `carton_detect/scripts/export_onnx.py`。默认权重路径由算法包给出
 （`carton_detect.DEFAULT_MODEL_PATH`），本节点只取用 —— 与托盘那条链一致
-（那边是 `pallet_detect.detect.DEFAULT_MODEL_PATH`）。
+（那边是 `pallet_detect.detect_pose.DEFAULT_POSE_MODEL_PATH`）。
 
 ## TensorRT 共享推理服务
 
@@ -48,16 +48,18 @@ bag / 相机 ──/camera/color/image_raw──→  carton_obb  ──/box/dete
 catkin build box_detection_msgs carton_obb
 source devel/setup.bash
 roslaunch carton_obb carton_obb_trt_service.launch \
-  engine_path:=<LeTools 仓库根>/skills/atomic/perception/carton_detect/models/carton_obb_fp16.engine
+  engine_path:=<LeTools 仓库根>/skills/perception/carton_detect/models/carton_obb_fp16.engine
 ```
 
 服务类型是 `box_detection_msgs/InferCartonObb`。请求只包含置信度和 NMS 阈值；
 服务端强制使用 `/camera/color/image_raw` 中接收的最新帧，并拒绝陈旧帧。响应返回
 实际推理帧的 `source_header`、图像尺寸、原图坐标下的旋转框数组
-`center_x/center_y/width/height/angle_deg/scores`，以及纯 TensorRT 推理耗时。
-服务端只负责模型前处理、推理、NMS，不负责深度采样或选箱，因此不同业务可以使用
-自己的目标选择策略。调用方应使用 `source_header.stamp` 匹配同一时刻的彩色图和
-配准深度图，不能假定请求发起时本地看到的帧就是服务端推理帧。
+`center_x/center_y/width/height/angle_deg/scores/classes`，以及纯 TensorRT 推理
+耗时。`classes` 与 `scores` 等长：单类模型恒为 0，两类模型为 `0=held / 1=neighbor`；
+拆垛侧丢掉类别做合并，码垛侧用它选 held。服务端只负责模型前处理、推理、NMS，
+不负责深度采样或选箱，因此不同业务可以使用自己的目标选择策略。调用方应使用
+`source_header.stamp` 匹配同一时刻的彩色图和配准深度图，不能假定请求发起时本地
+看到的帧就是服务端推理帧。
 
 服务端收到头部相机首帧后才加载并预热模型，退出时显式注销相机订阅并释放 CUDA
 buffer。调用由 backend 内部锁串行化，因为同一个 TensorRT execution context 和
@@ -101,7 +103,7 @@ CUDA buffer 不能并发复用。
 ### `~image_depth`（`sensor_msgs/Image`，默认 `/camera/depth/image_raw`）
 
 深度图，认 `16UC1`（**已经是毫米**）与 `32FC1`（**米**，节点自动 ×1000）。
-用于**选箱打分**（见 §3 ⑥）与**深度下沿修正**（`depth_refine_bottom`，默认开，
+用于**选箱打分**（见 §3 ⑥）与**深度下沿修正**（`depth_refine_bottom`，默认关，需显式开启，
 只在明确跳变时收缩下边）。取不到深度**不影响四角的正确性** —— 打分退回无深度
 口径，下沿修正也不执行。
 
@@ -163,15 +165,15 @@ CUDA buffer 不能并发复用。
 `d_near_px` `100.0`、`d_far_px` `450.0`、`z_near_mm` `500.0`、`z_far_mm` `1500.0`、
 `depth_patch_px` `15`。
 
-**深度下沿修正**（2026-11-06，默认开）：`depth_refine_bottom` `true` →
+**深度下沿修正**（2026-11-06，默认关）：`depth_refine_bottom` `false` →
 `depth_refine_step` `2`、`depth_refine_band_px` `45`、`depth_refine_jump_mm` `150.0`、
 `depth_refine_min_shrink_px` `3.0`。只在「框内箱体 → 下方远背景」有持续深度跳变时
 把下边收回去；没有跳变（箱子放在料垛上、下沿出画）保持模型框，只收缩不放大。
 用于修手持箱被拉长到下方背景的情况，见 `obb_decoder.refine_bottom_by_depth`。
 
-⚠️ **关闭方式**：`config/carton_obb.yaml` 里的同名键会被 `carton_obb.launch`
-的 `<param>`（arg 默认 `true`）覆盖。在启动命令或场景脚本里传
-`depth_refine_bottom:=false`，或把 launch 里的 arg 默认值改成 `false`。
+⚠️ **开启方式**：`config/carton_obb.yaml` 里的同名键会被 `carton_obb.launch`
+的 `<param>`（arg 默认 `false`）覆盖。在启动命令或场景脚本里传
+`depth_refine_bottom:=true`，或把 launch 里的 arg 默认值改成 `true`。
 
 ⚠️ **所有参数都是私有参数**（`~name`，即 `/carton_obb_detect/<name>`）。
 launch 里 `<param>` / `<rosparam>` **必须写在 `<node>` 标签内部** —— 写在
@@ -181,11 +183,11 @@ launch 里 `<param>` / `<rosparam>` **必须写在 `<node>` 标签内部** —�
 
 ## 2.1 纯函数自检（最快，什么都不需要）
 
-算法已经搬到 `skills/atomic/perception/carton_detect/`，所以自检也跟着走：
+算法已经搬到 `skills/perception/carton_detect/`，所以自检也跟着走：
 
 ```bash
 cd <仓库根>
-python3 skills/atomic/perception/carton_detect/tests/test_obb_decoder.py   # 0 通过 / 1 失败
+python3 skills/perception/carton_detect/tests/test_obb_decoder.py   # 0 通过 / 1 失败
 ```
 
 装了 ultralytics 的话会多跑一条**逐像素比对**（跟 `ultralytics.data.augment.LetterBox`
@@ -207,9 +209,9 @@ export OMP_NUM_THREADS=1
 python3 -c "
 import sys; sys.path.insert(0,'.')
 import cv2, onnxruntime as ort
-from skills.atomic.perception.carton_detect import (
+from skills.perception.carton_detect import (
     to_input_tensor, decode_obb, nms_rotated, pick_best)
-s = ort.InferenceSession('skills/atomic/perception/carton_detect/'
+s = ort.InferenceSession('skills/perception/carton_detect/'
                          'models/carton_obb.onnx',
                          providers=['CPUExecutionProvider'])
 img = cv2.imread('/path/to/color_frames/xxx.png'); h, w = img.shape[:2]
@@ -247,7 +249,7 @@ rostopic echo /box/detection          # 四角 + valid + angle_deg
 在**有 ultralytics 的开发机**上跑一次（机器人上不需要 ultralytics）：
 
 ```bash
-cd skills/atomic/perception/carton_detect/scripts
+cd skills/perception/carton_detect/scripts
 OMP_NUM_THREADS=1 python3 export_onnx.py --weights best.pt --verify
 ```
 
@@ -288,7 +290,7 @@ NMS 后中位 1 个。**不去重下游会把一个箱子当成好几个。**
 **⑤ `angle_deg` 用的是下边，不是 OBB 的角度。** 契约是「左下 → 右下」的方向角；
 OBB 输出的是「长边相对水平」的角度 —— 箱子转 90° 时两者差一个直角。
 `carton_detect.angle_deg_from_corners` 就是这条契约（在
-`skills/atomic/perception/carton_detect/`）。
+`skills/perception/carton_detect/`）。
 
 **⑥ 选箱：到「画面下方中心」的距离是主判据，置信度不参与。** 相机固定俯视，
 手里的箱子永远在画面下方中心（操作员 2026-10-13 确认）。三项归一化后加权求和：
@@ -377,4 +379,4 @@ OBB 直接给出角度，没有那个歧义 —— 上游的朝向先验服务�
 - 再下游：`orchestration/nodes/node_pallet_servo.py`（算 `e_bottom_px` / `e_right_px` / `theta`）
 - 消息定义：`infrastructure/ros_packages/src/ros_vision/box_detection_msgs/`
 - 训练数据格式：`data_obb.yaml`，单类 `carton`，四点格式
-- 链路总览：`orchestration/scenarios/pallet_servo_real_v1/README.md`
+- 链路总览：`orchestration/scenarios/scenarios_internal/pallet_servo_real_v1/README.md`

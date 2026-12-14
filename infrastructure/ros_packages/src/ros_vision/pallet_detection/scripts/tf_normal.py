@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """从 TF 链查台面法向先验。**这一层会 `import rospy`，所以放在基础设施层。**
 
-`pallet_detect` 的算法与搬运层（`skills/atomic/perception/pallet_detect/`）**不许
+`pallet_detect` 的算法与搬运层（`skills/perception/pallet_detect/`）**不许
 import ROS** —— 那是分层硬约束。但"从 TF 查法向"这件事本质上要 ROS，所以它落在
 这里，紧挨着调用它的节点。
 
