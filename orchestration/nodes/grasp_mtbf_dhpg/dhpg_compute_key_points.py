@@ -23,7 +23,7 @@ _STAGE_OFFSETS = {
     "place_above": (-0.15, 0.0, 0.15),
     "place": (0.0, 0.0, 0.0),
     "place_release": (0.0, 0.25, 0.0),
-    "place_retreat": (-0.15, 0.25, 0.0),
+    "place_retreat": (-0.25, 0.25, 0.0),
 }
 _PHASE_STAGES = {
     "pick": ("pick_align", "pick_approach", "pick", "pick_lift"),
