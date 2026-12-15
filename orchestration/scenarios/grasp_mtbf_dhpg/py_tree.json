@@ -97,6 +97,7 @@
                 "name": "NodePercep",
                 "label": "detect_pick_tag",
                 "params": {
+                  "diagnostic_tag_id": {"source": "READ_BOARD", "data_type": "int", "board_key": "pick_tag_id"},
                   "tag_ids": {"source": "READ_BOARD", "data_type": "json", "board_key": "tag_ids"},
                   "use_virtual_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "use_virtual_tag"}
                 },
@@ -234,6 +235,7 @@
                 "name": "NodePercep",
                 "label": "detect_place_tag",
                 "params": {
+                  "diagnostic_tag_id": {"source": "READ_BOARD", "data_type": "int", "board_key": "place_tag_id"},
                   "tag_ids": {"source": "READ_BOARD", "data_type": "json", "board_key": "tag_ids"},
                   "use_virtual_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "use_virtual_tag"}
                 },

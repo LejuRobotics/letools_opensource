@@ -13,6 +13,7 @@ from py_trees.common import Status
 from core.common.logger import get_logger
 from core.domain.perception import TagDetection
 from orchestration.nodes.base_node import BaseAction
+from orchestration.nodes.utils.tag_diagnostics import TagDiagnostics
 from orchestration.shared_hardware import get_shared_hardware
 
 
@@ -30,11 +31,13 @@ class NodePercep(BaseAction):
     - dry-run:SUCCESS(不调硬件)
     - 进入节点 start()，离开节点 stop()；检测停止时保留相机。
     - 非 dry-run:每 tick 拉取一次检测结果，更新所有命中的 ID，然后返回 RUNNING。
+    - diagnostic_tag_id: 可选，仅在配置目标 ID 时旁听本轮 ROS 1 检测链路。
     """
 
     def __init__(self, name, label, namespace, params):
         super(NodePercep, self).__init__(name, label, namespace, params)
         self._perception = None
+        self._diagnostics = None
         self._start_error = ""
         self._logged_tag_ids: Set[int] = set()
         self._next_detection_log_at = 0.0
@@ -59,10 +62,15 @@ class NodePercep(BaseAction):
         self._next_detection_log_at = 0.0
         if _is_dry_run() or self.params.get("use_virtual_tag", False):
             return
+        target = self.params.get("diagnostic_tag_id")
         try:
             self._perception = get_shared_hardware().perception
             if self._perception is None:
                 raise RuntimeError("PerceptionAdapter 未初始化，请配置 launch_apriltag: true")
+            if target is not None:
+                self._diagnostics = TagDiagnostics.listen(
+                    self.label or self.name, target, self.params.get("tag_ids", [])
+                )
             result = self._perception.start()
             if not result.success:
                 self._start_error = result.message
@@ -70,8 +78,21 @@ class NodePercep(BaseAction):
             self._start_error = str(exc)
         if self._start_error:
             self.feedback_message = f"AprilTag 启动失败: {self._start_error}"
+            if self._diagnostics:
+                self._diagnostics.close(self.feedback_message)
+                self._diagnostics = None
+            elif target is not None:
+                logger.warning("[Tag诊断] [%s] target=%s %s", self.label or self.name, target, self.feedback_message)
 
-    def terminate(self, new_status):
+    def terminate(self, new_status: Status) -> None:
+        if self._diagnostics:
+            # Parallel 在等待成功和超时时都会用 INVALID 终止本节点。
+            failure = next(
+                (child.feedback_message or child.name for child in getattr(self.parent, "children", ())
+                 if child is not self and child.status == Status.FAILURE), ""
+            )
+            self._diagnostics.close(failure)
+            self._diagnostics = None
         if self._perception is not None:
             result = self._perception.stop()
             if not result.success:
@@ -103,6 +124,8 @@ class NodePercep(BaseAction):
             setattr(self.global_blackboard, key, det)
             version = getattr(self.global_blackboard, version_key, 0)
             setattr(self.global_blackboard, version_key, version + 1)
+            if self._diagnostics and tag_id == self._diagnostics.target:
+                self._diagnostics.record_write(det)
             self.feedback_message = f"percep detected tag {tag_id}"
             # 同一个 ID 在本 tick 只用第一条检测结果。
             pending_ids.remove(tag_id)
