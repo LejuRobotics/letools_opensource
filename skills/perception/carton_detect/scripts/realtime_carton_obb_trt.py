@@ -365,18 +365,23 @@ def filter_top_layer_detections(valid_detections, prefer_top_layer, depth_margin
     return cluster
 
 
-def attach_base_z(valid_detections, project_base):
-    """Store each detection's base-frame height. Failed projections stay unset."""
+def attach_base_coordinates(valid_detections, project_base):
+    """Store base-frame forward distance and height from the same projection."""
     for item in valid_detections:
+        base_x_m = None
         base_z_m = None
         try:
             point = project_base(item["rect"][0], float(item["distance_m"]))
         except Exception:
             point = None
         if point is not None:
+            x_value = float(point[0])
             z_value = float(point[2])
+            if math.isfinite(x_value):
+                base_x_m = x_value
             if math.isfinite(z_value):
                 base_z_m = z_value
+        item["base_x_m"] = base_x_m
         item["base_z_m"] = base_z_m
 
 
@@ -465,7 +470,7 @@ def select_best_obb(
         return [], depth_readings, score_details, []
 
     if project_base is not None:
-        attach_base_z(valid_detections, project_base)
+        attach_base_coordinates(valid_detections, project_base)
         if prefer_top_layer:
             scoring_detections = filter_top_layer_by_base_z(
                 valid_detections,
@@ -522,6 +527,7 @@ def select_best_obb(
             float(bottom_score),
             float(area_score),
             item.get("base_z_m"),
+            item.get("base_x_m"),
         )
         scored_detections.append(scored_detection)
         score_details[item["index"]] = scored_detection[3:7]
@@ -720,14 +726,37 @@ class LockedObbTracker:
         self.last_rect = None
         self.last_depth_m = None
 
+    @staticmethod
+    def _select_front_of_edge_column(candidates, *, rightmost):
+        def horizontal_half_span(rect):
+            _, (width, height), angle_deg = rect
+            angle = math.radians(angle_deg)
+            return (width * abs(math.cos(angle)) + height * abs(math.sin(angle))) / 2
+
+        edge = max if rightmost else min
+        edge_rect = edge(candidates, key=lambda item: item[0][0][0])[0]
+        edge_x = edge_rect[0][0]
+        edge_half_span = horizontal_half_span(edge_rect)
+        # Both centers must lie in the other's horizontal span.
+        column = [
+            item for item in candidates
+            if abs(item[0][0][0] - edge_x)
+            <= min(edge_half_span, horizontal_half_span(item[0]))
+        ]
+        if any(item[8] is None for item in column):
+            return None
+        return min(column, key=lambda item: (item[8], -item[3]))
+
     def select(self, candidates):
         if not candidates:
             return None
         if self.last_rect is None:
-            if self.prefer_leftmost_on_acquire:
-                selected = min(candidates, key=lambda item: (item[0][0][0], -item[3]))
-            elif self.prefer_rightmost_on_acquire:
-                selected = max(candidates, key=lambda item: (item[0][0][0], item[3]))
+            if self.prefer_leftmost_on_acquire or self.prefer_rightmost_on_acquire:
+                selected = self._select_front_of_edge_column(
+                    candidates, rightmost=self.prefer_rightmost_on_acquire,
+                )
+                if selected is None:
+                    return None
             else:
                 selected = max(candidates, key=lambda item: item[3])
         else:
@@ -1203,6 +1232,7 @@ class CartonObbServoService:
             request.max_yaw_rate_deg_s,
             request.max_linear_speed_m_s,
             request.target_x_m,
+            request.base_y_offset_m,
         )
         if not all(math.isfinite(value) for value in values):
             return "All servo request parameters must be finite"
@@ -1251,7 +1281,8 @@ class CartonObbServoService:
             command_duration=args.servo_command_duration,
             max_runtime=args.servo_max_runtime,
             target_x_m=request.target_x_m,
-            target_y_m=args.servo_target_y,
+            # A base shift moves the measured carton center in the opposite direction.
+            target_y_m=args.servo_target_y - request.base_y_offset_m,
             position_gain=args.servo_position_kp,
             position_deadband_m=args.servo_position_deadband,
             max_linear_speed_m_s=request.max_linear_speed_m_s,
@@ -1730,6 +1761,7 @@ class CartonObbServoService:
                 f"yaw_limit={request.max_yaw_rate_deg_s:.2f}deg/s, "
                 f"xy_limit={request.max_linear_speed_m_s:.3f}m/s, "
                 f"target_x={request.target_x_m:.3f}m, "
+                f"base_y_offset={request.base_y_offset_m:+.3f}m, "
                 f"auto_target_x={bool(getattr(request, 'auto_target_x', False))}, "
                 f"horizontal={float(getattr(request, 'horizontal_target_x_m', 0.0)):.3f}m, "
                 f"vertical={float(getattr(request, 'vertical_target_x_m', 0.0)):.3f}m, "
