@@ -9,7 +9,7 @@ from py_trees.common import Access, Status
 
 from core.domain.pose import validate_arm_pose
 from orchestration.nodes.base_node import BaseAction
-from orchestration.nodes.utils.blackboard import read_node_param
+from orchestration.nodes.utils.blackboard import is_dry_run, read_node_param
 from orchestration.utils.manifest_decorators import define_manifest
 
 _ARM_PLANNERS = {6, 7}
@@ -35,10 +35,10 @@ _PHASE_STAGES = {
     label="计算大寰夹爪搬箱关键点",
     category=["grasp_mtbf_dhpg", "calc"],
     tree_type="studio_smoke",
-    description="计算抓放关键点，或将上提目标复制为持箱目标",
+    description="计算抓放关键点、持箱目标和保持双臂关节角的躯干动作",
     params=[
         {"name": "phase", "type": "string", "default": "pick",
-         "description": "pick、hold 或 place", "options": ["pick", "hold", "place"]},
+         "description": "抓取、持箱、持箱调整躯干或放置", "options": ["pick", "hold", "hold_torso", "place"]},
         {"name": "tag_xyz", "type": "json", "default": "[0,0,0]",
          "description": "目标 Tag 的 [x,y,z]，单位米"},
         {"name": "position_offset", "type": "json", "default": "[0,0,0]",
@@ -46,8 +46,14 @@ _PHASE_STAGES = {
         {"name": "box_size", "type": "json", "default": "[0.4,0.3,0.25]",
          "description": "箱子在 BASE 系下的尺寸 [x,y,z]，单位米"},
         {"name": "pick_lift", "type": "json", "description": "hold 阶段的本轮上提组合指令"},
+        {"name": "torso_pose", "type": "json", "description": "持箱躯干目标 [x,z,yaw,pitch]（m/deg）"},
+        {"name": "arm_joints", "type": "json", "description": "本轮双臂关节反馈（左 7、右 7，度）"},
+        {"name": "dry_run_initial", "type": "json", "description": "仅干跑时使用的初始姿态组合指令"},
     ],
-    inputs=[], outputs=[{"name": "hold", "type": "json", "default_key": "hold"}],
+    inputs=[], outputs=[
+        {"name": "hold", "type": "json", "default_key": "hold"},
+        {"name": "hold_torso", "type": "json", "default_key": "hold_torso"},
+    ],
 )
 class DhpgComputeKeyPoints(BaseAction):
     """按大寰场景的阶段偏置计算双臂和躯干目标。"""
@@ -55,8 +61,8 @@ class DhpgComputeKeyPoints(BaseAction):
     def __init__(self, name: str, label: str, namespace: Optional[str], params: dict) -> None:
         super().__init__(name, label, namespace, params)
         self._phase = str(self.params.get("phase", "pick")).strip().lower()
-        if self._phase not in ("pick", "hold", "place"):
-            raise ValueError("phase 必须是 pick、hold 或 place")
+        if self._phase not in ("pick", "hold", "hold_torso", "place"):
+            raise ValueError("phase 必须是 pick、hold、hold_torso 或 place")
         self._commands = {}
         self._error = ""
         self._eulers = {
@@ -71,6 +77,9 @@ class DhpgComputeKeyPoints(BaseAction):
                 pick_lift = read_node_param(self, "pick_lift")
                 _validate_pick_lift(pick_lift)
                 self._commands["hold"] = deepcopy(pick_lift)
+                return
+            if self._phase == "hold_torso":
+                self._commands["hold_torso"] = self._hold_torso_commands()
                 return
 
             tag_xyz = _vector(read_node_param(self, "tag_xyz", [0.0, 0.0, 0.0]), "tag_xyz")
@@ -103,6 +112,21 @@ class DhpgComputeKeyPoints(BaseAction):
             return Status.FAILURE
         self.feedback_message = f"已覆盖黑板关键点: {', '.join(self._commands)}"
         return Status.SUCCESS
+
+    def _hold_torso_commands(self) -> list:
+        """用本轮关节快照组装 2+8+9，交给 TimedMultiCommand 校验和下发。"""
+        joints = read_node_param(self, "arm_joints")
+        if is_dry_run() and joints is None:
+            # GetArmJoint 干跑时不读硬件，仅用场景初始关节目标校验指令结构。
+            initial = {cmd["planner_index"]: cmd["cmd_vec"] for cmd in read_node_param(self, "dry_run_initial")}
+            joints = initial[8] + initial[9]
+        if not isinstance(joints, (list, tuple)) or len(joints) != 14:
+            raise ValueError("arm_joints 必须包含左、右臂各 7 个关节角")
+        return [
+            {"planner_index": 2, "cmd_vec": read_node_param(self, "torso_pose")},
+            {"planner_index": 8, "cmd_vec": joints[:7]},
+            {"planner_index": 9, "cmd_vec": joints[7:]},
+        ]
 
     def _read_eulers(self, key: str) -> dict:
         """从各阶段黑板初值读取双臂欧拉角。"""

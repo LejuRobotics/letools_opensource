@@ -10,9 +10,11 @@
 
 `SetDhpgPos` 从黑板 `dhpg_positions` 读取左右夹爪目标。该配置沿用旧 DHJZ 场景的 0 全开、100 闭合，速度和夹持力使用下位机协议默认值，各为 50%。节点在目标发布成功后完成。`GetDhpgState` 可独立读取反馈快照。
 
-持箱目标复制本轮 `pick_lift`，左右臂的 Z 与各自的上提目标相同。两段持箱动作的请求时长分别读取 `hold_duration` 和 `hold_torso_duration`。
+持箱目标复制本轮 `pick_lift`，请求时长为 `hold_duration`。第一段规划时长结束后，`keep_arm_joints` 读取一次双臂关节反馈，按左 7、右 7 的顺序写入 `hold_arm_joints`（度）。`DhpgComputeKeyPoints` 将 `hold_torso_pose` 与这组关节角组装为 `hold_torso`。`move_to_hold_torso` 通过规划器 2、8、9 一次提交，请求时长为 `hold_torso_duration`。反馈读取失败或关节角无效时，子树失败并停止后续下发。
 
-`TimedMultiCommand` 的规划同步使用黑板 `is_sync`，末端焦点和 Z 焦点共用黑板 `focus_ee`。
+持箱和放置观察沿用公共定时节点的默认行为，提交前请求手臂模式 2。干跑时 `hold_arm_joints` 保持为空，仅用 `initial` 中的双臂目标校验组合指令结构。
+
+`TimedMultiCommand` 的规划同步使用黑板 `is_sync`。配置了末端焦点和 Z 焦点的动作共用黑板 `focus_ee`。
 
 [场景黑板](board.json) 配置了深圳工位的导航点、箱体尺寸和抓放偏置。当前导航已启用，地图航向按 `MoveChassis` 接口使用度。将 `navigation_config.enable` 设为 `false` 可以跳过去抓取点、相对后撤和去放置点。固定末端角从黑板中各阶段的模板读取。场景继承公共硬件配置，公版相机配置需要启用 AprilTag，场景的 `tag_ids` 和公共检测配置均需包含所选的抓取与放置 ID。
 

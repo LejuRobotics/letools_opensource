@@ -220,12 +220,14 @@
       ]
     },
     {"key": "hold_duration", "remark": "持箱动作请求时长，秒", "type": "float", "value": 2.0},
+    {"key": "hold_arm_joints", "remark": "本轮持箱后锁定的双臂关节反馈，左臂 7 维、右臂 7 维，单位度", "type": "json", "value": null},
     {
       "key": "hold_torso_pose",
       "remark": "持箱后的躯干位姿",
       "type": "json",
       "value": [0.12, 1.20, 0.0, 0.0]
     },
+    {"key": "hold_torso", "remark": "本轮持箱躯干位姿与锁定的双臂关节角组合指令（2+8+9）", "type": "json", "value": null},
     {"key": "hold_torso_duration", "remark": "持箱后躯干动作请求时长，秒", "type": "float", "value": 2.0},
     {
       "key": "place_observe",

@@ -190,8 +190,7 @@
                 "label": "move_to_place_observe",
                 "params": {
                   "pose": {"source": "READ_BOARD", "data_type": "json", "board_key": "place_observe"},
-                  "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "place_observe_duration"},
-                  "prepare_arm_control": {"source": "CUSTOM", "data_type": "bool", "value": false}
+                  "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "place_observe_duration"}
                 },
                 "childs": [],
                 "childBoard": []

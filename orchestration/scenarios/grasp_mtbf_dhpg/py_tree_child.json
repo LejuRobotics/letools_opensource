@@ -117,21 +117,33 @@
           "childBoard": []
         },
         {
-          "name": "SetArmControlMode",
+          "name": "GetArmJoint",
           "label": "keep_arm_joints",
           "params": {
-            "control_mode": {"source": "CUSTOM", "data_type": "int", "value": 0}
+            "output_key": {"source": "CUSTOM", "data_type": "string", "value": "hold_arm_joints"}
           },
           "childs": [],
           "childBoard": []
         },
         {
-          "name": "TimedTorsoPose",
+          "name": "DhpgComputeKeyPoints",
+          "label": "compute_hold_torso_key_points",
+          "params": {
+            "phase": {"source": "CUSTOM", "data_type": "string", "value": "hold_torso"},
+            "torso_pose": {"source": "READ_BOARD", "data_type": "json", "board_key": "hold_torso_pose"},
+            "arm_joints": {"source": "READ_BOARD", "data_type": "json", "board_key": "hold_arm_joints"},
+            "dry_run_initial": {"source": "READ_BOARD", "data_type": "json", "board_key": "initial"}
+          },
+          "childs": [],
+          "childBoard": []
+        },
+        {
+          "name": "TimedMultiCommand",
           "label": "move_to_hold_torso",
           "params": {
-            "pose": {"source": "READ_BOARD", "data_type": "json", "board_key": "hold_torso_pose"},
+            "commands": {"source": "READ_BOARD", "data_type": "json", "board_key": "hold_torso"},
             "desire_time": {"source": "READ_BOARD", "data_type": "float", "board_key": "hold_torso_duration"},
-            "prepare_arm_control": {"source": "CUSTOM", "data_type": "bool", "value": false}
+            "is_sync": {"source": "READ_BOARD", "data_type": "bool", "board_key": "is_sync"}
           },
           "childs": [],
           "childBoard": []
