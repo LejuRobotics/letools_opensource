@@ -2446,7 +2446,7 @@ def parse_args():
     parser.add_argument(
         "--servo-aligned-frames",
         type=int,
-        default=5,
+        default=3,
         help="Consecutive in-deadband frames required for aligned status",
     )
     parser.add_argument(
@@ -2517,7 +2517,7 @@ def parse_args():
     parser.add_argument(
         "--servo-position-deadband",
         type=float,
-        default=0.02,
+        default=0.05,
         help="Carton XY position deadband in meters",
     )
     parser.add_argument(

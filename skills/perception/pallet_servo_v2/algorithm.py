@@ -913,23 +913,29 @@ def servo_error(T_cam_pallet, size_mm, ref_edges, obs: BoxObservation, K,
     off_bottom = replace(off_bottom, e_px=-off_bottom.e_px)
     off_right = replace(off_right, e_px=-off_right.e_px)
 
-    # ★ `e_right` 的“正方向”必须是**台面 +x（画面右）**，不是“参考边的内法向”。
-    # 对 x=580/950/W 这些在右半边的参考边，两者恰好相反/相同，旧公式已经等价；
-    # 但当参考边落在**左半边**（现场 slot 4 是 `x=380 < W/2`）时，内法向指向
-    # +x，旧公式会把“箱子在参考线左侧”算成正值。控制器里 `vy = gain * e_right`
-    # （+y 向画面左），正值会继续往左走，而箱子明明要往右对齐 —— 这就是
-    # 2026-11-11 现场 slot 4 的符号翻转。这里按参考线的 x 坐标做一次几何翻符号：
-    # 参考线在左半边时，把 e_right 翻到“箱子在参考线右侧为正”的口径。
-    try:
-        pts = ref_edge_points_mm(edge_right, size_mm)
-        if pts is not None:
-            x0, x1 = float(pts[0][0]), float(pts[1][0])
-            if abs(x1 - x0) < 1e-9:                 # 这是一条 x=常数 的竖线
-                x_ref = 0.5 * (x0 + x1)
-                if x_ref < 0.5 * float(size_mm[0]):
-                    off_right = replace(off_right, e_px=-off_right.e_px)
-    except (TypeError, ValueError, IndexError, KeyError):
-        pass
+    # x=常数的参考线用局部托盘 +x 投影定号。中心线上的内法向不唯一，
+    # 不能用中心投影在哪一侧来决定底盘横移方向。
+    right_points = ref_edge_points_mm(edge_right, size_mm)
+    if right_points is not None and right_points[0][0] == right_points[1][0]:
+        x_ref = right_points[0][0]
+        step = W * 0.01
+        across = project_pallet_points(
+            T_cam_pallet, [(x_ref - step, H / 2.0, 0.0),
+                           (x_ref + step, H / 2.0, 0.0)], K, D)
+        if isinstance(across, Reject):
+            return across
+        axis = across[1] - across[0]
+        tangent = ref_right[1] - ref_right[0]
+        normal = np.array([-tangent[1], tangent[0]]) / np.linalg.norm(tangent)
+        alignment = float(axis @ normal)
+        if not np.isfinite(alignment) or abs(alignment) <= 1e-6:
+            return Reject("right_axis_degenerate",
+                          f"托盘 +x 投影无法确定参考线 {edge_right} 的正向：{alignment:.6g}px")
+        if alignment < 0.0:
+            normal = -normal
+        # 内法向仍供叠加图使用；垂距使用独立定向的单位法向。
+        signed_right = float((edges["right"].mean(axis=0) - off_right.foot_px) @ normal)
+        off_right = replace(off_right, e_px=signed_right)
 
     # ⚠️ **极性 2026-10-20 又翻了一次**（真机实测"theta 是反的"）。现在的定义是
     #    `theta = 箱子底边角 − 托盘底边角` —— 与 `e_*` 一样是「手里箱 − 参照」。
