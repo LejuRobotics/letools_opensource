@@ -36,7 +36,7 @@ from rclpy.qos import (
     HistoryPolicy,
 )
 
-from leju.msg import Float64Array, LowState
+from leju.msg import Float64ArrayStamped, LowState
 from leju.srv import GetHeadLimits
 
 
@@ -98,14 +98,14 @@ class HeadClient:
 
         # /control/head/cmd_head：发布头部目标
         self.cmd_pub = self.node.create_publisher(
-            Float64Array,
+            Float64ArrayStamped,
             CMD_TOPIC,
             CMD_QOS,
         )
 
         # /control/head/current_head_cmd：latched，读当前头部目标
         self._current_sub = self.node.create_subscription(
-            Float64Array,
+            Float64ArrayStamped,
             CURRENT_TOPIC,
             self._on_current,
             CURRENT_QOS,
@@ -134,7 +134,7 @@ class HeadClient:
         """current_head_cmd 已收到的帧数。"""
         return self._frames
 
-    def _on_current(self, msg: Float64Array) -> None:
+    def _on_current(self, msg: Float64ArrayStamped) -> None:
         self._latest = [float(v) for v in msg.data]
         self._frames += 1
 
@@ -221,7 +221,8 @@ class HeadClient:
             )
             return False
 
-        msg = Float64Array()
+        msg = Float64ArrayStamped()
+        msg.header.stamp = self.node.get_clock().now().to_msg()
         msg.data = [float(yaw_rad), float(pitch_rad)]
         self.cmd_pub.publish(msg)
         self.spin_for(0.05)
