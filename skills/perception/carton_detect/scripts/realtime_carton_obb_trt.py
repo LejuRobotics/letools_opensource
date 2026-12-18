@@ -24,6 +24,10 @@ DEFAULT_INFERENCE_SERVICE = "/carton_obb/infer"
 NAVIGATION_CMD_VEL_TOPIC = "/move_base/base_cmd_vel"
 WINDOW_NAME = "Carton OBB - TensorRT FP16"
 
+# 右列目标与用于判别左右的参照框之间的同排容差（米）。
+RGBD_MIDDLE_RIGHT_ALONG_TOLERANCE_M = 0.18
+RGBD_MIDDLE_RIGHT_ROW_PITCH_TOLERANCE_RATIO = 0.35
+
 
 class LatestFrameSubscriber:
     def __init__(self, topic):
@@ -343,8 +347,8 @@ def sample_obb_depth(
     return float(np.median(inliers))
 
 
-def _carton_top_normal(rect, depth_m, color_shape, camera_ray, plane_tolerance_m):
-    """Fit a local top plane from depth samples inside the middle OBB."""
+def _carton_top_plane(rect, depth_m, color_shape, camera_ray, plane_tolerance_m):
+    """Fit a local top plane from depth samples in the interior of an OBB."""
     corners = cv2.boxPoints(rect)
     scale_y = depth_m.shape[0] / color_shape[0]
     scale_x = depth_m.shape[1] / color_shape[1]
@@ -361,67 +365,178 @@ def _carton_top_normal(rect, depth_m, color_shape, camera_ray, plane_tolerance_m
     if len(points) < 12:
         return None
     points = np.asarray(points)
-    centered = points - np.mean(points, axis=0)
+    origin = np.mean(points, axis=0)
+    centered = points - origin
     _, spread, axes = np.linalg.svd(centered, full_matrices=False)
     if spread[1] <= 3 * spread[2] or np.max(np.abs(centered @ axes[-1])) > plane_tolerance_m:
         return None
-    return axes[-1]
+    return origin, axes[-1]
 
 
-def unique_rgbd_middle_right(candidates, depth_m, color_shape, camera_ray, size_m):
-    """Return only a unique same-layer right neighbour of the middle reference."""
-    row_pitch, column_pitch, height = size_m
-    points = [camera_ray(item[0][0]) * item[2] for item in candidates]
-    ordered = sorted(range(len(points)), key=lambda i: points[i][2])
-    references = []
-    normal_by_middle = {}
-    for near, middle, far in combinations(ordered, 3):
-        step1 = points[middle] - points[near]
-        step2 = points[far] - points[middle]
-        if (
-            abs(np.linalg.norm(step1) - row_pitch) > row_pitch / 4
-            or abs(np.linalg.norm(step2) - row_pitch) > row_pitch / 4
-            or np.linalg.norm(step1 - step2) > row_pitch / 4
-        ):
-            continue
-        if middle not in normal_by_middle:
-            normal_by_middle[middle] = _carton_top_normal(
-                candidates[middle][0], depth_m, color_shape, camera_ray, height / 8,
-            )
-        normal = normal_by_middle[middle]
-        if normal is None or max(abs(step1 @ normal), abs(step2 @ normal)) > height / 4:
-            continue
-        along = step1 + step2
-        along -= (along @ normal) * normal
-        span = np.linalg.norm(along)
-        if span <= row_pitch:
-            continue
-        along /= span
-        right = np.cross(along, normal)
-        if abs(right[0]) < 0.5:
-            continue
-        if right[0] < 0:
-            right = -right
-        references.append(((near, middle, far), along, right, normal))
-        if len(references) > 1:
-            return []
+def _carton_top_center(rect, depth_m, color_shape, camera_ray, size_m, *, diagnostic=None):
+    """Return the center and normal of a dimension-checked carton top."""
+    def reject(reason):
+        if diagnostic is not None:
+            diagnostic["status"] = reason
+        return None
 
-    if not references:
-        return []
-    column, along, right, normal = references[0]
-    middle = column[1]
+    width, length, height = size_m
+    tolerance = height / 8
+    plane = _carton_top_plane(rect, depth_m, color_shape, camera_ray, tolerance)
+    if plane is None:
+        return reject("plane_fit")
+    origin, normal = plane
+    dh, dw = depth_m.shape
+    ch, cw = color_shape[:2]
+    scale = np.array([dw / cw, dh / ch])
+    polygon = cv2.boxPoints(rect) * scale
+    low = np.maximum(np.floor(polygon.min(axis=0)).astype(int), 0)
+    high = np.minimum(np.ceil(polygon.max(axis=0)).astype(int) + 1, (dw, dh))
+    x0, y0 = low
+    x1, y1 = high
+    if x1 <= x0 or y1 <= y0:
+        return reject("empty_roi")
+
+    # Bound work per detection; fit in metres instead of image pixels.
+    stride = max(1, math.ceil(max(x1 - x0, y1 - y0) / 96))
+    roi = depth_m[y0:y1:stride, x0:x1:stride]
+    mask = np.zeros(roi.shape, np.uint8)
+    cv2.fillConvexPoly(mask, np.rint((polygon - low) / stride).astype(np.int32), 1)
+    ys, xs = np.nonzero((mask != 0) & np.isfinite(roi) & (roi > 0))
+    if xs.size < 12:
+        return reject("insufficient_depth")
+    uv = (np.column_stack((xs, ys)) * stride + low) / scale
+    ray0 = camera_ray((0, 0))
+    ray_u = (camera_ray((cw, 0)) - ray0) / cw
+    ray_v = (camera_ray((0, ch)) - ray0) / ch
+    rays = ray0 + uv[:, :1] * ray_u + uv[:, 1:] * ray_v
+    points = rays * roi[ys, xs, None] - origin
+    on_top = np.abs(np.einsum("ij,j->i", points, normal)) <= tolerance
+    if np.count_nonzero(on_top) < 12:
+        return reject("insufficient_plane_support")
+
+    top_mask = np.zeros_like(mask)
+    top_mask[ys[on_top], xs[on_top]] = 1
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(top_mask, connectivity=8)
+    if count < 2:
+        return reject("no_component")
+    areas = stats[1:, cv2.CC_STAT_AREA]
+    largest = 1 + np.argmax(areas)
+    if np.count_nonzero(areas >= areas[largest - 1] / 2) != 1:
+        return reject("ambiguous_components")
+    component = labels[ys, xs] == largest
+    if np.count_nonzero(component) < 12:
+        return reject("small_component")
+    # A top touching the camera boundary can be clipped even if its partial fit looks plausible.
+    y_top, x_top = ys[component], xs[component]
+    if (np.any(x0 + x_top * stride < stride) or np.any(y0 + y_top * stride < stride)
+            or np.any(x0 + x_top * stride >= dw - stride)
+            or np.any(y0 + y_top * stride >= dh - stride)):
+        return reject("image_boundary")
+    axis_u = np.array([1.0, 0.0, 0.0]) - normal[0] * normal
+    if np.linalg.norm(axis_u) < 0.5:
+        return reject("plane_orientation")
+    axis_u /= np.linalg.norm(axis_u)
+    axis_v = np.cross(normal, axis_u)
+    top = points[component]
+    planar = np.column_stack((
+        np.einsum("ij,j->i", top, axis_u), np.einsum("ij,j->i", top, axis_v),
+    )).astype(np.float32)
+    fitted = cv2.minAreaRect(planar)
+    if diagnostic is not None:
+        diagnostic["fitted_size_mm"] = [round(v * 1000, 1) for v in sorted(fitted[1])]
+    for actual, expected in zip(sorted(fitted[1]), sorted((width, length))):
+        if abs(actual - expected) > expected / 8:
+            return reject("size_mismatch")
+    # Check all four corners, not just the fit extents: a partial top can have the same extents.
+    corners = cv2.boxPoints(fitted)
+    corner_distance = np.linalg.norm(planar[:, None] - corners, axis=2).min(axis=0)
+    if np.any(corner_distance > min(width, length) / 8):
+        if diagnostic is not None:
+            diagnostic["max_corner_gap_mm"] = round(float(corner_distance.max()) * 1000, 1)
+        return reject("missing_corner")
+    if diagnostic is not None:
+        diagnostic["status"] = "ok"
+    center_u, center_v = fitted[0]
+    return origin + center_u * axis_u + center_v * axis_v, normal
+
+
+def unique_rgbd_middle_right(candidates, depth_m, color_shape, camera_ray, size_m, *, diagnostics=None):
+    """Select the validated middle top of a uniquely identified right column."""
+    row_pitch, column_pitch, _ = size_m
+    rays = [camera_ray(item[0][0]) for item in candidates]
+    points = [ray * item[2] for ray, item in zip(rays, candidates)]
+    ordered = sorted(range(len(candidates)), key=lambda i: rays[i][1])
+    top_fit = [{} for _ in candidates] if diagnostics is not None else None
+    groups = []
+    rejected = dict(pitch=0, roi=0, side=0)
+    roi_radius = column_pitch / 4
+    pitch_tolerance = row_pitch * RGBD_MIDDLE_RIGHT_ROW_PITCH_TOLERANCE_RATIO
+    for back, front in combinations(ordered, 2):
+        # 用前后框在归一化图像上定义带状 ROI，不绑定像素或工位。
+        start, end = rays[back][:2], rays[front][:2]
+        axis = end - start
+        span = np.linalg.norm(axis)
+        if span == 0 or abs(axis[0]) >= axis[1]:
+            continue
+        axis /= span
+        right_px = np.array([axis[1], -axis[0]])
+        in_roi = []
+        for i in ordered:
+            if i in (back, front):
+                continue
+            offset = rays[i][:2] - start
+            if (0 < offset @ axis < span
+                    and abs(offset @ right_px) * points[i][2] <= roi_radius):
+                in_roi.append(i)
+        if len(in_roi) != 1:
+            rejected["roi"] += 1
+            continue
+        middle = in_roi[0]
+        steps = (points[middle] - points[front], points[back] - points[middle])
+        if any(abs(np.linalg.norm(step) - row_pitch) > pitch_tolerance for step in steps):
+            rejected["pitch"] += 1
+            continue
+
+        # 至少一个左侧框证明这是右列；左侧框只需有效深度，不拟合箱顶。
+        # 同一排若还有更靠右的框，则不能把当前这一列当作最右列。
+        left_seen = farther_right = False
+        for i in ordered:
+            if i in (front, middle, back):
+                continue
+            offset = rays[i][:2] - rays[middle][:2]
+            along = (offset @ axis) * points[middle][2]
+            if abs(along) > RGBD_MIDDLE_RIGHT_ALONG_TOLERANCE_M:
+                continue
+            lateral = (offset @ right_px) * points[i][2]
+            left_seen |= abs(lateral + column_pitch) <= roi_radius
+            farther_right |= lateral > roi_radius
+        if not left_seen or farther_right:
+            rejected["side"] += 1
+            continue
+        groups.append((back, middle, front))
+
     matches = []
-    for i, point in enumerate(points):
-        if i in column or candidates[i][0][0][0] <= candidates[middle][0][0][0]:
-            continue
-        delta = point - points[middle]
-        if (
-            abs(delta @ along) <= row_pitch / 4
-            and abs(delta @ normal) <= height / 4
-            and abs(delta @ right - column_pitch) <= column_pitch / 4
-        ):
-            matches.append(candidates[i])
-    return matches if len(matches) == 1 else []
+    if len(groups) == 1:
+        middle = groups[0][1]
+        top = _carton_top_center(
+            candidates[middle][0], depth_m, color_shape, camera_ray, size_m,
+            diagnostic=None if top_fit is None else top_fit[middle],
+        )
+        if top is not None:
+            matches.append(candidates[middle])
+    if diagnostics is not None:
+        diagnostics.update(
+            method="right_column_roi",
+            size_m=list(size_m),
+            centers_px=[list(item[0][0]) for item in candidates],
+            top_fit=top_fit,
+            obb_points_m=[point.round(4).tolist() for point in points],
+            rejected=rejected,
+            right_column_groups=groups,
+            right_match_count=len(matches),
+        )
+    return matches
 
 
 def normalize_scores(values, higher_is_better):
@@ -1468,6 +1583,29 @@ class CartonObbServoService:
             return None
         return save_path
 
+    @staticmethod
+    def _dump_rgbd_failure(
+        session_dir, index, color_frame, depth_m, size_m, intrinsics, payload
+    ):
+        """选箱失败帧的 RGB、配准深度、内参与诊断落盘，供离线复算箱顶中心。"""
+        if session_dir is None or depth_m is None:
+            return None
+        stem = f"rgbd_fail_{index:06d}_{time.time_ns()}"
+        try:
+            np.save(session_dir / f"{stem}.npy", depth_m)
+            if color_frame is not None:
+                np.save(
+                    session_dir / f"{stem}_color_shape.npy",
+                    np.asarray(color_frame.shape[:2]),
+                )
+                cv2.imwrite(str(session_dir / f"{stem}_rgb.png"), color_frame)
+            record = dict(payload, size_m=list(size_m), intrinsics=list(intrinsics))
+            (session_dir / f"{stem}.json").write_text(json.dumps(record))
+        except OSError as error:
+            rospy.logwarn(f"Failed to dump RGB-D failure sample: {error}")
+            return None
+        return stem
+
     def _run_servo(self, request):
         args = self.args
         servo = None
@@ -1556,6 +1694,7 @@ class CartonObbServoService:
                 args.servo_orientation_min_votes,
             )
             last_source_stamp_ns = 0
+            next_rgbd_diagnostic = -math.inf
             while not rospy.is_shutdown():
                 (
                     detections,
@@ -1599,12 +1738,35 @@ class CartonObbServoService:
                         rgbd_only=request.constrain_rgbd_middle_right,
                     )
                 if request.constrain_rgbd_middle_right and candidates:
+                    diagnostic_now = time.monotonic()
+                    rgbd_diagnostics = (
+                        {"frame": source_stamp_ns, "rgbd_dt_s": abs(color_stamp - depth_stamp)}
+                        if diagnostic_now >= next_rgbd_diagnostic else None
+                    )
+                    if rgbd_diagnostics is not None:
+                        next_rgbd_diagnostic = diagnostic_now + 2.0
                     candidates = unique_rgbd_middle_right(
                         candidates, depth_m, source_shape,
                         self.position_projector.camera_ray, request.rgbd_carton_size_m,
+                        diagnostics=rgbd_diagnostics,
                     )
                     if not candidates:
                         rospy.logwarn_throttle(2.0, "No unique RGB-D middle-right carton")
+                        if rgbd_diagnostics is not None:
+                            self._dump_rgbd_failure(
+                                capture_session,
+                                debug_frame_count,
+                                frame,
+                                depth_m,
+                                request.rgbd_carton_size_m,
+                                (
+                                    self.position_projector.fx,
+                                    self.position_projector.fy,
+                                    self.position_projector.cx,
+                                    self.position_projector.cy,
+                                ),
+                                rgbd_diagnostics,
+                            )
                 acquiring = tracker.last_rect is None
                 selected = tracker.select(candidates)
                 debug_frame_count += 1

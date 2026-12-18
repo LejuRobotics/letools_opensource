@@ -17,8 +17,8 @@ bool prefer_rightmost_on_acquire
 # 底盘相对默认横向对齐位置的偏移（米）；base_link 左正右负，0 保持原行为。
 float32 base_y_offset_m
 
-# Match the right-hand middle carton next to a visible three-carton column.
-# Dimensions are [row pitch, column pitch, box height] in metres.
+# 启用右列动态 ROI：由右列前后框定位，只接受通过箱顶检查的唯一中间框。
+# 尺寸依次为行距、列距、箱高，单位为米。
 bool constrain_rgbd_middle_right
 float64[3] rgbd_carton_size_m
 ---
