@@ -32,15 +32,15 @@
     },
     {
       "key": "pick_tag_id",
-      "remark": "抓取目标 Tag ID",
-      "type": "int",
-      "value": 1
+      "remark": "抓取目标 Tag ID，单元素列表",
+      "type": "json",
+      "value": [1]
     },
     {
       "key": "place_tag_id",
-      "remark": "放置目标 Tag ID",
-      "type": "int",
-      "value": 2
+      "remark": "放置目标 Tag ID，单元素列表",
+      "type": "json",
+      "value": [2]
     },
     {
       "key": "enable_head_pose",
@@ -58,10 +58,10 @@
       }
     },
     {
-      "key": "tag_ids",
-      "remark": "Tag 检测节点监听的 ID 列表",
-      "type": "json",
-      "value": [1,2]
+      "key": "camera_name",
+      "remark": "相机配置中的头部相机命名空间",
+      "type": "string",
+      "value": "/camera"
     },
     {
       "key": "use_virtual_tag",
@@ -83,19 +83,19 @@
     },
     {
       "key": "real_tag_timeout_sec",
-      "remark": "真实Tag等待超时时间，秒",
+      "remark": "连续收不到有效目标的超时秒数，同时限制图像和判稳结果的最大帧龄",
       "type": "float",
       "value": 5.0
     },
     {
       "key": "virtual_tag_pick",
-      "remark": "抓取的虚拟Tag在odom系中的位姿[x,y,z,roll,pitch,yaw]",
+      "remark": "抓取虚拟 Tag 在 base_link 下的 [x,y,z,yaw,pitch,roll]（m/deg）",
       "type": "json",
       "value": [0.70, 0.0, 1.10, 0.0, 0.0, 0.0]
     },
     {
       "key": "virtual_tag_place",
-      "remark": "放置的虚拟Tag在odom系中的位姿[x,y,z,roll,pitch,yaw]",
+      "remark": "放置虚拟 Tag 在 base_link 下的 [x,y,z,yaw,pitch,roll]（m/deg）",
       "type": "json",
       "value": [1.05, 0.0, 1.50, 0.0, 0.0, 0.0]
     },
@@ -117,6 +117,8 @@
       "type": "json",
       "value": [-0.40, 0.0, -0.40]
     },
+    {"key": "pick_tag_xyz", "remark": "本轮抓取目标 Tag 的 [x,y,z]，供抓取关键点计算。", "type": "json", "value": null},
+    {"key": "place_tag_xyz", "remark": "本轮放置目标 Tag 的 [x,y,z]，供放置关键点计算。", "type": "json", "value": null},
     {
       "key": "focus_ee",
       "remark": "true专注末端解算且躯干可能随动；false尽可能不动躯干，focus_z与该值一致",

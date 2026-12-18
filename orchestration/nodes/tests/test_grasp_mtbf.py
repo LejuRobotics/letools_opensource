@@ -8,12 +8,19 @@ from pathlib import Path
 import subprocess
 import sys
 import textwrap
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 from py_trees.blackboard import Blackboard, Client
 from py_trees.common import Access, Status
 
+from core.domain.perception import TagDetection
+from core.domain.pose import Pose6D
+from core.domain.result import Result
+from orchestration.nodes.detect_tag import DetectTag
 from orchestration.nodes.grasp_mtbf.compute_key_points import ComputeKeyPoints
+from skills.perception.detect_tag import DetectTagSkill
 
 pytestmark = pytest.mark.unit
 
@@ -45,6 +52,25 @@ def board(monkeypatch):
             client.register_key(key=entry["key"], access=Access.WRITE)
             client.set(entry["key"], copy.deepcopy(entry["value"]))
     return client
+
+
+@pytest.fixture
+def detection(monkeypatch, tmp_path):
+    """每次 tick 消费一帧，由测试控制 ROS 采集时间与超时计时。"""
+    monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
+    hardware = MagicMock()
+    clock = Mock(return_value=100.0)
+    config = tmp_path / "apriltag_config.yaml"
+    config.write_text("tag_family: tag16h5\nstandalone_tags: [{id: 1, size: 0.1}, {id: 2, size: 0.1}]\n")
+    monkeypatch.setattr("orchestration.nodes.detect_tag.DEFAULT_CONFIG_PATH", str(config))
+    monkeypatch.setattr("orchestration.nodes.detect_tag.get_shared_hardware", lambda: hardware)
+    monkeypatch.setattr("orchestration.shared_hardware.get_shared_hardware",
+                        lambda: pytest.fail("unexpected real hardware access"))
+    monkeypatch.setattr(DetectTagSkill, "start_async", lambda self: Result.ok())
+    monkeypatch.setattr("time.time", clock)
+    monkeypatch.setattr("time.monotonic", clock)
+    monkeypatch.setattr("rospy.get_time", clock)
+    return SimpleNamespace(hardware=hardware, clock=clock)
 
 
 def _node(board, phase, runtime=False):
@@ -129,7 +155,7 @@ def test_complete_tree_dry_run_uses_all_eight_updated_command_groups(repeat_coun
         from pathlib import Path
         from unittest.mock import patch
 
-        from py_trees.blackboard import Client
+        from py_trees.blackboard import Blackboard, Client
         from py_trees.common import Status
         from apps.test_upper_init.run_behavior_tree_json import _load_board_into_blackboard
         import orchestration.engine.py_trees_compat
@@ -152,6 +178,8 @@ def test_complete_tree_dry_run_uses_all_eight_updated_command_groups(repeat_coun
             assert [node['params']['commands']['board_key'] for node in moves] == keys
         assert board.get('fallback_to_virtual') is False
         assert board.get('require_fresh_tag') is True
+        assert board.get('pick_tag_id') == [1]
+        assert board.get('place_tag_id') == [2]
 
         submitted = []
         original = TimedMultiCommandSkill.on_initialize
@@ -177,6 +205,11 @@ def test_complete_tree_dry_run_uses_all_eight_updated_command_groups(repeat_coun
 
         assert tree.root.status == Status.SUCCESS, tree.root.status
         leaves = [node for node in tree.root.iterate() if not node.children]
+        detectors = [node for node in leaves if node.__class__.__name__ == 'DetectTag']
+        assert [node.label for node in detectors] == ['detect_pick_tag', 'detect_place_tag']
+        assert not any(node.__class__.__name__ in ('NodePercep', 'NodeWaitForBlackboard') for node in leaves)
+        for phase in stages:
+            assert Blackboard.get(f'{phase}_tag_xyz') == board.get(f'virtual_tag_{phase}')[:3]
         moves = [node for node in leaves if node.__class__.__name__ == 'TimedMultiCommand']
         assert len(moves) == 11
         assert not any(node.__class__.__name__ == 'WaitSeconds' for node in leaves)
@@ -203,102 +236,84 @@ def test_complete_tree_dry_run_uses_all_eight_updated_command_groups(repeat_coun
 
 
 @pytest.mark.parametrize("phase", ["pick", "place"])
-def test_detection_timeout_stops_tree_before_phase_motion(board, monkeypatch, phase):
-    from unittest.mock import MagicMock, patch
-    from py_trees.blackboard import Blackboard
-    from core.domain.perception import TagDetection
-    from core.domain.pose import Pose6D
+def test_detection_timeout_stops_tree_before_phase_motion(board, detection, phase):
     import orchestration.engine.py_trees_compat
     from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
     from orchestration.nodes.chassis_navigation_move import ChassisNavigationMove
     from orchestration.nodes.timed_multi_command import TimedMultiCommand
-    from orchestration.nodes.node_wait_for_blackboard import NodeWaitForBlackboard
 
-    monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
     board.set("repeat_count", 3)
-    hardware = MagicMock()
-    hardware.perception.get_tag_detections.return_value = []
+    assert board.get("real_tag_timeout_sec") == 5.0
+    assert board.get("fallback_to_virtual") is False
+    hardware, clock = detection.hardware, detection.clock
+
+    def detect(config, **kwargs):
+        if phase == "place" and config["tag_id"] == [1]:
+            # 按实际主树顺序完成抓取阶段，放置检测再超时。
+            tag = TagDetection(1, Pose6D(x=0.7, y=0.0, z=1.1), timestamp=clock())
+            return Result.ok(data=[tag])
+        return Result.fail("本帧未检出目标", error_code="NO_TAG", data={"timestamp": clock()})
+
+    hardware.detect_tag.side_effect = detect
     factory = BehaviorTreeFactory(board, enable_parallel_loading=False,
                                   subtree_json_path=str(_SCENARIO / "py_tree_child.json"))
     tree = factory.load_tree_from_json(str(_SCENARIO / "py_tree.json"))
-    waits = {node.label: node for node in tree.root.iterate()
-             if isinstance(node, NodeWaitForBlackboard)}
-    for wait in waits.values():
-        assert wait._fallback_to_virtual is False
-        assert wait._require_fresh_tag is True
-        assert wait.parent.children[0] is wait
+    detector = next(node for node in tree.root.iterate()
+                    if isinstance(node, DetectTag) and node.label == f"detect_{phase}_tag")
+    # 即使上一轮已成功，也不能沿用旧坐标。
+    Blackboard.set(f"{phase}_tag_xyz", board.get(f"virtual_tag_{phase}")[:3])
 
     with patch.object(TimedMultiCommand, "initialise"), \
          patch.object(TimedMultiCommand, "update", return_value=Status.SUCCESS), \
          patch.object(ChassisNavigationMove, "initialise"), \
-         patch.object(ChassisNavigationMove, "update", return_value=Status.SUCCESS), \
-         patch("orchestration.nodes.node_percep.get_shared_hardware", return_value=hardware), \
-         patch("orchestration.shared_hardware.get_shared_hardware", side_effect=AssertionError("unexpected real hardware access")), \
-         patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=100.0):
+         patch.object(ChassisNavigationMove, "update", return_value=Status.SUCCESS):
+        for _ in range(3 if phase == "place" else 1):
+            clock.return_value += 1.0
+            tree.tick()
+            assert tree.root.status == Status.RUNNING
+        assert detector.status == Status.RUNNING, detector.feedback_message
+        assert Blackboard.get(f"{phase}_tag_xyz") is None
+        assert hardware.detect_tag.call_args.args[0]["tag_id"] == board.get(f"{phase}_tag_id")
+        clock.return_value += 4.0
         tree.tick()
         assert tree.root.status == Status.RUNNING
-        if phase == "place":
-            # 让抓取检测成功，以实际主树顺序进入放置检测。
-            wait = waits["wait_for_pick_tag"]
-            bb = wait.global_blackboard
-            bb.register_key(key="latest_tag_1_version", access=Access.WRITE)
-            bb.set("latest_tag_1", TagDetection(1, Pose6D(x=0.7, y=0.0, z=1.1), timestamp=100.0))
-            bb.set("latest_tag_1_version", wait._start_version + 1)
-            tree.tick()
-            assert waits["wait_for_place_tag"].status == Status.RUNNING
-
-        wait = waits[f"wait_for_{phase}_tag"]
-        with patch("orchestration.nodes.node_wait_for_blackboard.time.monotonic",
-                   return_value=wait._start_time + 5.0), \
-             patch.object(wait, "_inject_virtual_tag") as inject:
-            tree.tick()
-            inject.assert_not_called()
+        clock.return_value += 1.0
+        tree.tick()
         assert tree.root.status == Status.FAILURE
-        assert wait.status == Status.FAILURE
-        assert "virtual fallback disabled" in wait.feedback_message
+        assert detector.status == Status.FAILURE
+        assert "超时" in detector.feedback_message
         for node in tree.root.iterate():
             label = getattr(node, "label", node.name)
             if label in [f"compute_{phase}_key_points", f"{phase}_one"]:
                 assert node.status == Status.INVALID
             if isinstance(node, TimedMultiCommand) and node.params.get("commands__board_key") in _STAGES[phase]:
                 assert node.status == Status.INVALID
-        assert f"/latest_tag_{1 if phase == 'pick' else 2}_xyz" not in Blackboard.storage
+        assert Blackboard.get(f"{phase}_tag_xyz") is None
+        assert Blackboard.get(f"{phase}_tags") is None
+        hardware.perception.start.assert_not_called()
         assert tree.root.iterations == 0
 
 
 @pytest.mark.parametrize("stop_at", ["none", "before", "during", "between", "failure_second"])
-def test_complete_rounds_refresh_tags_and_obey_stop_boundaries(board, monkeypatch, stop_at):
-    from unittest.mock import MagicMock
-    from core.domain.perception import TagDetection
-    from core.domain.pose import Pose6D
-    from core.domain.result import Result
+def test_complete_rounds_refresh_tags_and_obey_stop_boundaries(board, detection, monkeypatch, stop_at):
     import orchestration.engine.py_trees_compat
     from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
     import orchestration.nodes.timed_multi_command as motion
     from orchestration.nodes.chassis_navigation_move import ChassisNavigationMove
-    from orchestration.nodes.node_wait_for_blackboard import NodeWaitForBlackboard
 
-    monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
     board.set("repeat_count", 3)
     board.set("mtbf_stop_requested", stop_at == "before")
     enable_head_pose = stop_at == "none"
     head_targets = {"pick": {"yaw": -7.0, "pitch": 11.0}, "place": {"yaw": 8.0, "pitch": 13.0}}
     board.set("enable_head_pose", enable_head_pose)
     board.set("head_observation_targets", head_targets)
-    hardware = MagicMock()
+    hardware, clock = detection.hardware, detection.clock
     hardware.set_head_pose.return_value = Result.ok()
     hardware.set_arm_control_mode.return_value = Result.ok()
     hardware.set_focus_ee.return_value = Result.ok()
     hardware.set_focus_z.return_value = Result.ok()
     monkeypatch.setattr(motion, "get_shared_hardware", lambda: hardware)
     monkeypatch.setattr("orchestration.nodes.set_head_pose.get_shared_hardware", lambda: hardware)
-    monkeypatch.setattr("orchestration.nodes.node_percep.get_shared_hardware", lambda: hardware)
-    monkeypatch.setattr("orchestration.shared_hardware.get_shared_hardware",
-                        lambda: pytest.fail("unexpected real hardware access"))
-    clock = {"now": 100.0}
-    monkeypatch.setattr("time.time", lambda: clock["now"])
-    monkeypatch.setattr("orchestration.nodes.node_wait_for_blackboard._tag_time", lambda: clock["now"])
-    monkeypatch.setattr("orchestration.nodes.node_wait_for_blackboard.time.monotonic", lambda: clock["now"])
 
     navigation = []
     monkeypatch.setattr(ChassisNavigationMove, "initialise", lambda _: None)
@@ -311,16 +326,14 @@ def test_complete_rounds_refresh_tags_and_obey_stop_boundaries(board, monkeypatc
     factory = BehaviorTreeFactory(board, enable_parallel_loading=False,
                                   subtree_json_path=str(_SCENARIO / "py_tree_child.json"))
     tree = factory.load_tree_from_json(str(_SCENARIO / "py_tree.json"))
-    waits = {phase: next(node for node in tree.root.iterate()
-                        if isinstance(node, NodeWaitForBlackboard) and node.label == f"wait_for_{phase}_tag")
-             for phase in _STAGES}
     attempts = {}
-    cached = {}
 
-    def detect():
-        phase = next((phase for phase, wait in waits.items() if wait.status == Status.RUNNING), None)
-        if phase is None:
-            return []
+    def detect(config, **kwargs):
+        assert config["camera_name"] == "/camera"
+        assert config["target_frame"] == "base_link"
+        assert config["max_frame_age_sec"] == board.get("real_tag_timeout_sec")
+        tag_id, = config["tag_id"]
+        phase = {1: "pick", 2: "place"}[tag_id]
         if enable_head_pose:
             assert hardware.set_head_pose.call_args.kwargs == head_targets[phase]
         round_number = tree.root.iterations + 1
@@ -328,16 +341,15 @@ def test_complete_rounds_refresh_tags_and_obey_stop_boundaries(board, monkeypatc
         attempts[key] = attempts.get(key, 0) + 1
         if stop_at == "during":
             board.set("mtbf_stop_requested", True)
-        if attempts[key] == 1:
-            return [cached[phase]] if phase in cached else []
         xyz = board.get(f"virtual_tag_{phase}")[:3]
         xyz = [xyz[0] + (round_number - 1) * 0.1, xyz[1], xyz[2]]
-        tag = TagDetection(1 if phase == "pick" else 2, Pose6D(x=xyz[0], y=xyz[1], z=xyz[2]),
-                           timestamp=clock["now"])
-        cached[phase] = tag
-        return [tag]
+        # 第一帧的坐标恰好与新帧相同，只有阶段时间边界能阻止它参与判稳。
+        stamp = clock() - 1.0 if attempts[key] == 1 else clock()
+        tag = TagDetection(tag_id, Pose6D(x=xyz[0], y=xyz[1], z=xyz[2]),
+                           timestamp=stamp, frame_sequence=attempts[key])
+        return Result.ok(data=[tag])
 
-    hardware.perception.get_tag_detections.side_effect = detect
+    hardware.detect_tag.side_effect = detect
     initialized = []
     original = motion.TimedMultiCommand.initialise
 
@@ -355,7 +367,7 @@ def test_complete_rounds_refresh_tags_and_obey_stop_boundaries(board, monkeypatc
 
     hardware.timed_multi_command.side_effect = send
     for _ in range(200):
-        clock["now"] += 1.0
+        clock.return_value += 1.0
         tree.tick()
         if tree.root.status in (Status.SUCCESS, Status.FAILURE):
             break
@@ -388,5 +400,6 @@ def test_complete_rounds_refresh_tags_and_obey_stop_boundaries(board, monkeypatc
                 by_planner = {command["planner_index"]: command["cmd_vec"] for command in commands}
                 assert by_planner[6][:3] == pytest.approx([xyz[0] + number * 0.1, xyz[1], xyz[2]])
         for phase in _STAGES:
-            assert attempts[(number + 1, phase)] == 2  # 首次无目标/旧缓存被拒绝，再采集新帧。
+            assert attempts[(number + 1, phase)] == 4  # 一张旧帧被拒，三张新帧判稳。
+    hardware.perception.start.assert_not_called()
 

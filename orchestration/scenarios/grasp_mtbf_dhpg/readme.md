@@ -2,9 +2,7 @@
 
 每轮先执行初始姿势，再导航到抓取点。抓取观察姿势与头部姿势并行提交，随后识别抓取 Tag。开爪与抓取对齐并行，完成后继续执行抓取关键点。到抓取点后，闭爪与上提并行。上提后沿底盘自身 X 轴后撤 0.5 m，再计算持箱目标。随后开始导航到放置点，同时先执行持箱目标，再调整躯干。两条分支均完成后，并行提交放置观察姿势与头部姿势，随后识别放置 Tag，执行放置关键点。放置开爪目标发布后等待 1.5 秒，再移开双臂并恢复初始姿势。下一轮开始时再导航到抓取点。
 
-感知使用公共相机和 AprilTag 配置，通过 `NodePercep` 和 `NodeWaitForBlackboard` 等待新检测结果。底盘使用公共 `MoveChassis`。场景内的 `DhpgComputeKeyPoints` 按深圳工位的阶段偏置计算抓放关键点，上提增加 0.25 m，放置松爪和退臂时每侧外展增加 0.25 m。双臂和躯干使用公共定时运动节点。
-
-`NodeWaitForBlackboard` 把本轮选中的目标坐标写入 `pick_tag_xyz` 或 `place_tag_xyz`，供关键点计算读取。抓取和放置的 ID 分别由 `pick_tag_id` 和 `place_tag_id` 配置，默认是 0 和 6。
+底盘使用公共 `MoveChassis`。场景内的 `DhpgComputeKeyPoints` 按深圳工位的阶段偏置计算抓放关键点，上提增加 0.25 m，放置松爪和退臂时每侧外展增加 0.25 m。双臂和躯干使用公共定时运动节点。
 
 两处观察均使用 `TimedTorsoPose` 与 `SetHeadPose`。抓取观察的头部 yaw 为 0°、pitch 为 20°，放置观察的 yaw 和 pitch 均为 0°。头部目标提交成功且躯干目标的规划时长结束后，行为树进入感知。场景中的躯干与双臂定时动作从黑板读取 `desire_time`，默认在控制器受理命令后按 `actual_time` 非阻塞等待。时长字段缺失时使用请求值。时长结束后进入下一步，实测到位需要另外验收。
 
@@ -16,7 +14,7 @@
 
 `TimedMultiCommand` 的规划同步使用黑板 `is_sync`。配置了末端焦点和 Z 焦点的动作共用黑板 `focus_ee`。
 
-[场景黑板](board.json) 配置了深圳工位的导航点、箱体尺寸和抓放偏置。当前导航已启用，地图航向按 `MoveChassis` 接口使用度。将 `navigation_config.enable` 设为 `false` 可以跳过去抓取点、相对后撤和去放置点。固定末端角从黑板中各阶段的模板读取。场景继承公共硬件配置，公版相机配置需要启用 AprilTag，场景的 `tag_ids` 和公共检测配置均需包含所选的抓取与放置 ID。
+[场景黑板](board.json) 配置了深圳工位的导航点、箱体尺寸和抓放偏置。当前导航已启用，地图航向按 `MoveChassis` 接口使用度。将 `navigation_config.enable` 设为 `false` 可以跳过去抓取点、相对后撤和去放置点。固定末端角从黑板中各阶段的模板读取。场景继承公共硬件配置。
 
 `repeat_count` 控制完成轮数，当前为 0，表示持续运行。运行中将同一进程里的黑板 `mtbf_stop_requested` 置为 `true`，当前轮结束后停止。首轮前已为 `true` 时直接结束。
 
@@ -29,18 +27,33 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 
 当前配置下单次 tick 完成一轮，根节点继续处于 `RUNNING`。
 
-## 排查真实 Tag 超时（ROS 1）
+## Tag 检测（ROS 1）
 
-在日志中搜索 `[Tag诊断]`。抓取看 `detect_pick_tag`，放置看 `detect_place_tag`，`target` 是本轮目标 ID。场景用 `diagnostic_tag_id` 给这两个 `NodePercep` 节点开启诊断，分别读取 `pick_tag_id` 和 `place_tag_id`。移除此参数即可关闭。干跑和虚拟 Tag 模式不会订阅话题。
+抓取与放置各使用一个 `detect_tag` 节点，从 `camera_name` 指定的相机读取图像和内参，按图像采集时间查询相机光学系到 `base_link` 的 TF。默认相机命名空间为 `/camera`。启动前在 `config/apriltag_config.yaml` 的 `standalone_tags` 中填写两个 ID 和各自实测的黑框外边长（m）。无需启动独立的 AprilTag 检测进程。
 
-进入节点时先核对目标 ID，等待约 1 秒后提示一次，感知启动失败或并行等待超时时再记录最新状态。场景的 3 秒等待包含感知启动耗时。感知启动本身会同步等待首条转换后消息，最多 5 秒，期间行为树无法继续 tick，独立计时器仍可输出诊断。
+| 阶段 | 黑板 ID 配置 | 完整结果 | 关键点输入（m） |
+| --- | --- | --- | --- |
+| 抓取 | `pick_tag_id=[0]` | `pick_tags` | `pick_tag_xyz` |
+| 放置 | `place_tag_id=[6]` | `place_tags` | `place_tag_xyz` |
+
+每个阶段只使用一个目标，修改 ID 时保留单元素列表格式。进入节点时清空该阶段的两项输出。`require_fresh_tag=true` 时只接受本阶段开始后采集的图像，零时间戳和未来帧均会被拒绝。默认连续 3 帧中任意两帧的位置相差不超过 0.005 m 才通过，关键点计算直接使用末帧的基座系 XYZ。
+
+- `real_tag_timeout_sec=3.0` 规定连续收不到有效目标的最长秒数。有效新帧会重新计时。持续收到有效帧但位置不稳定时，节点继续等待。
+- 同一数值也传给 `max_frame_age_sec`，限制图像和判稳结果的有效期。行为树暂停后再恢复时，若判稳结果已过期，节点返回失败且不写入坐标。
+- 默认 `use_virtual_tag=false`、`fallback_to_virtual=false`。超时后本轮失败，后续关键点计算和动作停止，行为树不会自动放箱或复位。
+- 干跑或显式开启 `use_virtual_tag` 时，检测节点跳过相机，直接使用 `virtual_tag_pick` 或 `virtual_tag_place`。两者均为 `base_link` 下的 `[x,y,z,yaw,pitch,roll]`，单位 m 和 deg。
+- 仿真中可单独开启 `fallback_to_virtual`，先等真实结果，超时后才使用虚拟位姿。标签尺寸仍须配置。配置错误会直接失败。
+
+仅在仿真中开启虚拟目标。干跑以外的虚拟模式仍会执行后续的导航、夹爪和双臂动作。
+
+## 排查真实 Tag 超时
+
+抓取阶段在日志中搜索 `[detect_pick_tag]` 和 `target=[0]`，放置阶段搜索 `[detect_place_tag]` 和 `target=[6]`。如已更换标签，请按当前 ID 查询。默认启用新帧校验时，等待约一秒后的首次 tick 会记录一次检测状态，超时日志会给出最后的等待原因。
 
 | 日志线索 | 优先检查 |
 | --- | --- |
-| RGB 话题无近期消息 | 查看头部相机驱动和 `head_camera_namespace`。这里记录的是本进程收到的彩色图像，不能仅据此认定相机掉线。 |
-| 有 RGB，内参或原始检测无近期消息 | 检查同一相机的 `color/camera_info`、图像和内参时间戳是否匹配，以及 AprilTag 进程。 |
-| `/tag_detections` 有消息，`/robot_tag_info` 无近期消息，或只有前者出现过目标 | 检查 `ar_control`、订阅启动时序和相机到 `base_link` 的 TF。 |
-| 检测消息仍在更新，未输出目标 ID | 检查节点启动时是否有 ID 配置告警，再检查标签家族、可见范围和遮挡。 |
-| 转换后已收到目标，等待仍超时 | 检查是否写入黑板，对比目标采集时间 `stamp` 和当前 ROS 时间 `ros_now`，再看坐标是否有效 `xyz_valid`。 |
-
-`age` 是距上次本地收到消息的秒数，达到 1 秒时日志提示可能停更。`n` 是节点本轮收到的消息数，检测消息包括空数组，`ids` 汇总本轮出现过的 ID。话题名随部署配置变化。节点退出时注销诊断监听，原有超时和虚拟目标策略保持不变。
+| 标签配置错误 | 核对目标 ID、标签家族和实测边长。 |
+| 缺少图像或内参 | 核对相机是否启用，`camera_name` 下的 `color/image_raw` 和 `color/camera_info` 是否可用。 |
+| 等待本阶段新帧 | 比较图像时间戳与 ROS 时钟，检查图像是否持续更新。 |
+| TF 查询失败 | 检查图像采集时刻相机光学系到 `base_link` 的变换。 |
+| 未检出目标或判稳计数反复重置 | 检查标签 ID、遮挡、图像清晰度、帧序号连续性和相机是否仍在运动。 |

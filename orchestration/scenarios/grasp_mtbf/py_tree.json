@@ -71,37 +71,22 @@
             "childBoard": []
           },
           {
-            "name": "Parallel",
-            "label": "pick_tag_detection",
-            "params": {"policy": {"source": "CUSTOM", "data_type": "string", "value": "success_on_one"}},
-            "childs": [
-              {
-                "name": "NodeWaitForBlackboard",
-                "label": "wait_for_pick_tag",
-                "params": {
-                  "tag_id": {"source": "READ_BOARD", "data_type": "int", "board_key": "pick_tag_id"},
-                  "use_virtual_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "use_virtual_tag"},
-                  "fallback_to_virtual": {"source": "READ_BOARD", "data_type": "bool", "board_key": "fallback_to_virtual"},
-                  "require_fresh_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "require_fresh_tag"},
-                  "real_tag_timeout_sec": {"source": "READ_BOARD", "data_type": "float", "board_key": "real_tag_timeout_sec"},
-                  "virtual_tag_pose_in_odom": {"source": "READ_BOARD", "data_type": "json", "board_key": "virtual_tag_pick"},
-                  "stand_in_tag_pos": {"source": "CUSTOM", "data_type": "json", "value": [0.0, 0.0, 0.0]},
-                  "stand_in_tag_euler": {"source": "CUSTOM", "data_type": "json", "value": [0.0, 0.0, 0.0]}
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "NodePercep",
-                "label": "detect_pick_tag",
-                "params": {
-                  "tag_ids": {"source": "READ_BOARD", "data_type": "json", "board_key": "tag_ids"},
-                  "use_virtual_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "use_virtual_tag"}
-                },
-                "childs": [],
-                "childBoard": []
-              }
-            ],
+            "name": "detect_tag",
+            "label": "detect_pick_tag",
+            "params": {
+              "camera_name": {"source": "READ_BOARD", "data_type": "string", "board_key": "camera_name"},
+              "tag_id": {"source": "READ_BOARD", "data_type": "json", "board_key": "pick_tag_id"},
+              "target_frame": {"source": "CUSTOM", "data_type": "string", "value": "base_link"},
+              "timeout": {"source": "READ_BOARD", "data_type": "float", "board_key": "real_tag_timeout_sec"},
+              "max_frame_age_sec": {"source": "READ_BOARD", "data_type": "float", "board_key": "real_tag_timeout_sec"},
+              "require_fresh_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "require_fresh_tag"},
+              "use_virtual_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "use_virtual_tag"},
+              "fallback_to_virtual": {"source": "READ_BOARD", "data_type": "bool", "board_key": "fallback_to_virtual"},
+              "virtual_tag_poses": {"source": "READ_BOARD", "data_type": "json", "board_key": "virtual_tag_pick"},
+              "output_key": {"source": "CUSTOM", "data_type": "string", "value": "pick_tags"},
+              "xyz_output_key": {"source": "CUSTOM", "data_type": "string", "value": "pick_tag_xyz"}
+            },
+            "childs": [],
             "childBoard": []
           },
           {
@@ -109,7 +94,7 @@
             "label": "compute_pick_key_points",
             "params": {
               "phase": {"source": "CUSTOM", "data_type": "string", "value": "pick"},
-              "tag_xyz": {"source": "READ_BOARD", "data_type": "json", "board_key": "latest_tag_1_xyz"},
+              "tag_xyz": {"source": "READ_BOARD", "data_type": "json", "board_key": "pick_tag_xyz"},
               "position_offset": {"source": "READ_BOARD", "data_type": "json", "board_key": "pick_position_offset"},
               "box_size": {"source": "READ_BOARD", "data_type": "json", "board_key": "box_size"}
             },
@@ -153,37 +138,22 @@
             "childBoard": []
           },
           {
-            "name": "Parallel",
-            "label": "place_tag_detection",
-            "params": {"policy": {"source": "CUSTOM", "data_type": "string", "value": "success_on_one"}},
-            "childs": [
-              {
-                "name": "NodeWaitForBlackboard",
-                "label": "wait_for_place_tag",
-                "params": {
-                  "tag_id": {"source": "READ_BOARD", "data_type": "int", "board_key": "place_tag_id"},
-                  "use_virtual_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "use_virtual_tag"},
-                  "fallback_to_virtual": {"source": "READ_BOARD", "data_type": "bool", "board_key": "fallback_to_virtual"},
-                  "require_fresh_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "require_fresh_tag"},
-                  "real_tag_timeout_sec": {"source": "READ_BOARD", "data_type": "float", "board_key": "real_tag_timeout_sec"},
-                  "virtual_tag_pose_in_odom": {"source": "READ_BOARD", "data_type": "json", "board_key": "virtual_tag_place"},
-                  "stand_in_tag_pos": {"source": "CUSTOM", "data_type": "json", "value": [0.0, 0.0, 0.0]},
-                  "stand_in_tag_euler": {"source": "CUSTOM", "data_type": "json", "value": [0.0, 0.0, 0.0]}
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "NodePercep",
-                "label": "detect_place_tag",
-                "params": {
-                  "tag_ids": {"source": "READ_BOARD", "data_type": "json", "board_key": "tag_ids"},
-                  "use_virtual_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "use_virtual_tag"}
-                },
-                "childs": [],
-                "childBoard": []
-              }
-            ],
+            "name": "detect_tag",
+            "label": "detect_place_tag",
+            "params": {
+              "camera_name": {"source": "READ_BOARD", "data_type": "string", "board_key": "camera_name"},
+              "tag_id": {"source": "READ_BOARD", "data_type": "json", "board_key": "place_tag_id"},
+              "target_frame": {"source": "CUSTOM", "data_type": "string", "value": "base_link"},
+              "timeout": {"source": "READ_BOARD", "data_type": "float", "board_key": "real_tag_timeout_sec"},
+              "max_frame_age_sec": {"source": "READ_BOARD", "data_type": "float", "board_key": "real_tag_timeout_sec"},
+              "require_fresh_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "require_fresh_tag"},
+              "use_virtual_tag": {"source": "READ_BOARD", "data_type": "bool", "board_key": "use_virtual_tag"},
+              "fallback_to_virtual": {"source": "READ_BOARD", "data_type": "bool", "board_key": "fallback_to_virtual"},
+              "virtual_tag_poses": {"source": "READ_BOARD", "data_type": "json", "board_key": "virtual_tag_place"},
+              "output_key": {"source": "CUSTOM", "data_type": "string", "value": "place_tags"},
+              "xyz_output_key": {"source": "CUSTOM", "data_type": "string", "value": "place_tag_xyz"}
+            },
+            "childs": [],
             "childBoard": []
           },
           {
@@ -191,7 +161,7 @@
             "label": "compute_place_key_points",
             "params": {
               "phase": {"source": "CUSTOM", "data_type": "string", "value": "place"},
-              "tag_xyz": {"source": "READ_BOARD", "data_type": "json", "board_key": "latest_tag_2_xyz"},
+              "tag_xyz": {"source": "READ_BOARD", "data_type": "json", "board_key": "place_tag_xyz"},
               "position_offset": {"source": "READ_BOARD", "data_type": "json", "board_key": "place_position_offset"},
               "box_size": {"source": "READ_BOARD", "data_type": "json", "board_key": "box_size"}
             },

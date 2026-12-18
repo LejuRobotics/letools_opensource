@@ -1,6 +1,7 @@
-"""只 tick 大寰场景的 Tag 检测并行组，离线模拟 ROS 消息和计时器。"""
+"""离线验证大寰搬箱 Tag 检测与关键点衔接，保留旧 NodePercep 的独立诊断测试。"""
 
 import logging
+import math
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -10,13 +11,15 @@ import rospy
 from py_trees.blackboard import Blackboard, Client
 from py_trees.common import Status
 
-from core.domain.perception import TagDetection
+from core.domain.perception import TagDetection, TagPoseDeg
 from core.domain.pose import Pose6D
 from core.domain.result import Result
 from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
+from orchestration.nodes.detect_tag import DetectTag
 from orchestration.nodes.node_percep import NodePercep
 from orchestration.nodes.utils import tag_diagnostics
 from orchestration.utils.blackboard_utils import apply_blackboard_data_from_json
+from skills.perception.detect_tag import DetectTagSkill
 
 pytestmark = pytest.mark.unit
 _SCENARIO = Path(__file__).resolve().parents[1] / "orchestration/scenarios/grasp_mtbf_dhpg"
@@ -41,48 +44,128 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(rospy, "Subscriber", Mock(side_effect=subscribers))
     timer = Mock()
     monkeypatch.setattr(tag_diagnostics.threading, "Timer", timer)
-    return SimpleNamespace(clock=clock, timer=timer, perception=hardware.perception,
+    return SimpleNamespace(clock=clock, timer=timer, hardware=hardware, perception=hardware.perception,
                            subscribers=subscribers)
 
 
-@pytest.mark.parametrize("phase, target, reason", [
-    ("pick", 0, "头部 RGB 话题无近期消息"),
-    ("place", 6, "本轮未输出目标 ID"),
-])
-def test_dhpg_tag_timeout_reports_early_and_releases_subscribers(
-    offline, caplog, phase, target, reason,
-) -> None:
+@pytest.fixture
+def dhpg_tree(offline, monkeypatch, tmp_path):
+    config = tmp_path / "apriltag_config.yaml"
+    config.write_text("tag_family: tag16h5\nstandalone_tags: [{id: 0, size: 0.1}, {id: 6, size: 0.1}]\n")
+    monkeypatch.setattr("orchestration.nodes.detect_tag.DEFAULT_CONFIG_PATH", str(config))
+    monkeypatch.setattr("orchestration.nodes.detect_tag.get_shared_hardware", lambda: offline.hardware)
+    # 不启动后台线程，以便逐帧推进时钟并验证等待期间的日志。
+    monkeypatch.setattr(DetectTagSkill, "start_async", lambda self: Result.ok())
     board = Client(name="dhpg_diagnostics")
     apply_blackboard_data_from_json(board, str(_SCENARIO / "board.json"))
     factory = BehaviorTreeFactory(board, enable_parallel_loading=False,
                                   subtree_json_path=str(_SCENARIO / "py_tree_child.json"))
     tree = factory.load_tree_from_json(str(_SCENARIO / "py_tree.json"))
-    group = next(n for n in tree.root.iterate() if n.name == f"{phase}_tag_detection")
-    caplog.set_level(logging.INFO, logger=tag_diagnostics.__name__)
-    group.tick_once()
-    assert group.status == Status.RUNNING
-    callbacks = {c.args[0]: c.args[2] for c in rospy.Subscriber.call_args_list}
-    assert set(callbacks) == {"/camera/color/image_raw", "/camera/color/camera_info",
-                              "/tag_detections", "/robot_tag_info"}
-    assert offline.timer.call_args.args[0] == 1.0
-    offline.timer.return_value.start.assert_called_once()
-    prefix = f"[Tag诊断] [detect_{phase}_tag] target={target}"
-    for elapsed in (1.0, 3.0):
+    nodes = list(tree.root.iterate())
+    assert not any(isinstance(n, NodePercep) or n.__class__.__name__ == "NodeWaitForBlackboard" for n in nodes)
+    return {n.label: n for n in nodes if hasattr(n, "label")}
+
+
+@pytest.mark.parametrize("phase, target, error_code, reason", [
+    ("pick", 0, "NO_FRAME", "/camera 尚无 RGB 图像"),
+    ("place", 6, "NO_TAG", "本帧未检出目标标签 [6]"),
+])
+def test_dhpg_tag_timeout_reports_early_without_legacy_topics(
+    offline, dhpg_tree, caplog, phase, target, error_code, reason,
+) -> None:
+    detector = dhpg_tree[f"detect_{phase}_tag"]
+    assert isinstance(detector, DetectTag)
+    offline.hardware.detect_tag.return_value = Result.fail(reason, error_code=error_code)
+    caplog.set_level(logging.INFO, logger="orchestration.nodes.detect_tag")
+    detector.tick_once()
+    assert detector.status == Status.RUNNING, detector.feedback_message
+    config = offline.hardware.detect_tag.call_args.args[0]
+    assert config["camera_name"] == "/camera"
+    assert config["target_frame"] == "base_link"
+    assert config["max_frame_age_sec"] == Blackboard.get("real_tag_timeout_sec")
+    assert config["tag_id"] == [target]
+    for elapsed, status in ((1.0, Status.RUNNING), (3.0, Status.FAILURE)):
         offline.clock.return_value = 100.0 + elapsed
-        if phase == "place":
-            for callback in callbacks.values():
-                callback(SimpleNamespace(detections=[]))
         caplog.clear()
-        if elapsed == 1.0:
-            offline.timer.call_args.args[1]()
-            assert group.status == Status.RUNNING
+        detector.tick_once()
+        assert detector.status == status, detector.feedback_message
+        assert any(detector.label in line and f"target=[{target}]" in line and reason in line
+                   for line in caplog.messages)
+    assert "超时" in detector.feedback_message
+    assert Blackboard.get(f"{phase}_tag_xyz") is None
+    assert Blackboard.get(f"{phase}_tags") is None
+    rospy.Subscriber.assert_not_called()
+    offline.perception.start.assert_not_called()
+    offline.perception.stop.assert_not_called()
+
+
+def test_dhpg_direct_virtual_uses_current_id_without_hardware(offline, dhpg_tree, monkeypatch) -> None:
+    detector = dhpg_tree["detect_pick_tag"]
+    hardware = Mock(side_effect=AssertionError("直接使用虚拟目标时无需相机"))
+    monkeypatch.setattr("orchestration.nodes.detect_tag.get_shared_hardware", hardware)
+    Blackboard.set("use_virtual_tag", True)
+    Blackboard.set("pick_tag_id", [6])
+    detector.tick_once()
+    assert detector.status == Status.SUCCESS, detector.feedback_message
+    tag, = Blackboard.get("pick_tags")
+    assert tag.is_virtual and tag.tag_id == 6 and tag.frame_id == "base_link"
+    assert tag.pose_in_world.to_list() == Blackboard.get("virtual_tag_pick")
+    assert Blackboard.get("pick_tag_xyz") == Blackboard.get("virtual_tag_pick")[:3]
+    hardware.assert_not_called()
+
+
+def test_dhpg_fallback_clears_previous_position_and_waits_for_timeout(offline, dhpg_tree) -> None:
+    detector = dhpg_tree["detect_place_tag"]
+    Blackboard.set("fallback_to_virtual", True)
+    Blackboard.set("place_tag_xyz", Blackboard.get("virtual_tag_pick")[:3])
+    offline.hardware.detect_tag.return_value = Result.fail("无相机", error_code="CAMERA_UNAVAILABLE")
+    for elapsed in (0.0, 2.99):
+        offline.clock.return_value = 100.0 + elapsed
+        detector.tick_once()
+        assert detector.status == Status.RUNNING, detector.feedback_message
+        assert Blackboard.get("place_tags") is None
+        assert Blackboard.get("place_tag_xyz") is None
+    offline.clock.return_value = 103.0
+    detector.tick_once()
+    assert detector.status == Status.SUCCESS, detector.feedback_message
+    tag, = Blackboard.get("place_tags")
+    assert tag.is_virtual and tag.tag_id == 6
+    assert Blackboard.get("place_tag_xyz") == Blackboard.get("virtual_tag_place")[:3]
+
+
+@pytest.mark.parametrize("phase, target", [("pick", 0), ("place", 6)])
+def test_dhpg_key_points_use_only_stable_base_position(offline, dhpg_tree, phase, target) -> None:
+    detector = dhpg_tree[f"detect_{phase}_tag"]
+    compute = dhpg_tree[f"compute_{phase}_key_points"]
+    xyz = Blackboard.get(f"virtual_tag_{phase}")[:3]
+    template = Blackboard.get(phase)
+    for seq in range(1, 4):
+        offline.clock.return_value += 0.1
+        pose = Pose6D(x=xyz[0], y=xyz[1], z=xyz[2], yaw=math.pi / 2)
+        tag = TagDetection(target, pose, timestamp=offline.clock(), frame_sequence=seq)
+        offline.hardware.detect_tag.return_value = Result.ok(data=[tag])
+        detector.tick_once()
+        if seq < 3:
+            assert detector.status == Status.RUNNING, detector.feedback_message
+            assert Blackboard.get(f"{phase}_tag_xyz") is None
         else:
-            group.tick_once()
-            assert group.status == Status.FAILURE
-        assert any(prefix in line and reason in line for line in caplog.messages)
-    for sub in offline.subscribers:
-        sub.unregister.assert_called_once()
-    offline.perception.stop.assert_called_once()
+            assert detector.status == Status.SUCCESS, detector.feedback_message
+    detected, = Blackboard.get(f"{phase}_tags")
+    assert detected.tag_id == target and not detected.is_virtual
+    assert isinstance(detected.pose_in_world, TagPoseDeg)
+    assert detected.pose_in_world.yaw == pytest.approx(90)
+    assert Blackboard.get(f"{phase}_tag_xyz") == xyz
+    compute.tick_once()
+    assert compute.status == Status.SUCCESS, compute.feedback_message
+    dx, dy, dz = Blackboard.get(f"{phase}_position_offset")
+    length, width, _ = Blackboard.get("box_size")
+    commands = {entry["planner_index"]: entry["cmd_vec"] for entry in Blackboard.get(phase)}
+    for planner, sign in ((6, 1), (7, -1)):
+        expected = [xyz[0] + dx + length / 2, xyz[1] + dy + sign * width / 2, xyz[2] + dz]
+        assert commands[planner][:3] == pytest.approx(expected)
+        original = next(entry["cmd_vec"] for entry in template if entry["planner_index"] == planner)
+        assert commands[planner][3:] == original[3:]
+    offline.perception.start.assert_not_called()
 
 
 def test_first_report_while_waiting_for_detector_start(offline, caplog) -> None:

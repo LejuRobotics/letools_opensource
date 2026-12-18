@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import List, Dict, Optional, Union
+from typing import Any, List, Dict, Optional, Union
 from ..domain.result import Result
 from ..domain.pose import Pose6D
 from ..domain.enums import FrameType, MPCControlMode, ArmSide
@@ -30,6 +30,20 @@ class IHardware(ABC):
     def is_connected(self) -> bool:
         """检查当前连接状态"""
         pass
+
+    def detect_tag(self, config: Dict[str, Any], after_timestamp: Optional[float] = None,
+                   *, deadline: Optional[float] = None) -> Result:
+        """在 camera_name 命名空间读取一帧，检测 tag_id 列表中的候选标签。
+
+        至少一个目标可见时，按请求顺序返回本帧命中且已对齐到 target_frame 的 List[TagDetection]。
+        本帧未命中任何候选标签时返回 NO_TAG。
+
+        CAMERA_UNAVAILABLE 表示无相机或未订阅指定相机。NO_FRAME 表示等待图像或内参。
+        after_timestamp 与缓存帧的时间戳相同则返回 NO_NEW_FRAME。
+        NO_TAG 和 TF_UNAVAILABLE 表示已处理一帧，data['timestamp'] 为该帧采集时间。
+        deadline 为 time.monotonic() 的截止时刻，用于限制本帧等待 TF 的时长。
+        """
+        return Result.fail("当前硬件适配器不支持相机帧 AprilTag 检测")
 
     # --- 2. 底盘与躯干控制 ---
     @abstractmethod

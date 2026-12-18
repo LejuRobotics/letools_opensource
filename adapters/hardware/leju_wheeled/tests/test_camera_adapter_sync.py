@@ -99,8 +99,41 @@ class CameraAdapterSyncTest(unittest.TestCase):
         self.assertEqual(frame.color_frame_id, "camera_color_optical_frame")
         self.assertEqual(frame.depth_frame_id, "camera_color_optical_frame")
         self.assertEqual(frame.sequence, 1)
+        self.assertEqual(frame.color_sequence, 1)
         self.assertEqual(self.adapter._frame_counts[self.CAMERA], 1)
         self.assertEqual(self.bridge.encodings, ["rgb8", "passthrough"])
+
+    @patch("rospy.Subscriber")
+    def test_detect_tag_resolves_only_active_subscribed_namespaces(self, subscriber) -> None:
+        config = {
+            "enable_head": True, "head_camera_namespace": "/camera/front",
+            "enable_wrist_camera": True, "has_left_wrist": True, "has_right_wrist": False,
+            "left_wrist_camera_namespace": "/camera/palm",
+        }
+        self.adapter._setup_subscribers(config)
+        self.assertEqual(self.adapter.resolve_camera_name("/camera/front"), "camera")
+        self.assertEqual(self.adapter.resolve_camera_name("/camera/palm"), "left_wrist_camera")
+        self.assertIsNone(self.adapter.resolve_camera_name("/right_wrist_camera"))
+        self.assertIsNone(self.adapter.resolve_camera_name("/camera"))
+        self.assertIsNone(self.adapter.resolve_camera_name("left_wrist_camera"))
+        subscribed = [call.args[0] for call in subscriber.call_args_list]
+        self.assertIn("/camera/palm/color/image_raw", subscribed)
+        subscriber.reset_mock()
+        with self.assertRaises(ValueError):
+            self.adapter._setup_subscribers(dict(config, left_wrist_camera_namespace="/camera/front"))
+        subscriber.assert_not_called()
+
+    def test_unsynchronized_color_sequence_advances_once_per_cached_image(self) -> None:
+        color, depth, _, _ = self._pair(10.0, 10.005)
+        self.adapter._color_callback(color, self.CAMERA)
+        first = self.adapter.get_camera_frame(self.CAMERA)
+        self.assertEqual((first.color_sequence, first.sequence), (1, 0))
+        self.adapter._depth_callback(depth, self.CAMERA)
+        self.assertIs(self.adapter.get_camera_frame(self.CAMERA), first)
+        color, _, _, _ = self._pair(11.0, 11.005)
+        self.adapter._color_callback(color, self.CAMERA)
+        self.assertEqual(self.adapter.get_camera_frame(self.CAMERA).color_sequence, 2)
+        self.assertEqual(first.color_sequence, 1)
 
     def test_real_approximate_synchronizer_invokes_adapter_callback(self):
         color_msg, depth_msg, _, _ = self._pair(10.0, 10.008)
