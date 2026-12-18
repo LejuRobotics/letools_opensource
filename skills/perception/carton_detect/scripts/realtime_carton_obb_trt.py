@@ -469,6 +469,7 @@ def unique_rgbd_middle_right(candidates, depth_m, color_shape, camera_ray, size_
     ordered = sorted(range(len(candidates)), key=lambda i: rays[i][1])
     top_fit = [{} for _ in candidates] if diagnostics is not None else None
     groups = []
+    partial_groups = []
     rejected = dict(pitch=0, roi=0, side=0)
     roi_radius = column_pitch / 4
     pitch_tolerance = row_pitch * RGBD_MIDDLE_RIGHT_ROW_PITCH_TOLERANCE_RATIO
@@ -498,6 +499,30 @@ def unique_rgbd_middle_right(candidates, depth_m, color_shape, camera_ray, size_
             rejected["pitch"] += 1
             continue
 
+        if len(ordered) == 5:
+            # A complete left column can anchor the two remaining right boxes.
+            # Both must have a unique row, with the front-right slot vacant.
+            right_by_row = {}
+            for i in ordered:
+                if i in (back, middle, front):
+                    continue
+                rows = []
+                for row in (back, middle, front):
+                    offset = rays[i][:2] - rays[row][:2]
+                    along = (offset @ axis) * points[row][2]
+                    lateral = (offset @ right_px) * points[i][2]
+                    if (abs(along) <= RGBD_MIDDLE_RIGHT_ALONG_TOLERANCE_M
+                            and abs(lateral - column_pitch) <= roi_radius):
+                        rows.append(row)
+                if len(rows) != 1 or rows[0] in right_by_row:
+                    break
+                right_by_row[rows[0]] = i
+            if back in right_by_row and middle in right_by_row:
+                right_back, right_middle = right_by_row[back], right_by_row[middle]
+                right_step = points[right_middle] - points[right_back]
+                if abs(np.linalg.norm(right_step) - row_pitch) <= pitch_tolerance:
+                    partial_groups.append((right_back, right_middle))
+
         # 至少一个左侧框证明这是右列；左侧框只需有效深度，不拟合箱顶。
         # 同一排若还有更靠右的框，则不能把当前这一列当作最右列。
         left_seen = farther_right = False
@@ -517,8 +542,8 @@ def unique_rgbd_middle_right(candidates, depth_m, color_shape, camera_ray, size_
         groups.append((back, middle, front))
 
     matches = []
-    if len(groups) == 1:
-        middle = groups[0][1]
+    if len(groups) + len(partial_groups) == 1:
+        middle = (groups or partial_groups)[0][1]
         top = _carton_top_center(
             candidates[middle][0], depth_m, color_shape, camera_ray, size_m,
             diagnostic=None if top_fit is None else top_fit[middle],
@@ -534,6 +559,7 @@ def unique_rgbd_middle_right(candidates, depth_m, color_shape, camera_ray, size_
             obb_points_m=[point.round(4).tolist() for point in points],
             rejected=rejected,
             right_column_groups=groups,
+            partial_right_column_groups=partial_groups,
             right_match_count=len(matches),
         )
     return matches
