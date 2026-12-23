@@ -247,10 +247,8 @@ LeTools
 │   ├── engine/                  # JSON -> PyTrees 工厂与控制器
 │   ├── nodes/                   # 行为树节点（一个节点调用一个 Skill）
 │   ├── scenarios/               # 行为树场景 JSON
-│   ├── tasks/                   # 任务级 YAML 配置
 │   ├── services/                # 黑板服务
-│   ├── config/                  # 行为树配置（boards/skills/trees）
-│   └── parser/                  # 任务解析器
+│   └── config/                  # 行为树配置（boards/skills/trees）
 ├── apps/                        # 示例和测试入口
 │   ├── test_kuavo_5w_sdk_adapter/   # 当前推荐的新接口验收测试
 │   ├── test_kuavo_5w_adapter/       # Adapter 层硬件测试
@@ -364,14 +362,12 @@ LeTools
 | `orchestration/studio_tree.py`                             | 行为树服务/Studio 侧入口和树处理逻辑                                            |
 | `orchestration/engine/behavior_tree_factory.py`            | JSON -> PyTrees 的核心工厂，负责子树、参数、动态导入节点                              |
 | `orchestration/engine/behavior_tree_controller.py`         | 行为树控制器，负责加载树、tick、终态和服务                                           |
-| `orchestration/engine/behavior_tree_engine.py`             | 较基础的行为树运行封装                                                       |
 | `orchestration/engine/py_trees_compat.py`                  | 兼容不同 pytrees 版本差异                                                 |
 | `orchestration/nodes/base_node.py`                         | 行为节点基类，保存 label、params、blackboard 等                               |
 | `orchestration/nodes/*_sdk_move.py`                        | 新版 SDK 原子节点，通常一个节点对应一个技能                        |
 | `orchestration/nodes/async_decorator.py`                   | 异步装饰器，让节点可在线程中执行，配合 Parallel 做真实并行                                |
 | `orchestration/nodes/wait_seconds.py`, `wait_for_enter.py` | 等待节点                                                              |
 | `orchestration/scenarios/`                                 | 行为树场景目录，每个场景包含 `py_tree.json`, `py_tree_child.json`, `board.json` |
-| `orchestration/tasks/`                                     | 任务级 YAML 配置，如 armtest、armtrajectory、smttray                       |
 | `orchestration/services/blackboard_service.py`             | 黑板读写服务封装                                                          |
 | `orchestration/utils/blackboard_utils.py`                  | JSON 黑板参数写入 pytrees blackboard                                    |
 | `orchestration/utils/manifest_decorators.py`               | 节点元数据装饰器，给前端/节点库使用                                                |
@@ -429,8 +425,8 @@ LeTools
 | `scripts/sdk_tools/remove.sh`                             | 卸载 SDK                        |
 | `scripts/sdk_tools/version.sh`                            | 查看、切换 SDK 版本                 |
 | `scripts/sdk_tools/sdk_version.env`                       | 配套 SDK 版本锁定清单               |
-| `scripts/run_camera_demo.sh`                              | 相机 demo 启动脚本                  |
-| `scripts/run_smt_tray.sh`                                 | SMT tray 场景启动脚本               |
+| `scripts/check_environment.sh`                            | 检查本机开发环境                    |
+| `scripts/pre_push_tests.sh`                               | 运行推送前的本地测试                 |
 
 ### `docs/` 文档
 

@@ -8,7 +8,6 @@
 |------|------|
 | `behavior_tree_factory.py` | **核心工厂**：从 `py_tree.json` / `py_tree_child.json` 构建 py_trees 行为树。递归解析 JSON → 创建复合节点（Sequence/Selector/Parallel）→ 扫描 `orchestration/nodes/` 自动发现叶子节点 → 动态 import 并实例化。支持子树引用、黑板注入、宏替换、并行加载。 |
 | `behavior_tree_controller.py` | **运行控制器**：封装 50Hz 主循环 `tick()`，监控根节点状态（SUCCESS/FAILURE → 终止），提供 ROS 服务注册（start/pause/resume）。 |
-| `behavior_tree_engine.py` | **（遗留）轻量引擎**：早期顺序执行引擎，不依赖 py_trees。已被 `BehaviorTreeFactory` + `BehaviorTreeController` 取代。 |
 | `py_trees_compat.py` | **py_trees 版本兼容层**：补丁 0.7.x / 2.x 版本的 Blackboard Client API 差异。`run_behavior_tree_json.py` 在 import factory 之前优先导入此模块。 |
 
 ## 调用关系
