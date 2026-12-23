@@ -4,6 +4,7 @@
 import copy
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, call
 
 import pytest
@@ -20,6 +21,7 @@ import orchestration.nodes.set_head_pose as head
 import orchestration.nodes.timed_multi_command as multi
 import orchestration.nodes.timed_torso_pose as torso
 import orchestration.nodes.wait_seconds as wait
+from skills import skill_base
 
 pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[3]
@@ -71,6 +73,8 @@ def hardware(monkeypatch):
                  "timed_multi_command", "timed_torso_pose", "set_arm_control_mode", "set_focus_ee",
                  "set_focus_z"):
         getattr(hw, name).return_value = Result.ok(data={"actual_time": 3.0})
+    for name in ("timed_arm_joint", "timed_multi_command", "timed_torso_pose"):
+        getattr(hw, name).return_value = Result.ok(data={"actual_time": 0.0})
 
     external_control = True
 
@@ -131,17 +135,15 @@ def test_snapshot_only_prefixes_labels_and_blackboard_keys():
                 if isinstance(param, dict) and param.get("source") == "READ_BOARD":
                     assert param["board_key"].startswith(prefix)
                     param["board_key"] = param["board_key"][len(prefix):]
-            output = node.get("params", {}).get("actual_time_output_key")
-            if output:
-                assert output["value"].startswith(prefix)
-                output["value"] = output["value"][len(prefix):]
+            if node["name"] in {"TimedArmJoint", "TimedTorsoPose", "TimedMultiCommand"}:
+                assert {"wait_for_duration", "actual_time_output_key"}.isdisjoint(node["params"])
         assert unwrapped == _load(SCENARIOS / case_name / "py_tree.json")["tree"]
     assert len(board) == total_keys
 
 
 def test_executes_each_case_once_in_order_and_keeps_navigation_mode(hardware):
     tree, board = _tree()
-    assert len(list(tree.root.iterate())) == 86
+    assert len(list(tree.root.iterate())) == 64
     for index, case_root in enumerate(tree.root.children[::2], start=1):
         assert case_root.subtree_file == "instructional_case_%02d.json" % index
         assert case_root.name.startswith("case_%02d__" % index)
@@ -216,8 +218,7 @@ def test_each_case_boundary_waits_two_seconds_before_next_case(hardware, monkeyp
     monkeypatch.setattr(wait, "_DRY_RUN", False)
     monkeypatch.setattr("time.time", lambda: clock[0])
     tree, _ = _tree()
-    # Keep real WaitSeconds at case boundaries, bypass internal waits here;
-    # arm actual_time + settle_time is covered independently below.
+    # Keep real WaitSeconds at case boundaries and bypass the separate head holds.
     for case_root in tree.root.children[::2]:
         for node in case_root.iterate():
             if isinstance(node, wait.WaitSeconds):
@@ -310,23 +311,21 @@ def test_empty_case03_torso_stops_before_its_arm_and_case04(hardware):
     hardware.set_chassis_external_control.assert_not_called()
 
 
-def test_case04_waits_for_planning_time_and_settle_time(hardware, monkeypatch):
+def test_case04_action_waits_for_planning_time(hardware, monkeypatch):
     clock = [100.0]
-    monkeypatch.setattr("time.time", lambda: clock[0])
-    monkeypatch.setattr(wait, "_DRY_RUN", False)
+    monkeypatch.setattr(skill_base, "time", SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0]))
+    hardware.timed_multi_command.return_value = Result.ok(data={"actual_time": 3.0})
     tree, _ = _tree()
-    reset = next(node for node in tree.root.iterate()
-                 if node.name == "case_04__arm_and_torso_home_sequence")
-    send, pause = reset.children
-    reset.tick_once()
-    assert send.status == Status.SUCCESS
-    assert reset.status == pause.status == Status.RUNNING
-    clock[0] += 3.25
-    reset.tick_once()
-    assert reset.status == Status.RUNNING
-    clock[0] += 0.25
-    reset.tick_once()
-    assert reset.status == Status.SUCCESS
+    move = next(node for node in tree.root.iterate() if isinstance(node, multi.TimedMultiCommand)
+                and node.label == "case_04__arm_and_torso_home")
+    move.tick_once()
+    assert move.status == Status.RUNNING
+    clock[0] = 102.999
+    move.tick_once()
+    assert move.status == Status.RUNNING
+    clock[0] = 103.0
+    move.tick_once()
+    assert move.status == Status.SUCCESS
     hardware.timed_multi_command.assert_called_once()
 
 
@@ -384,13 +383,14 @@ def test_dry_run_never_gets_hardware(hardware, monkeypatch):
 
 
 ARM_LABELS = (
-    "case_02__arm_zero", "case_03__arms_home", "case_03__arms_left",
-    "case_03__arms_right", "case_03__arms_return_home",
+    "case_02__arm_zero_send", "case_03__arms_home_send", "case_03__arms_left_send",
+    "case_03__arms_right_send", "case_03__arms_return_home_send",
 )
 
 
-def _arm_sequence(tree, label):
-    return next(node for node in tree.root.iterate() if node.name == label)
+def _arm_action(tree, label):
+    return next(node for node in tree.root.iterate()
+                if isinstance(node, arm.TimedArmJoint) and node.label == label)
 
 
 @pytest.mark.parametrize("label", ARM_LABELS)
@@ -398,83 +398,67 @@ def _arm_sequence(tree, label):
 def test_arm_wait_uses_actual_time_or_runtime_desire_time_without_resending(
         hardware, monkeypatch, label, result_data):
     clock = [100.0]
-    monkeypatch.setattr("time.time", lambda: clock[0])
-    monkeypatch.setattr(wait, "_DRY_RUN", False)
+    monkeypatch.setattr(skill_base, "time", SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0]))
     hardware.timed_arm_joint.return_value = Result.ok(data=result_data)
     tree, board = _tree()
-    sequence = _arm_sequence(tree, label)
-    send, pause = sequence.children
+    move = _arm_action(tree, label)
     # Updates after construction must be read at initialise, not from snapshots.
-    duration_key = send.params["desire_time__board_key"]
+    duration_key = move.params["desire_time__board_key"]
     board.set(duration_key, 7.0)
     angles = _load(SCENARIOS / "instructional_case_03/board.json")
     target = angles["arm_home_joint_angles"][:7] + angles["arm_left_joint_angles"][7:]
-    board.set(send.params["joint_angles__board_key"], target)
-    settle = 0.0
-    if "settle_time__board_key" in pause.params:
-        settle = 0.5
-        board.set(pause.params["settle_time__board_key"], settle)
-    sequence.tick_once()
-    assert send.status == Status.SUCCESS  # Send node itself never waits.
-    assert pause.status == sequence.status == Status.RUNNING
+    board.set(move.params["joint_angles__board_key"], target)
+    move.tick_once()
+    assert move.status == Status.RUNNING
     hardware.timed_arm_joint.assert_called_once_with(
         left_arm_joint=target[:7], right_arm_joint=target[7:], desire_time=7.0, is_sync=True)
     hardware.set_arm_control_mode.assert_not_called()  # Preserve original scenario mode semantics.
     planned = 3.0 if result_data and result_data.get("actual_time") is not None else 7.0
-    assert pause._skill.params.duration_sec == planned + settle
-    # Once the send has succeeded, changing the desired duration cannot change
-    # the independent wait's fallback: it must use the sent command's snapshot.
+    # Changing the board after submission leaves the active planning deadline in place.
     board.set(duration_key, 3.0)
-    output_key = send.params["actual_time_output_key"]
-    assert board.get(output_key) == planned
     calls_before = list(hardware.mock_calls)
-    for offset in (0.0, 0.1, planned + settle - 0.001):
+    for offset in (0.0, 0.1, planned - 0.001):
         clock[0] = 100.0 + offset
-        sequence.tick_once()
-        assert pause.status == sequence.status == Status.RUNNING
+        move.tick_once()
+        assert move.status == Status.RUNNING
         assert hardware.mock_calls == calls_before
-    clock[0] = 100.0 + planned + settle
-    sequence.tick_once()
-    assert sequence.status == Status.SUCCESS
+    clock[0] = 100.0 + planned
+    move.tick_once()
+    assert move.status == Status.SUCCESS
     assert hardware.mock_calls == calls_before
 
 
 @pytest.mark.parametrize("label", ARM_LABELS)
-def test_failed_arm_send_clears_old_duration_and_never_starts_wait(hardware, monkeypatch, label):
-    monkeypatch.setattr(wait, "_DRY_RUN", False)
+def test_failed_arm_send_never_starts_wait_or_resends(hardware, label):
     hardware.timed_arm_joint.return_value = Result.fail("send rejected")
-    tree, board = _tree()
-    sequence = _arm_sequence(tree, label)
-    send, pause = sequence.children
-    board.set(send.params["actual_time_output_key"], 3.0)
-    sequence.tick_once()
-    assert sequence.status == send.status == Status.FAILURE
-    assert pause.status == Status.INVALID
-    assert pause._skill is None
-    assert board.get(send.params["actual_time_output_key"]) is None
-    assert send.update() == Status.FAILURE
-    assert send.update() == Status.FAILURE
+    tree, _ = _tree()
+    move = _arm_action(tree, label)
+    move.tick_once()
+    assert move.status == Status.FAILURE
+    assert move.update() == Status.FAILURE
     hardware.timed_arm_joint.assert_called_once()
 
 
 @pytest.mark.parametrize("joint_angles", [[], [0.0] * 7, [0.0] * 15])
 def test_invalid_legacy_arm_target_fails_before_send_or_wait(hardware, joint_angles):
     tree, board = _tree()
-    sequence = _arm_sequence(tree, ARM_LABELS[0])
-    send, pause = sequence.children
-    board.set(send.params["joint_angles__board_key"], joint_angles)
-    sequence.tick_once()
-    assert sequence.status == Status.FAILURE
-    assert pause.status == Status.INVALID
+    move = _arm_action(tree, ARM_LABELS[0])
+    board.set(move.params["joint_angles__board_key"], joint_angles)
+    move.tick_once()
+    assert move.status == Status.FAILURE
     hardware.timed_arm_joint.assert_not_called()
 
 
-def test_native_timed_arm_joint_defaults_remain_send_only_with_mode_preparation(hardware):
+def test_native_timed_arm_joint_waits_with_mode_preparation(hardware, monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(skill_base, "time", SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0]))
+    hardware.timed_arm_joint.return_value = Result.ok(data={"actual_time": 3.0})
     node = arm.TimedArmJoint("native", "native", "/", {
         "left_arm_joint": [0.0] * 7, "desire_time": 3.0,
     })
     node.initialise()
-    assert node.update() == Status.SUCCESS
+    assert node.update() == Status.RUNNING
+    clock[0] = 103.0
     assert node.update() == Status.SUCCESS
     hardware.set_arm_control_mode.assert_called_once_with(2)
     hardware.timed_arm_joint.assert_called_once_with(
@@ -483,17 +467,13 @@ def test_native_timed_arm_joint_defaults_remain_send_only_with_mode_preparation(
 
 @pytest.mark.parametrize("actual_time", [None, True, False, -1.0, float("nan"), float("inf"), "bad", 10 ** 400],
                          ids=["null", "true", "false", "negative", "nan", "infinity", "text", "overflow"])
-def test_invalid_planned_duration_clears_output_and_never_waits_or_resends(hardware, actual_time):
+def test_invalid_planned_duration_never_waits_or_resends(hardware, actual_time):
     hardware.timed_arm_joint.return_value = Result.ok(data={"actual_time": actual_time})
-    tree, board = _tree()
-    sequence = _arm_sequence(tree, ARM_LABELS[0])
-    send, pause = sequence.children
-    board.set(send.params["actual_time_output_key"], 3.0)
-    sequence.tick_once()
-    assert sequence.status == send.status == Status.FAILURE
-    assert pause.status == Status.INVALID
-    assert board.get(send.params["actual_time_output_key"]) is None
-    assert send.update() == Status.FAILURE
+    tree, _ = _tree()
+    move = _arm_action(tree, ARM_LABELS[0])
+    move.tick_once()
+    assert move.status == Status.FAILURE
+    assert move.update() == Status.FAILURE
     hardware.timed_arm_joint.assert_called_once()
 
 

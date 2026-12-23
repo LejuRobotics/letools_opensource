@@ -18,6 +18,8 @@ import math
 from dataclasses import dataclass
 from typing import Optional, Sequence, Tuple
 
+from scipy.spatial.transform import Rotation
+
 from skills.atomic.perception.pallet_servo_v2.algorithm import parse_ref_edges
 
 #: 阶段常量。与 `SetServoSlot.srv` 里的常量**必须逐字一致**。
@@ -35,7 +37,7 @@ _SLOT_KEYS = {
 #: 阶段覆盖只允许改「随阶段变化」的量；路线（mode/side）与法向旋转是槽位属性。
 _STAGE_KEYS = {
     "ref_edges", "box_plane_height_mm",
-    "e_right_bias_px", "e_bottom_bias_px",
+    "e_right_bias_px", "e_bottom_bias_px", "base_pitch_comp_deg",
 }
 _BIAS_KEYS = ("e_right_bias_px", "e_bottom_bias_px")
 _SERVO_MODES = ("pallet", "neighbor")
@@ -50,6 +52,7 @@ class StageOverride:
     box_plane_height_mm: Optional[float] = None
     e_right_bias_px: Optional[float] = None
     e_bottom_bias_px: Optional[float] = None
+    base_pitch_comp_deg: float = 0.0  # 相对空盘标定的额外前倾，绕当前底盘 Y 轴
 
 
 @dataclass(frozen=True)
@@ -95,6 +98,7 @@ class SlotPlan:
     e_right_bias_px: float
     e_bottom_bias_px: float
     normal_rot_deg: Tuple[float, float, float]
+    base_pitch_comp_deg: float = 0.0
 
     @property
     def stage_name(self) -> str:
@@ -148,18 +152,17 @@ def _parse_stage(raw, what: str):
                                     f"{what}.box_plane_height_mm", minimum=0.0)
         if err:
             return None, err
-    biases = {}
-    for key in _BIAS_KEYS:
+    numbers = {}
+    for key in (*_BIAS_KEYS, "base_pitch_comp_deg"):
         if key in raw:
             value, err = _finite_float(raw[key], f"{what}.{key}")
             if err:
                 return None, err
-            biases[key] = value
+            numbers[key] = value
     return StageOverride(
         ref_edges=ref_edges,
         box_plane_height_mm=height,
-        e_right_bias_px=biases.get("e_right_bias_px"),
-        e_bottom_bias_px=biases.get("e_bottom_bias_px"),
+        **numbers,
     ), None
 
 
@@ -401,6 +404,14 @@ def resolve_slot_plan(profiles: Sequence[BoxTypeProfile], *,
     if bottom_bias is None:
         bottom_bias = profile.e_bottom_bias_px
 
+    pitch = override.base_pitch_comp_deg if override is not None else 0.0
+    normal_rot = slot_config.normal_rot_deg
+    if pitch:
+        # 先把记录法向换到槽位朝向，再绕当前底盘 Y 轴补偿物理前倾的逆旋转。
+        view = Rotation.from_euler("xyz", normal_rot, degrees=True)
+        tilt = Rotation.from_euler("y", -pitch, degrees=True)
+        normal_rot = tuple((tilt * view).as_euler("xyz", degrees=True).tolist())
+
     return SlotPlan(
         box_type=profile.box_type,
         box_type_name=profile.name,
@@ -412,5 +423,6 @@ def resolve_slot_plan(profiles: Sequence[BoxTypeProfile], *,
         box_plane_height_mm=float(height),
         e_right_bias_px=float(right_bias),
         e_bottom_bias_px=float(bottom_bias),
-        normal_rot_deg=slot_config.normal_rot_deg,
+        normal_rot_deg=normal_rot,
+        base_pitch_comp_deg=pitch,
     ), None

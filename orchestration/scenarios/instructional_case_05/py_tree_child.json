@@ -199,55 +199,24 @@
               "childBoard": []
             },
             {
-              "name": "Sequence",
-              "label": "case_02__arm_zero",
+              "name": "TimedArmJoint",
+              "label": "case_02__arm_zero_send",
               "params": {
-                "memory": {
+                "joint_angles": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_02__arm_zero_joint_angles"
+                },
+                "desire_time": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_02__arm_motion_duration_sec"
+                },
+                "prepare_arm_control": {
                   "source": "CUSTOM",
-                  "value": true,
+                  "value": false,
                   "data_type": "bool"
                 }
               },
-              "childs": [
-                {
-                  "name": "TimedArmJoint",
-                  "label": "case_02__arm_zero_send",
-                  "params": {
-                    "joint_angles": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_02__arm_zero_joint_angles"
-                    },
-                    "desire_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_02__arm_motion_duration_sec"
-                    },
-                    "prepare_arm_control": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "actual_time_output_key": {
-                      "source": "CUSTOM",
-                      "value": "case_02__arm_zero__actual_time",
-                      "data_type": "string"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                },
-                {
-                  "name": "WaitSeconds",
-                  "label": "case_02__arm_zero_wait",
-                  "params": {
-                    "duration_sec": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_02__arm_zero__actual_time"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                }
-              ],
+              "childs": [],
               "childBoard": []
             }
           ],
@@ -509,76 +478,30 @@
                 "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
                 "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
                 "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
-                "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-                "actual_time_output_key": {"source": "CUSTOM", "value": "case_03__timed_torso_pose_actual_time", "data_type": "string"}
+                "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"}
               },
               "childs": [],
               "childBoard": []
             },
             {
-              "name": "WaitSeconds",
-              "label": "case_03__torso_home_wait",
+              "name": "TimedArmJoint",
+              "label": "case_03__arms_home_send",
               "params": {
-                "duration_sec": {"source": "READ_BOARD", "board_key": "case_03__timed_torso_pose_actual_time"},
-                "settle_time": {"source": "READ_BOARD", "board_key": "case_03__motion_settle_time_sec"}
-              },
-              "childs": [],
-              "childBoard": []
-            },
-            {
-              "name": "Sequence",
-              "label": "case_03__arms_home",
-              "params": {
-                "memory": {
+                "joint_angles": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_03__arm_home_joint_angles"
+                },
+                "desire_time": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_03__motion_duration_sec"
+                },
+                "prepare_arm_control": {
                   "source": "CUSTOM",
-                  "value": true,
+                  "value": false,
                   "data_type": "bool"
                 }
               },
-              "childs": [
-                {
-                  "name": "TimedArmJoint",
-                  "label": "case_03__arms_home_send",
-                  "params": {
-                    "joint_angles": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__arm_home_joint_angles"
-                    },
-                    "desire_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__motion_duration_sec"
-                    },
-                    "prepare_arm_control": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "actual_time_output_key": {
-                      "source": "CUSTOM",
-                      "value": "case_03__arms_home__actual_time",
-                      "data_type": "string"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                },
-                {
-                  "name": "WaitSeconds",
-                  "label": "case_03__arms_home_wait",
-                  "params": {
-                    "duration_sec": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__arms_home__actual_time"
-                    },
-                    "settle_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__motion_settle_time_sec"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                }
-              ],
+              "childs": [],
               "childBoard": []
             }
           ],
@@ -620,76 +543,30 @@
                 "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
                 "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
                 "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
-                "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-                "actual_time_output_key": {"source": "CUSTOM", "value": "case_03__timed_torso_pose_actual_time", "data_type": "string"}
+                "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"}
               },
               "childs": [],
               "childBoard": []
             },
             {
-              "name": "WaitSeconds",
-              "label": "case_03__torso_left_wait",
+              "name": "TimedArmJoint",
+              "label": "case_03__arms_left_send",
               "params": {
-                "duration_sec": {"source": "READ_BOARD", "board_key": "case_03__timed_torso_pose_actual_time"},
-                "settle_time": {"source": "READ_BOARD", "board_key": "case_03__motion_settle_time_sec"}
-              },
-              "childs": [],
-              "childBoard": []
-            },
-            {
-              "name": "Sequence",
-              "label": "case_03__arms_left",
-              "params": {
-                "memory": {
+                "joint_angles": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_03__arm_left_joint_angles"
+                },
+                "desire_time": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_03__motion_duration_sec"
+                },
+                "prepare_arm_control": {
                   "source": "CUSTOM",
-                  "value": true,
+                  "value": false,
                   "data_type": "bool"
                 }
               },
-              "childs": [
-                {
-                  "name": "TimedArmJoint",
-                  "label": "case_03__arms_left_send",
-                  "params": {
-                    "joint_angles": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__arm_left_joint_angles"
-                    },
-                    "desire_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__motion_duration_sec"
-                    },
-                    "prepare_arm_control": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "actual_time_output_key": {
-                      "source": "CUSTOM",
-                      "value": "case_03__arms_left__actual_time",
-                      "data_type": "string"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                },
-                {
-                  "name": "WaitSeconds",
-                  "label": "case_03__arms_left_wait",
-                  "params": {
-                    "duration_sec": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__arms_left__actual_time"
-                    },
-                    "settle_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__motion_settle_time_sec"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                }
-              ],
+              "childs": [],
               "childBoard": []
             }
           ],
@@ -731,76 +608,30 @@
                 "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
                 "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
                 "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
-                "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-                "actual_time_output_key": {"source": "CUSTOM", "value": "case_03__timed_torso_pose_actual_time", "data_type": "string"}
+                "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"}
               },
               "childs": [],
               "childBoard": []
             },
             {
-              "name": "WaitSeconds",
-              "label": "case_03__torso_right_wait",
+              "name": "TimedArmJoint",
+              "label": "case_03__arms_right_send",
               "params": {
-                "duration_sec": {"source": "READ_BOARD", "board_key": "case_03__timed_torso_pose_actual_time"},
-                "settle_time": {"source": "READ_BOARD", "board_key": "case_03__motion_settle_time_sec"}
-              },
-              "childs": [],
-              "childBoard": []
-            },
-            {
-              "name": "Sequence",
-              "label": "case_03__arms_right",
-              "params": {
-                "memory": {
+                "joint_angles": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_03__arm_right_joint_angles"
+                },
+                "desire_time": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_03__motion_duration_sec"
+                },
+                "prepare_arm_control": {
                   "source": "CUSTOM",
-                  "value": true,
+                  "value": false,
                   "data_type": "bool"
                 }
               },
-              "childs": [
-                {
-                  "name": "TimedArmJoint",
-                  "label": "case_03__arms_right_send",
-                  "params": {
-                    "joint_angles": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__arm_right_joint_angles"
-                    },
-                    "desire_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__motion_duration_sec"
-                    },
-                    "prepare_arm_control": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "actual_time_output_key": {
-                      "source": "CUSTOM",
-                      "value": "case_03__arms_right__actual_time",
-                      "data_type": "string"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                },
-                {
-                  "name": "WaitSeconds",
-                  "label": "case_03__arms_right_wait",
-                  "params": {
-                    "duration_sec": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__arms_right__actual_time"
-                    },
-                    "settle_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__motion_settle_time_sec"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                }
-              ],
+              "childs": [],
               "childBoard": []
             }
           ],
@@ -842,76 +673,30 @@
                 "is_sync": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
                 "focus_ee": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
                 "prepare_arm_control": {"value": "true", "source": "CUSTOM", "data_type": "bool"},
-                "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"},
-                "actual_time_output_key": {"source": "CUSTOM", "value": "case_03__timed_torso_pose_actual_time", "data_type": "string"}
+                "focus_z": {"value": "false", "source": "CUSTOM", "data_type": "bool"}
               },
               "childs": [],
               "childBoard": []
             },
             {
-              "name": "WaitSeconds",
-              "label": "case_03__torso_return_home_wait",
+              "name": "TimedArmJoint",
+              "label": "case_03__arms_return_home_send",
               "params": {
-                "duration_sec": {"source": "READ_BOARD", "board_key": "case_03__timed_torso_pose_actual_time"},
-                "settle_time": {"source": "READ_BOARD", "board_key": "case_03__motion_settle_time_sec"}
-              },
-              "childs": [],
-              "childBoard": []
-            },
-            {
-              "name": "Sequence",
-              "label": "case_03__arms_return_home",
-              "params": {
-                "memory": {
+                "joint_angles": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_03__arm_home_joint_angles"
+                },
+                "desire_time": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_03__motion_duration_sec"
+                },
+                "prepare_arm_control": {
                   "source": "CUSTOM",
-                  "value": true,
+                  "value": false,
                   "data_type": "bool"
                 }
               },
-              "childs": [
-                {
-                  "name": "TimedArmJoint",
-                  "label": "case_03__arms_return_home_send",
-                  "params": {
-                    "joint_angles": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__arm_home_joint_angles"
-                    },
-                    "desire_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__motion_duration_sec"
-                    },
-                    "prepare_arm_control": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "actual_time_output_key": {
-                      "source": "CUSTOM",
-                      "value": "case_03__arms_return_home__actual_time",
-                      "data_type": "string"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                },
-                {
-                  "name": "WaitSeconds",
-                  "label": "case_03__arms_return_home_wait",
-                  "params": {
-                    "duration_sec": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__arms_return_home__actual_time"
-                    },
-                    "settle_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_03__motion_settle_time_sec"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                }
-              ],
+              "childs": [],
               "childBoard": []
             }
           ],
@@ -961,65 +746,29 @@
               "childBoard": []
             },
             {
-              "name": "Sequence",
-              "label": "case_04__arm_and_torso_home_sequence",
+              "name": "TimedMultiCommand",
+              "label": "case_04__arm_and_torso_home",
               "params": {
-                "memory": {
+                "commands": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_04__home_commands"
+                },
+                "desire_time": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_04__motion_duration_sec"
+                },
+                "focus_ee": {
                   "source": "CUSTOM",
-                  "value": true,
+                  "value": false,
+                  "data_type": "bool"
+                },
+                "focus_z": {
+                  "source": "CUSTOM",
+                  "value": false,
                   "data_type": "bool"
                 }
               },
-              "childs": [
-                {
-                  "name": "TimedMultiCommand",
-                  "label": "case_04__arm_and_torso_home",
-                  "params": {
-                    "commands": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__home_commands"
-                    },
-                    "desire_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__motion_duration_sec"
-                    },
-                    "focus_ee": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "focus_z": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "actual_time_output_key": {
-                      "source": "CUSTOM",
-                      "value": "case_04__timed_multi_command_actual_time",
-                      "data_type": "string"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                },
-                {
-                  "name": "WaitSeconds",
-                  "label": "case_04__arm_and_torso_home_wait",
-                  "params": {
-                    "duration_sec": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__timed_multi_command_actual_time"
-                    },
-                    "settle_time": {
-                      "source": "CUSTOM",
-                      "value": 0.5,
-                      "data_type": "float"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                }
-              ],
+              "childs": [],
               "childBoard": []
             }
           ],
@@ -1099,65 +848,29 @@
               "childBoard": []
             },
             {
-              "name": "Sequence",
-              "label": "case_04__arm_and_torso_left_sequence",
+              "name": "TimedMultiCommand",
+              "label": "case_04__arm_and_torso_left",
               "params": {
-                "memory": {
+                "commands": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_04__forward_and_left_commands"
+                },
+                "desire_time": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_04__motion_duration_sec"
+                },
+                "focus_ee": {
                   "source": "CUSTOM",
-                  "value": true,
+                  "value": false,
+                  "data_type": "bool"
+                },
+                "focus_z": {
+                  "source": "CUSTOM",
+                  "value": false,
                   "data_type": "bool"
                 }
               },
-              "childs": [
-                {
-                  "name": "TimedMultiCommand",
-                  "label": "case_04__arm_and_torso_left",
-                  "params": {
-                    "commands": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__forward_and_left_commands"
-                    },
-                    "desire_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__motion_duration_sec"
-                    },
-                    "focus_ee": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "focus_z": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "actual_time_output_key": {
-                      "source": "CUSTOM",
-                      "value": "case_04__timed_multi_command_actual_time",
-                      "data_type": "string"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                },
-                {
-                  "name": "WaitSeconds",
-                  "label": "case_04__arm_and_torso_left_wait",
-                  "params": {
-                    "duration_sec": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__timed_multi_command_actual_time"
-                    },
-                    "settle_time": {
-                      "source": "CUSTOM",
-                      "value": 0.5,
-                      "data_type": "float"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                }
-              ],
+              "childs": [],
               "childBoard": []
             }
           ],
@@ -1237,65 +950,29 @@
               "childBoard": []
             },
             {
-              "name": "Sequence",
-              "label": "case_04__arm_and_torso_right_sequence",
+              "name": "TimedMultiCommand",
+              "label": "case_04__arm_and_torso_right",
               "params": {
-                "memory": {
+                "commands": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_04__forward_and_right_commands"
+                },
+                "desire_time": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_04__motion_duration_sec"
+                },
+                "focus_ee": {
                   "source": "CUSTOM",
-                  "value": true,
+                  "value": false,
+                  "data_type": "bool"
+                },
+                "focus_z": {
+                  "source": "CUSTOM",
+                  "value": false,
                   "data_type": "bool"
                 }
               },
-              "childs": [
-                {
-                  "name": "TimedMultiCommand",
-                  "label": "case_04__arm_and_torso_right",
-                  "params": {
-                    "commands": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__forward_and_right_commands"
-                    },
-                    "desire_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__motion_duration_sec"
-                    },
-                    "focus_ee": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "focus_z": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "actual_time_output_key": {
-                      "source": "CUSTOM",
-                      "value": "case_04__timed_multi_command_actual_time",
-                      "data_type": "string"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                },
-                {
-                  "name": "WaitSeconds",
-                  "label": "case_04__arm_and_torso_right_wait",
-                  "params": {
-                    "duration_sec": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__timed_multi_command_actual_time"
-                    },
-                    "settle_time": {
-                      "source": "CUSTOM",
-                      "value": 0.5,
-                      "data_type": "float"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                }
-              ],
+              "childs": [],
               "childBoard": []
             }
           ],
@@ -1375,65 +1052,29 @@
               "childBoard": []
             },
             {
-              "name": "Sequence",
-              "label": "case_04__arm_and_torso_return_home_sequence",
+              "name": "TimedMultiCommand",
+              "label": "case_04__arm_and_torso_return_home",
               "params": {
-                "memory": {
+                "commands": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_04__home_commands"
+                },
+                "desire_time": {
+                  "source": "READ_BOARD",
+                  "board_key": "case_04__motion_duration_sec"
+                },
+                "focus_ee": {
                   "source": "CUSTOM",
-                  "value": true,
+                  "value": false,
+                  "data_type": "bool"
+                },
+                "focus_z": {
+                  "source": "CUSTOM",
+                  "value": false,
                   "data_type": "bool"
                 }
               },
-              "childs": [
-                {
-                  "name": "TimedMultiCommand",
-                  "label": "case_04__arm_and_torso_return_home",
-                  "params": {
-                    "commands": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__home_commands"
-                    },
-                    "desire_time": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__motion_duration_sec"
-                    },
-                    "focus_ee": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "focus_z": {
-                      "source": "CUSTOM",
-                      "value": false,
-                      "data_type": "bool"
-                    },
-                    "actual_time_output_key": {
-                      "source": "CUSTOM",
-                      "value": "case_04__timed_multi_command_actual_time",
-                      "data_type": "string"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                },
-                {
-                  "name": "WaitSeconds",
-                  "label": "case_04__arm_and_torso_return_home_wait",
-                  "params": {
-                    "duration_sec": {
-                      "source": "READ_BOARD",
-                      "board_key": "case_04__timed_multi_command_actual_time"
-                    },
-                    "settle_time": {
-                      "source": "CUSTOM",
-                      "value": 0.5,
-                      "data_type": "float"
-                    }
-                  },
-                  "childs": [],
-                  "childBoard": []
-                }
-              ],
+              "childs": [],
               "childBoard": []
             }
           ],

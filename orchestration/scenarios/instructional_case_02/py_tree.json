@@ -38,55 +38,24 @@
             "childBoard": []
           },
           {
-            "name": "Sequence",
-            "label": "arm_zero",
+            "name": "TimedArmJoint",
+            "label": "arm_zero_send",
             "params": {
-              "memory": {
+              "joint_angles": {
+                "source": "READ_BOARD",
+                "board_key": "arm_zero_joint_angles"
+              },
+              "desire_time": {
+                "source": "READ_BOARD",
+                "board_key": "arm_motion_duration_sec"
+              },
+              "prepare_arm_control": {
                 "source": "CUSTOM",
-                "value": true,
+                "value": false,
                 "data_type": "bool"
               }
             },
-            "childs": [
-              {
-                "name": "TimedArmJoint",
-                "label": "arm_zero_send",
-                "params": {
-                  "joint_angles": {
-                    "source": "READ_BOARD",
-                    "board_key": "arm_zero_joint_angles"
-                  },
-                  "desire_time": {
-                    "source": "READ_BOARD",
-                    "board_key": "arm_motion_duration_sec"
-                  },
-                  "prepare_arm_control": {
-                    "source": "CUSTOM",
-                    "value": false,
-                    "data_type": "bool"
-                  },
-                  "actual_time_output_key": {
-                    "source": "CUSTOM",
-                    "value": "arm_zero__actual_time",
-                    "data_type": "string"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              },
-              {
-                "name": "WaitSeconds",
-                "label": "arm_zero_wait",
-                "params": {
-                  "duration_sec": {
-                    "source": "READ_BOARD",
-                    "board_key": "arm_zero__actual_time"
-                  }
-                },
-                "childs": [],
-                "childBoard": []
-              }
-            ],
+            "childs": [],
             "childBoard": []
           }
         ],

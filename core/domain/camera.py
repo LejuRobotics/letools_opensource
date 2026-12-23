@@ -47,6 +47,7 @@ class CameraFrame:
     depth_frame_id: str = ""
     sync_delta_sec: Optional[float] = None  # 严格配对时两路时间戳的绝对差。
     sequence: int = 0  # Adapter 内同步帧序号；0 表示普通非同步缓存帧。
+    color_sequence: int = 0  # RGB 帧写入该相机缓存的序号，独立于是否启用 RGBD 同步。
 
 @dataclass
 class PointCloudData:

@@ -1,0 +1,7 @@
+# 复制为 config/end_effector_config.yaml，再按本机安装的末端执行器选型。
+# 本机文件由部署人员维护。
+# 程序显式配置的末端类型优先。省略本机文件时沿用 leju_claw 默认类型。
+
+end_effector:
+  # none 用于无主动驱动的夹板。也可选 dhpg、leju_claw、qiangnao 或 sg100。
+  type: none

@@ -56,6 +56,12 @@ from skills.atomic.perception.pallet_frame_v2 import (
     PairReject,
 )
 from skills.atomic.perception.pallet_servo_v2 import neighbor as neighbor_algo
+from skills.perception.pallet_servo_v2.pallet_identity import (
+    bind_record_box_type,
+    resolve_record_path,
+    validate_record_box_type,
+    validate_record_servo_type,
+)
 from skills.atomic.perception.pallet_servo_v2.algorithm import (
     BoxObservation,
     Reject,
@@ -558,9 +564,8 @@ class NodePalletServoV2(BaseAction):
                                         "box_plane_height_mm": 250}, ...]}, ...]`
                           槽位里 `ref_edges` 是 **final（stage=0）** 的待伺服边；
                           `initial` 是 **initial（stage=1）** 的覆盖，没写就回落。
-                          阶段覆盖只认 ref_edges / box_plane_height_mm /
-                          e_right_bias_px / e_bottom_bias_px；mode / side /
-                          normal_rot_deg 是槽位属性，不随阶段变。
+                          阶段可覆盖参考边、箱高、误差偏置，并用 base_pitch_comp_deg
+                          指定相对标定的前倾量。normal_rot_deg 指定槽位的基准视角。
                           槽位必须从 1 连续编号；`slot` 只在当前箱型内编号。
                           服务一次传 `(slot, box_type, stage)`，激活时解析成一份
                           SlotPlan，运行路径不再自己拼参考边/偏置/箱高。
@@ -577,6 +582,11 @@ class NodePalletServoV2(BaseAction):
         pallet_record_path  call slot=0 的记录文件路径，默认
                           `log/pallet_servo_pallet_record.json`。记录 base_link
                           系的 D / 法向 / 代表性帧；下一次 slot=0 成功后覆盖。
+        action_box_type   可选的动作箱型归属，由订单入口注入；空值保留通用
+                          多类型场景行为。slot=0 成功时与几何一并写入记录。
+        action_servo_box_type
+                          对应 profile 的 V2 编号；与动作箱型同次持久化。
+                          已绑定记录拒绝其他编号的静态/动态槽位写入。
         pallet_record_epoch_out
                           记录版本话题（latched Int32），默认
                           `/pallet_servo_v2/pallet_record_epoch`。call 0 写文件成功后
@@ -786,14 +796,11 @@ class NodePalletServoV2(BaseAction):
                 exc)
         # ★ call 0 的托盘观测记录（2026-11-03）：D/法向都按 base_link 记，
         #   写文件，下一次 call 0 覆盖。相对路径按进程 CWD 解析。
-        raw_record_path = str(self.params.get("pallet_record_path", "") or "").strip()
-        if raw_record_path:
-            self._record_path = Path(raw_record_path).expanduser()
-        else:
-            # 默认放仓库根/log：不随调用者的 CWD 漂移（行为树可能从不同目录起）。
-            self._record_path = (_DEFAULT_CONFIG.parents[1] / "log"
-                                 / "pallet_servo_pallet_record.json")
-        self._record_path = self._record_path.resolve()
+        self._record_path = resolve_record_path(self.params.get("pallet_record_path", ""))
+        # Optional Studio ownership. Unconfigured generic scenes retain their
+        # existing per-servo-type records; an already bound record stays guarded.
+        self._action_box_type = str(self.params.get("action_box_type", "") or "").strip().lower()
+        self._action_servo_box_type = self.params.get("action_servo_box_type")
         self._record_samples = _int_at_least(
             self.params.get("pallet_record_samples", 5), 1, 5,
             "pallet_record_samples")
@@ -1443,7 +1450,7 @@ class NodePalletServoV2(BaseAction):
 
         `wait_for_message` 不需要 master、不需要 `init_node`，实测无 master 时
         **精确按 timeout 返回**（0.1/0.5/2.0 秒各测得 0.103/0.508/2.006 秒）。
-        仓库里也有先例：`boxcarry.py:202`、`basket_place_after_nav_move.py:114`。
+        同类用法见同目录下 `boxcarry.py` 中的 `rospy.wait_for_message`。
 
         用**默认的 `camera_info` 话题名**，不走 `camera` 前缀 —— 那套
         `/camera/color/...` 的命名是 `CameraAdapter` 的约定，本节点不该依赖它。
@@ -1609,7 +1616,7 @@ class NodePalletServoV2(BaseAction):
         #   出问题"—— 档位数被它卡在 4。
         total_slots = self._total_slots
         if self._box_types_raw is not None:
-            logger.info(
+            logger.debug(
                 "箱型配置：%s（每档可配 initial/final；只有 final 计入已码放）",
                 "；".join(
                     f"箱型{p.box_type}「{p.name}」{len(p.slots)}档"
@@ -1707,9 +1714,10 @@ class NodePalletServoV2(BaseAction):
                 self._color_sub = rospy.Subscriber(
                     self._image_color_topic, Image, self._on_color,
                     queue_size=1, buff_size=2 ** 24, tcp_nodelay=True)
-                logger.info("NodePalletServoV2 可视化 → %s（底图 %s，每 %.2fs 一帧）",
-                            self._overlay_out, self._image_color_topic,
-                            self._overlay_period_s)
+                logger.debug(
+                    "NodePalletServoV2 可视化 → %s（底图 %s，每 %.2fs 一帧）",
+                    self._overlay_out, self._image_color_topic,
+                    self._overlay_period_s)
             except Exception as exc:                     # noqa: BLE001
                 # **绝不抛**：可视化是诊断设施，不该有能力把节点弄死。
                 logger.warning("NodePalletServoV2 可视化起不来（%s）—— 不出图，"
@@ -1736,9 +1744,9 @@ class NodePalletServoV2(BaseAction):
 
                     self._servo_error_pub = rospy.Publisher(
                         self._servo_error_out, PalletServoError, queue_size=1)
-                    logger.info("NodePalletServoV2 伺服误差话题 → %s（心跳 %.2fs）",
-                                self._servo_error_out,
-                                self._servo_error_heartbeat_s)
+                    logger.debug(
+                        "NodePalletServoV2 伺服误差话题 → %s（心跳 %.2fs）",
+                        self._servo_error_out, self._servo_error_heartbeat_s)
             except Exception as exc:                     # noqa: BLE001
                 logger.warning(
                     "NodePalletServoV2 伺服误差话题起不来（%s）—— **只写黑板，"
@@ -1761,8 +1769,8 @@ class NodePalletServoV2(BaseAction):
                     self._pallet_size_pub = rospy.Publisher(
                         self._pallet_size_out, Float32MultiArray,
                         queue_size=1, latch=True)
-                    logger.info("NodePalletServoV2 实测托盘尺寸 → %s",
-                                self._pallet_size_out)
+                    logger.debug("NodePalletServoV2 实测托盘尺寸 → %s",
+                                 self._pallet_size_out)
                     _size_now = self._size_to_publish()
                     if _size_now is not None:
                         self._publish_pallet_size(_size_now)
@@ -1785,8 +1793,8 @@ class NodePalletServoV2(BaseAction):
                     self._record_epoch_pub = rospy.Publisher(
                         self._record_epoch_out, Int32, queue_size=1, latch=True)
                     self._record_epoch_msg = Int32
-                    logger.info("NodePalletServoV2 托盘记录版本 → %s",
-                                self._record_epoch_out)
+                    logger.debug("NodePalletServoV2 托盘记录版本 → %s",
+                                 self._record_epoch_out)
             except Exception as exc:                     # noqa: BLE001
                 logger.warning("NodePalletServoV2 记录版本话题起不来（%s）—— "
                                "检测器只能等下次启动从记录读", exc)
@@ -1807,8 +1815,8 @@ class NodePalletServoV2(BaseAction):
                         self._normal_rot_out, Float64MultiArray,
                         queue_size=1, latch=True)
                     self._normal_rot_msg = Float64MultiArray
-                    logger.info("NodePalletServoV2 法向视角旋转 → %s",
-                                self._normal_rot_out)
+                    logger.debug("NodePalletServoV2 法向视角旋转 → %s",
+                                 self._normal_rot_out)
             except Exception as exc:                     # noqa: BLE001
                 logger.warning("NodePalletServoV2 法向视角旋转话题起不来（%s）—— "
                                "换边后仍用 call 0 的原始法向", exc)
@@ -1845,9 +1853,9 @@ class NodePalletServoV2(BaseAction):
                         self._detect_mode_topic, Int32, queue_size=1,
                         latch=True)
                     self._detect_mode_msg = Int32
-                    logger.info("NodePalletServoV2 检测门控 → %s"
-                                "（0=全停 / 1=纸箱 / 2=托盘+纸箱）",
-                                self._detect_mode_topic)
+                    logger.debug("NodePalletServoV2 检测门控 → %s"
+                                 "（0=全停 / 1=纸箱 / 2=托盘+纸箱）",
+                                 self._detect_mode_topic)
                 except Exception as exc:                 # noqa: BLE001
                     # 门控起不来 = 检测器按 `~gated=false` 的默认值一直算
                     # （fail-open）。不影响伺服正确性，只是白烧 GPU。
@@ -1892,12 +1900,12 @@ class NodePalletServoV2(BaseAction):
                     #    写的是参考边组数 —— 现场照着它判断"能 call 到几档"，
                     #    于是以为第 5 档不存在。参考边组数单独写出来仍有用
                     #    （它决定前几档的基准），所以两个数**都**报。
-                    logger.info("NodePalletServoV2 箱位服务 → %s"
-                                "（%d 档，其中 %d 档有参考边；"
-                                "启动时未激活 —— 先 call 0 观测托盘，"
-                                "再 call 1..N 伺服，call -1 退出）",
-                                self._slot_service_name,
-                                self._total_slots, len(self._slots))
+                    logger.debug("NodePalletServoV2 箱位服务 → %s"
+                                 "（%d 档，其中 %d 档有参考边；"
+                                 "启动时未激活 —— 先 call 0 观测托盘，"
+                                 "再 call 1..N 伺服，call -1 退出）",
+                                 self._slot_service_name,
+                                 self._total_slots, len(self._slots))
             except Exception as exc:                     # noqa: BLE001
                 logger.warning(
                     "NodePalletServoV2 箱位服务起不来（%s）—— **节点会一直停在"
@@ -1920,7 +1928,7 @@ class NodePalletServoV2(BaseAction):
             _slot_summary = (f"{self._total_slots}档"
                              f"(参考边={len(self._slots)}组)")
             _first_edge = self._slots[0] if self._slots else None
-        logger.info(
+        logger.debug(
             "NodePalletServoV2 初始化：keys=(%s, %s) -> %s 档位=%s "
             "第1组=%s "
             "pallet_size_mm=%s use_distortion=%s K=%s D=%s image_size=%s "
@@ -1942,7 +1950,7 @@ class NodePalletServoV2(BaseAction):
             self._overlay_out or "不订",
             self._servo_error_out or "不发",
             f"{self._servo_error_heartbeat_s:g}")
-        logger.info(
+        logger.debug(
             "NodePalletServoV2 诊断日志：%s（心跳 %ss；每档结束写一条尝试摘要）",
             self._diag_path if self._diag_path is not None else "关闭",
             f"{self._diag_period_s:g}")
@@ -2106,10 +2114,9 @@ class NodePalletServoV2(BaseAction):
         _slot_mode_now, _ = (
             (plan.mode, plan.side) if (slot > 0 and plan is not None)
             else ("pallet", "none"))
-        self._publish_detect_mode(slot, _slot_mode_now)
-        # ★ 法向视角旋转（2026-11-03）：切到 4/5/9/10 这类"从托盘对面看"的档时，
-        #   把记录法向按配置旋转后再交给检测器；切回 1/2/3/6/7/8 时自动归零。
+        # 开启检测前下发本阶段的有效旋转，包含槽位视角和底盘俯仰补偿。
         self._publish_normal_rot(slot, plan)
+        self._publish_detect_mode(slot, _slot_mode_now)
         # ★ 诊断心跳（2026-11-06）：输入/配对/出数/拒绝一条线看全。
         self._diag_heartbeat(slot, _slot_mode_now)
 
@@ -2939,6 +2946,12 @@ class NodePalletServoV2(BaseAction):
             return False, (f"{err}。当前仍是第 {was} 档"
                            f"（越界/未知箱型/非法阶段都不改状态）")
 
+        try:
+            with self._record_lock:
+                self._record_for_slot(box_type)
+        except ValueError as exc:
+            return False, f"目标托盘箱型校验失败：{exc}（不改当前状态）"
+
         # ★ 邻居总开关与旧版语义一致：配置里的 neighbor 原样保留，实际按
         #   pallet 跑。但**必须有一条参考边** —— 没有基准的 pallet 档会让
         #   节点每帧拒，而不是静默对准隔壁箱位。
@@ -3239,6 +3252,11 @@ class NodePalletServoV2(BaseAction):
         }
         try:
             with self._record_lock:
+                action_type = getattr(self, "_action_box_type", "")
+                if action_type:
+                    record = bind_record_box_type(
+                        record, action_type,
+                        servo_box_type=getattr(self, "_action_servo_box_type", None))
                 self._save_pallet_record(record)
                 self._record = record
         except Exception as exc:                     # noqa: BLE001
@@ -3299,12 +3317,25 @@ class NodePalletServoV2(BaseAction):
                 json.dump(record, stream, ensure_ascii=False, indent=2)
             os.replace(tmp, path)
 
+    def _record_for_slot(self, box_type: int) -> Optional[dict]:
+        """Validate ownership before any slot state/write; caller holds record lock."""
+        record = self._record
+        action_type = getattr(self, "_action_box_type", "")
+        if action_type:
+            validate_record_box_type(record, action_type)
+            record = bind_record_box_type(
+                record, action_type,
+                servo_box_type=getattr(self, "_action_servo_box_type", None))
+        validate_record_servo_type(record, box_type)
+        return record
+
     def reserve_carton_slot(self, box_type: int, orientation: str, owner: str,
                             allowed: Optional[Iterable[int]],
                             orders: Optional[Mapping[str, Iterable[int]]] = None) -> int:
         from skills.atomic.perception.pallet_servo_v2.reservations import reserve
         with self._record_lock:
-            record, slot = reserve(self._record, box_type, orientation, owner, allowed, orders=orders)
+            record, slot = reserve(self._record_for_slot(box_type), box_type, orientation,
+                                   owner, allowed, orders=orders)
             self._save_pallet_record(record)
             self._record = record
             return slot
@@ -3312,7 +3343,7 @@ class NodePalletServoV2(BaseAction):
     def settle_carton_slot(self, box_type: int, slot: int, owner: str, outcome: str) -> None:
         from skills.atomic.perception.pallet_servo_v2.reservations import settle
         with self._record_lock:
-            record = settle(self._record, box_type, slot, owner, outcome)
+            record = settle(self._record_for_slot(box_type), box_type, slot, owner, outcome)
             self._save_pallet_record(record)
             self._record = record
 
@@ -3338,11 +3369,13 @@ class NodePalletServoV2(BaseAction):
                         plan.box_type, plan.box_type_name, plan.slot)
             return
         with self._record_lock:
-            record = self._record
+            record = self._record_for_slot(plan.box_type)
             if not isinstance(record, dict):
                 logger.info("槽位 %d 已激活，但没有 call 0 托盘记录 —— "
                             "本档不写入位置记录", plan.slot)
                 return
+            from skills.perception.pallet_servo_v2.next_slot import _occupied_from_record
+            previously_placed = _occupied_from_record(record, plan.box_type)
             by_type = record.get("placements_by_box_type")
             if not isinstance(by_type, dict):
                 by_type = {}
@@ -3381,13 +3414,14 @@ class NodePalletServoV2(BaseAction):
             }
             entries[key] = entry
             bucket["slots"] = entries
-            bucket["placed_slots"] = sorted(int(k) for k in entries)
+            bucket["placed_slots"] = sorted(previously_placed | {int(k) for k in entries})
             bucket["placed_count"] = len(bucket["placed_slots"])
             bucket["updated_at"] = entry["called_at"]
             by_type[type_key] = bucket
             record["placements_by_box_type"] = by_type
             try:
                 self._save_pallet_record(record)
+                self._record = record
             except Exception as exc:                 # noqa: BLE001
                 logger.warning("槽位 %d 已激活，但位置记录写文件失败（%s: %s）"
                                "—— 内存里已更新，下一次 call 会重试",
@@ -3455,7 +3489,7 @@ class NodePalletServoV2(BaseAction):
                             self._size_measured = (w, h)
                     except (TypeError, IndexError, ValueError):
                         pass
-            logger.info(
+            logger.debug(
                 "已加载托盘记录（%s）：z=%.1fmm（base_link） n=%s "
                 "样本=%s 保存于 %s",
                 path, z, np.round(n, 4).tolist(), record.get("samples"),
@@ -3780,15 +3814,15 @@ class NodePalletServoV2(BaseAction):
             self._log_throttled("检测门控发布失败：%s", exc)
             return
         if changed:
-            logger.info("检测门控 → %d（%s）", want,
-                        {0: "全停", 1: "只要纸箱", 2: "托盘+纸箱",
-                         3: "观测托盘（忽略记录）"}.get(want, "?"))
+            logger.debug("检测门控 → %d（%s）", want,
+                         {0: "全停", 1: "只要纸箱", 2: "托盘+纸箱",
+                          3: "观测托盘（忽略记录）"}.get(want, "?"))
 
     def _publish_normal_rot(self, slot, plan=None) -> None:
         """按当前档位发**法向视角旋转** `[roll, pitch, yaw]`（度）。纯输出，不抛。
 
         机器人换到托盘对面后，call 0 记录在 base_link 里的法向要按
-        `R(B1←B0)` 旋转后才能用。该旋转按档配置（`SlotPlan.normal_rot_deg`）；
+        `R(B1←B0)` 旋转后才能用。`SlotPlan.normal_rot_deg` 已合成槽位视角和阶段俯仰；
         `slot <= 0` 时发全 0（未激活 / 观测期间用记录原值）。
         变了立刻发，没变每 1s 补一条（latched 的第二道保险）。
         """
@@ -3815,8 +3849,8 @@ class NodePalletServoV2(BaseAction):
             self._log_throttled("法向视角旋转发布失败：%s", exc)
             return
         if changed:
-            logger.info("法向视角旋转 → [roll=%.1f°, pitch=%.1f°, yaw=%.1f°]"
-                        "（slot=%s）", rot[0], rot[1], rot[2], slot)
+            logger.debug("法向视角旋转 → [roll=%.1f°, pitch=%.1f°, yaw=%.1f°]"
+                         "（slot=%s）", rot[0], rot[1], rot[2], slot)
 
     # ------------------------------------------------------------ 诊断日志
     def _diag_inc(self, key: str, n: int = 1) -> None:
@@ -3939,6 +3973,7 @@ class NodePalletServoV2(BaseAction):
         changed = info_key != self._last_diag_info_key
         if changed:
             self._last_diag_info_key = info_key
+        # 状态变了才上 INFO，避免伺服环路每拍刷屏；没变的心跳仍留在 DEBUG。
         log = logger.info if changed else logger.debug
         log(
             "NodePalletServoV2 诊断：slot=%s(%s) tick=%d frame=%d "
@@ -4416,6 +4451,7 @@ class NodePalletServoV2(BaseAction):
             self._active_slot = 0
             self._slot_version += 1
         self._force_detect_mode_off()
+        self._publish_normal_rot(-1)
         self._cleanup_slot_service()
         self._cleanup_ros_publisher("_detect_mode_pub")
         self._detect_mode_msg = None

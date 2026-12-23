@@ -7,7 +7,7 @@
 #   2. 按本机部署修改下方字段
 #   3. robot_config.yaml 不纳入 git（见 config/.gitignore），用户本地维护。
 #
-# 生效范围：apps/test_upper_init/run_behavior_tree_json.py 启动的行为树案例。
+# ROS 版本供行为树运行器使用。底盘品牌供 ROS 1 轮式适配器和底盘测试使用。
 # 分流规则：本文件 ros_version 优先；没有本文件时才看 --hardware-config /
 # 场景 hardware_config.json 的 robot_type；都没有则默认 ROS 1。
 # 不复制本文件时行为与历史版本完全一致（ROS 1）。
@@ -16,3 +16,7 @@
 # ROS 版本：1 = ROS 1（catkin/Noetic，默认）；2 = ROS 2（Jazzy，AGX 轮臂）
 # 改为 2 后，所有行为树案例都用原来的命令直接跑 ROS 2。
 ros_version: 1
+
+# ROS 1 底盘品牌：jaten = 嘉腾，jibot = 玖物。
+# 省略时沿用 app_config.yaml 或场景中的 navigation_chassis_backend。
+chassis_brand: jibot

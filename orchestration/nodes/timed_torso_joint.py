@@ -1,4 +1,4 @@
-"""躯干Timed节点；仅提交，可输出规划时长用于场景层显式等待。"""
+"""躯干关节 Timed 节点，默认等待规划时长。"""
 
 import json
 import math
@@ -15,15 +15,17 @@ from skills.atomic.refactored_sdk.timed_torso_joint import TimedTorsoJointParams
 
 @define_manifest(
     label="定时躯干关节目标", category=["motion", "torso"], tree_type="studio_smoke",
-    description="MultiCmd单次请求，不等待或检查到位，不进行客户端插值。",
+    description="MultiCmd 单次请求，默认等待规划时长结束。",
     params=[
         {"name": "joint", "type": "floatArr", "required": True, "description": "4维[knee,leg,waist_pitch,waist_yaw]，固定deg，planner3"},
         {"name": "desire_time", "type": "float", "required": True, "description": "期望秒数，大于0"},
         {"name": "is_sync", "type": "bool", "default": True, "description": "规划时长同步，不是等待完成"},
+        {"name": "wait_for_duration", "type": "bool", "default": True,
+         "description": "指令受理后等待规划时长结束，期间节点保持 RUNNING"},
         {"name": "prepare_arm_control", "type": "bool", "default": True,
          "description": "先请求手臂模式2，失败不发目标；可能激活旧目标，须先确认现场状态"},
         {"name": "actual_time_output_key", "type": "string",
-         "description": "可选规划时长输出键，缺字段回退desire_time；节点本身不等待"},
+         "description": "可选规划时长输出键，缺字段时使用 desire_time"},
     ], inputs=[], outputs=[],
 )
 class TimedTorsoJoint(BaseAction):
@@ -50,7 +52,8 @@ class TimedTorsoJoint(BaseAction):
                 self.global_blackboard.register_key(key=self._actual_time_output_key, access=Access.WRITE)
                 self.global_blackboard.set(self._actual_time_output_key, None)
             values = {key: self._param(key, default) for key, default in (
-                ("joint", None), ("desire_time", None), ("is_sync", True), ("prepare_arm_control", True))}
+                ("joint", None), ("desire_time", None), ("is_sync", True), ("wait_for_duration", True),
+                ("prepare_arm_control", True))}
             self._desire_time = values["desire_time"]
             self._skill = TimedTorsoJointSkill(hardware=None)
             initialized = self._skill.initialize(TimedTorsoJointParams(**values))
@@ -68,7 +71,11 @@ class TimedTorsoJoint(BaseAction):
             elif self._dry_run:
                 self._result = Result.ok("dry-run timed_torso_joint")
             else:
-                self._result = self._skill.execute()
+                result = self._skill.execute()
+                if result.success and not self._skill.is_finished():
+                    self.feedback_message = "躯干动作已受理，等待规划时长结束"
+                    return Status.RUNNING
+                self._result = result
             if self._result.success and self._actual_time_output_key:
                 data = self._result.data if isinstance(self._result.data, dict) else {}
                 duration = data.get("actual_time", self._desire_time)
@@ -83,6 +90,11 @@ class TimedTorsoJoint(BaseAction):
                     self._result = Result.fail(f"TimedTorsoJoint 规划时长无效: {exc}")
         self.feedback_message = self._result.message
         return Status.SUCCESS if self._result.success else Status.FAILURE
+
+    def terminate(self, new_status: Status) -> None:
+        if (new_status == Status.INVALID and self.status == Status.RUNNING
+                and self._skill is not None and not self._skill.is_finished()):
+            self.feedback_message = self._skill.cancel().message
 
     def _param(self, key: str, default: Any = None) -> Any:
         board_key = self.params.get(key + "__board_key")

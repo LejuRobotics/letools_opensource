@@ -41,7 +41,7 @@ initial → nav_to_pick → pick_observe
 场景节点 `ComputeKeyPoints` 输入：
 
 - `phase`：`pick` 或 `place`。
-- `tag_xyz`：当前 Tag 的 `[x,y,z]`，运行时从 `latest_tag_1_xyz` / `latest_tag_2_xyz` 读取。
+- `tag_xyz`：当前 Tag 的 `[x,y,z]`，运行时从 `pick_tag_xyz` / `place_tag_xyz` 读取。
 - `position_offset`：实际目标相对 Tag 的位置偏置，单位米。
 - `box_size`：箱子沿 BASE 轴的 `[x,y,z]` 尺寸，单位米；当前公式使用 X/Y 尺寸，不使用箱体 Z 尺寸叠加抓取高度。
 
@@ -90,24 +90,29 @@ yaw = pitch = 0
 - 场景把 `focus_ee` 黑板值同时传给 `focus_ee` 和 `focus_z`，每批目标前设置两项焦点。
 - 公共运动节点默认 `prepare_arm_control=true`，本场景无需增加前置节点或修改 board：每组躯干/手臂动作发令前调用 `set_arm_control_mode(2)` 并检查切换结果，失败则返回 `FAILURE`，不下发该组运动、不执行后续树动作。模式 0 是保持当前位置，焦点参数不能代替模式准备。
 - 模式准备不查询当前模式，不执行模式 1 的物理复位，动作结束后也不自动切回模式 0。连续动作和导航期间是否释放控制由场景安排；当前树未新增释放动作。若外部统一管理模式，可给运动节点设置 `prepare_arm_control=false`；dry-run 不执行模式切换。
-- `is_sync` 同步同组 planner 的规划时长。每次提交后的 `WaitSeconds` 读取规划时长，再加上 `motion_settle_time`。
+- `is_sync` 同步同组 planner 的规划时长。`TimedMultiCommand` 等待控制器返回的 `actual_time`，字段缺失时使用请求时长。实测到位需要另行确认。
 
 ## 导航与感知开关
 
 - `navigation_config.enable=false`：跳过导航，原地执行动作。
 - `navigation_config.pick_point` / `place_point`：`[x,y,theta]`，位置单位米，航向角单位弧度；当前节点使用 `mode=map`。
-- `use_virtual_tag=true`：跳过相机检测并注入 board 中的虚拟 Tag。
-- `use_virtual_tag=false`：等待真实检测；超时策略由 `fallback_to_virtual` 控制。
-- `fallback_to_virtual=false`（当前配置）：超过 `real_tag_timeout_sec=5.0` 后不注入虚拟目标，返回 `FAILURE`，不再执行该阶段的关键点计算和抓放动作。
-- `fallback_to_virtual=true`：超时注入虚拟 Tag 并返回 `SUCCESS`，仅用于仿真；公共等待节点默认为 false。
-- `require_fresh_tag=true`（当前配置）：进入等待时记录版本和采集时间边界，只有版本更新且采集时间不早于本阶段开始的有效 Tag 才能成功。旧缓存即使被感知节点反复写入也不会放行；公共节点默认 false。
-- 检测 Parallel 内先 tick 等待节点、再 tick 感知节点，避免记录更新边界时错过首帧。新帧在下一次 tick 被等待节点接受。
-- 检测时间戳使用 ROS 时钟，超时使用单调时钟；严格模式下零值、无效或未来时间戳不被接受。
-- dry-run：不访问真实硬件，立即使用虚拟 Tag，不受 `fallback_to_virtual=false` 限制；显式 `use_virtual_tag=true` 同样保留虚拟模式。
 
-**Tag 位姿由 `ar_control` 从相机光学坐标系转换到 `base_link` 后发布；`ComputeKeyPoints` 直接按 BASE 系使用 Tag XYZ 与位置偏置，不再做其他变换。相机安装位置变化后必须更新相机到 `base_link` 的 TF。**
+## Tag 检测（ROS 1）
 
-`NodePercep` 未添加相机故障降级：感知适配器缺失或检测接口抛异常仍会报错，不会被转为虚拟目标。检测超时失败仅停止后续行为树动作，不自动执行放箱、回初始或其他恢复动作。
+抓取与放置各使用一个 `detect_tag` 节点，从 `camera_name` 指定的相机读取图像和内参，按图像采集时间查询相机光学系到 `base_link` 的 TF。默认相机命名空间为 `/camera`。启动前在 `config/apriltag_config.yaml` 的 `standalone_tags` 中填写两个 ID 和各自实测的黑框外边长（m）。无需启动独立的 AprilTag 检测进程。
+
+| 阶段 | 黑板 ID 配置 | 完整结果 | 关键点输入（m） |
+| --- | --- | --- | --- |
+| 抓取 | `pick_tag_id=[1]` | `pick_tags` | `pick_tag_xyz` |
+| 放置 | `place_tag_id=[2]` | `place_tags` | `place_tag_xyz` |
+
+每个阶段只使用一个目标，修改 ID 时保留单元素列表格式。进入节点时清空该阶段的两项输出。`require_fresh_tag=true` 时只接受本阶段开始后采集的图像，零时间戳和未来帧均会被拒绝。默认连续 3 帧中任意两帧的位置相差不超过 0.005 m 才通过，关键点计算直接使用末帧的基座系 XYZ。
+
+- `real_tag_timeout_sec=5.0` 规定连续收不到有效目标的最长秒数。有效新帧会重新计时。持续收到有效帧但位置不稳定时，节点继续等待。
+- 同一数值也传给 `max_frame_age_sec`，限制图像和判稳结果的有效期。行为树暂停后再恢复时，若判稳结果已过期，节点返回失败且不写入坐标。
+- 默认 `use_virtual_tag=false`、`fallback_to_virtual=false`。超时后本轮失败，后续关键点计算和动作停止，行为树不会自动放箱或复位。
+- 干跑或显式开启 `use_virtual_tag` 时，检测节点跳过相机，直接使用 `virtual_tag_pick` 或 `virtual_tag_place`。两者均为 `base_link` 下的 `[x,y,z,yaw,pitch,roll]`，单位 m 和 deg。
+- 仿真中可单独开启 `fallback_to_virtual`，先等真实结果，超时后才使用虚拟位姿。标签尺寸仍须配置。配置错误会直接失败。
 
 关闭导航或使用虚拟 Tag 不会在 dry-run 之外禁用躯干/双臂运动；真实硬件执行前仍须检查可达性、碰撞、夹持方案及超时虚拟值的安全性。
 

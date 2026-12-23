@@ -56,6 +56,8 @@ add_message_files(
   jointData.msg
   FTsensorData.msg
   sensorsData.msg
+  dhClawCommand.msg
+  dhClawState.msg
   endEffectorData.msg
   jointCmd.msg
   robotState.msg

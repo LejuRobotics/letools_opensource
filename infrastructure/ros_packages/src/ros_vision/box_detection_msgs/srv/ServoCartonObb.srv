@@ -8,6 +8,19 @@ float32 target_x_m
 bool auto_target_x
 float32 horizontal_target_x_m
 float32 vertical_target_x_m
+
+# 为 true 时，仅首次锁定按候选框中心从左到右优先。
+bool prefer_leftmost_on_acquire
+# 为 true 时，仅首次锁定按候选框中心从右到左优先；不能与偏左同时开启。
+bool prefer_rightmost_on_acquire
+
+# 底盘相对默认横向对齐位置的偏移（米）；base_link 左正右负，0 保持原行为。
+float32 base_y_offset_m
+
+# 启用右列动态 ROI：由右列前后框定位，只接受通过箱顶检查的唯一中间框。
+# 尺寸依次为行距、列距、箱高，单位为米。
+bool constrain_rgbd_middle_right
+float64[3] rgbd_carton_size_m
 ---
 bool success
 string message

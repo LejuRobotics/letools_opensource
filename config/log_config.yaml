@@ -26,5 +26,8 @@ logging:
   # 是否输出到文件
   file_output: true
   
-  # 错误日志单独记录（ERROR 及以上级别）
+  # 默认另存ERROR及以上级别的日志。关闭后主日志仍保留错误。
   error_log_enabled: true
+
+  # 首次启动时按最后修改时间清理，0关闭。无法确认系统校时时跳过。
+  purge_days: 30

@@ -9,11 +9,18 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+import tempfile
 import threading
 import time
+from concurrent.futures import Future, TimeoutError as FutureTimeout
+from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
+from typing import Optional
 
+import cv2
 import rospy
 from geometry_msgs.msg import Pose
 from sensor_msgs.msg import Image
@@ -25,11 +32,23 @@ sys.path.insert(0, str(_PACKAGE_DIR))
 
 from realtime_carton_obb_trt import (  # noqa: E402
     CameraPointProjector,
+    LatestFrameSubscriber,
     RosObbInferenceClient,
     ros_depth_to_meters,
     sample_obb_depth,
 )
-from top_sequence import infer_top_sequence, load_config  # noqa: E402
+from top_sequence import infer_top_sequence, load_config, load_profile_configs  # noqa: E402
+
+
+@dataclass
+class TopObservation:
+    result: dict
+    color_stamp_ns: int
+    depth_stamp: Optional[float]
+    boxes: list
+
+    def summary(self) -> str:
+        return f"检测到 {self.result['detected_top_count']} 箱，定位 {len(self.result['top_ids'])} 箱"
 
 
 class DepthCache:
@@ -84,11 +103,14 @@ class DepthCache:
 
 
 class TopSequenceService:
-    def __init__(self, args, config):
+    def __init__(self, args, config, profile_configs=None):
         from dynamic_biped.srv import InferCartonPose
 
         self.args = args
         self.config = config
+        self.profile_configs = dict(profile_configs or {})
+        if args.service_name in self.profile_configs:
+            raise ValueError(f"箱型服务不能覆盖默认入口：{args.service_name}")
         self.depth = DepthCache(args.depth_topic)
         self.depth.wait_for_first_frame(args.camera_timeout)
         self.projector = CameraPointProjector(
@@ -100,26 +122,45 @@ class TopSequenceService:
             args.infer_service,
             args.camera_timeout,
         )
-        self.service = rospy.Service(
-            args.service_name,
-            InferCartonPose,
-            self._handle,
-        )
+        self.capture_dir = Path(args.capture_dir) if args.capture_dir else None
+        self.color = LatestFrameSubscriber(args.color_topic) if self.capture_dir else None
+        # The persistent inference proxy is shared by ROS service callback threads.
+        self._request_lock = threading.Lock()
+        self._pending_inference = None
+        self.services = []
+        try:
+            self.service = rospy.Service(args.service_name, InferCartonPose, self._handle)
+            self.services.append(self.service)
+            for name, profile_config in self.profile_configs.items():
+                self.services.append(rospy.Service(
+                    name, InferCartonPose,
+                    partial(self._handle_config, config=profile_config),
+                ))
+        except Exception:
+            self.close()
+            raise
 
-    def _handle(self, _request):
+    def _handle(self, request):
+        return self._handle_config(request, self.config)
+
+    def _handle_config(self, _request, config):
         from dynamic_biped.srv import InferCartonPoseResponse
 
         response = InferCartonPoseResponse()
         response.success = False
         response.num_instances = 0
         try:
-            result = self._infer()
+            with self._request_lock:
+                result = self._infer(config)
         except Exception as error:
             response.message = f"箱序服务失败：{error}"
             rospy.logwarn(response.message)
             return response
         response.success = bool(result["success"])
         response.message = result["message"]
+        if not response.success:
+            rospy.logwarn(response.message)
+            return response
         for point in result["matched"]:
             pose = Pose()
             pose.position.x = float(point["x"])
@@ -138,41 +179,134 @@ class TopSequenceService:
             response.yaw.append(0.0)
             response.tape_orientation_deg.append(-1)
         response.num_instances = len(result["matched"])
-        log = rospy.loginfo if response.success else rospy.logwarn
-        log(response.message)
+        rospy.loginfo(response.message)
         return response
 
-    def _infer(self):
-        if not self.config["slots_calibrated"]:
-            return infer_top_sequence([], self.config, 0, 0)
+    def _infer(self, config):
+        if not config["slots_calibrated"]:
+            return infer_top_sequence([], config, 0, 0)
 
-        detections, _inference_ms, color_stamp, _stamp_ns, color_shape = (
-            self.inference.infer(
-                self.config["confidence"],
-                self.config["nms_iou"],
-            )
-        )
-        depth_m, _depth_stamp = self._wait_depth(color_stamp)
+        first = self._observe(config=config)
+        if not first.result["unmatched_indices"]:
+            return first.result
+
+        directory = self._capture_directory(first.color_stamp_ns)
+        rospy.loginfo("顶层槽位需复识：%s，首帧=%d，记录目录=%s",
+                      first.summary(), first.color_stamp_ns, directory)
+        self._save_observation(directory, "first", first)
+        try:
+            second = self._observe(first.color_stamp_ns, first.depth_stamp, directory, config=config)
+        except Exception as error:
+            return self._warning(f"复识未取得有效新帧：{error}；首次{first.summary()}", directory)
+        self._save_observation(directory, "second", second)
+        counts = f"首次{first.summary()}；复识{second.summary()}"
+        if not second.result["success"] and not second.result["unmatched_indices"]:
+            return self._warning(f"复识未取得有效顶层槽位；首次{first.summary()}；{second.result['message']}", directory)
+        if first.result["detected_top_count"] != second.result["detected_top_count"]:
+            return self._warning(f"顶层复识箱数不一致；{counts}", directory)
+        if not second.result["success"]:
+            return self._warning(f"顶层复识仍未全部定位；{counts}；{second.result['message']}", directory)
+        rospy.loginfo("顶层复识成功：%s，采用槽位 %s", counts, second.result["top_ids"])
+        return second.result
+
+    @staticmethod
+    def _warning(reason, directory):
+        message = f"warning 顶层识别：{reason}"
+        if directory is not None:
+            message += f"；记录={directory.name}"
+        return {"success": False, "message": message, "matched": []}
+
+    def _infer_frame(self, timeout, config):
+        # rospy's synchronous ServiceProxy has no response timeout. Keep at most one
+        # outstanding request; a late response must never become another order's frame.
+        if self._pending_inference is not None and not self._pending_inference.done():
+            raise RuntimeError("前次视觉推理尚未返回")
+        pending = Future()
+        self._pending_inference = pending
+        # Capture this endpoint's thresholds before the worker starts. A timed-out
+        # worker must never read another endpoint's configuration.
+        confidence, nms_iou = config["confidence"], config["nms_iou"]
+
+        def invoke():
+            try:
+                value = self.inference.infer(confidence, nms_iou)
+            except Exception as error:
+                pending.set_exception(error)
+            else:
+                pending.set_result(value)
+
+        threading.Thread(target=invoke, name="top-carton-infer", daemon=True).start()
+        try:
+            return pending.result(timeout=timeout)
+        except FutureTimeout as error:
+            raise TimeoutError("等待彩色帧推理响应超时") from error
+
+    def _next_detections(self, after_color_ns, config):
+        deadline = time.monotonic() + self.args.camera_timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or rospy.is_shutdown():
+                raise TimeoutError("等待更新的彩色帧超时")
+            if after_color_ns:
+                # Wait for camera activity before asking the backend to run TRT again.
+                try:
+                    frame = rospy.wait_for_message(self.args.color_topic, Image, timeout=remaining)
+                except rospy.ROSException as error:
+                    raise TimeoutError("等待更新的彩色帧超时") from error
+                stamp_ns = frame.header.stamp.to_nsec()
+                if stamp_ns and stamp_ns <= after_color_ns:
+                    continue
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("等待更新的彩色帧超时")
+            detection = self._infer_frame(remaining, config)
+            if detection[3] > after_color_ns:
+                return detection
+
+    def _observe(self, after_color_ns=0, after_depth_stamp=0.0, capture_errors_to=None, *, config):
+        detections, _, color_stamp, stamp_ns, color_shape = self._next_detections(after_color_ns, config)
+        boxes = [{"index": index, "rect": rect, "score": score}
+                 for index, (rect, score) in enumerate(detections)]
+        depth_stamp = None
+        try:
+            depth_m, depth_stamp = self._wait_depth(color_stamp, after_depth_stamp, config)
+            points = self._project_boxes(boxes, depth_m, color_shape, color_stamp, config)
+            result = infer_top_sequence(points, config, len(points), len(boxes))
+        except Exception as error:
+            if capture_errors_to is not None:
+                unavailable = {"detected_top_count": None, "top_ids": [], "unmatched_indices": [],
+                               "message": str(error)}
+                self._save_observation(capture_errors_to, "second",
+                                       TopObservation(unavailable, stamp_ns, depth_stamp, boxes))
+            raise
+        for point in result["matched"]:
+            boxes[point["index"]]["slot_id"] = point["slot_id"]
+        return TopObservation(result, stamp_ns, depth_stamp, boxes)
+
+    def _project_boxes(self, boxes, depth_m, color_shape, color_stamp, config):
         points = []
-        for index, (rect, _score) in enumerate(detections):
+        for box in boxes:
+            rect = box["rect"]
             distance_m = sample_obb_depth(
                 depth_m,
                 rect,
                 color_shape,
-                self.config["depth_shrink"],
-                self.config["min_depth_m"],
-                self.config["max_depth_m"],
-                self.config["depth_mad_scale"],
-                self.config["depth_outlier_floor_m"],
-                self.config["min_depth_samples"],
+                config["depth_shrink"],
+                config["min_depth_m"],
+                config["max_depth_m"],
+                config["depth_mad_scale"],
+                config["depth_outlier_floor_m"],
+                config["min_depth_samples"],
             )
             if distance_m is None:
+                box["status"] = "no_depth"
                 continue
             position = self.projector.project(rect[0], distance_m, color_stamp)
+            box["position"] = [float(v) for v in position[:3]]
             x1, y1, x2, y2 = _rect_bounds(rect)
             points.append(
                 {
-                    "index": index,
+                    "index": box["index"],
                     "x": float(position[0]),
                     "y": float(position[1]),
                     "z": float(position[2]),
@@ -182,37 +316,72 @@ class TopSequenceService:
                     "y2": y2,
                 }
             )
-        return infer_top_sequence(
-            points,
-            self.config,
-            returned_count=len(points),
-            candidate_count=len(detections),
-        )
+        return points
 
-    def _wait_depth(self, color_stamp: float):
-        deadline = time.monotonic() + max(self.config["max_depth_age_s"], 0.05)
+    def _wait_depth(self, color_stamp: float, after_stamp: float, config):
+        deadline = time.monotonic() + max(config["max_depth_age_s"], 0.05)
         while True:
             depth_m, depth_stamp = self.depth.latest()
             if (
                 depth_m is not None
-                and abs(color_stamp - depth_stamp) <= self.config["max_depth_age_s"]
+                and depth_stamp > after_stamp
+                and abs(color_stamp - depth_stamp) <= config["max_depth_age_s"]
             ):
                 return depth_m, depth_stamp
-            if time.monotonic() >= deadline:
+            if time.monotonic() >= deadline or rospy.is_shutdown():
                 raise RuntimeError(
-                    "彩色帧与深度帧时间差超过 "
-                    f"{self.config['max_depth_age_s']:.3f}s"
+                    f"等待与彩色帧同步的有效深度帧超时（上次深度时间戳 {after_stamp}）"
                 )
-            rospy.sleep(0.01)
+            time.sleep(0.01)
+
+    def _capture_directory(self, stamp_ns):
+        if self.capture_dir is None:
+            return None
+        try:
+            self.capture_dir.mkdir(parents=True, exist_ok=True)
+            return Path(tempfile.mkdtemp(prefix=f"{stamp_ns}-", dir=self.capture_dir))
+        except OSError as error:
+            rospy.logwarn("无法创建顶层复识记录目录：%s", error)
+            return None
+
+    def _save_observation(self, directory, name, observation):
+        if directory is None:
+            return
+        image_path = directory / f"{name}.jpg"
+        try:
+            frame = self.color.frame_for_stamp(observation.color_stamp_ns)
+            saved = frame is not None and cv2.imwrite(str(image_path), frame)
+        except (OSError, RuntimeError, cv2.error) as error:
+            rospy.logwarn("顶层复识图像保存失败：%s", error)
+            saved = False
+        result = observation.result
+        record = {
+            "color_stamp_ns": observation.color_stamp_ns,
+            "depth_stamp": observation.depth_stamp,
+            "image": image_path.name if saved else None,
+            "boxes": observation.boxes,
+            "detected_top_count": result["detected_top_count"],
+            "top_ids": result["top_ids"],
+            "unmatched_indices": result["unmatched_indices"],
+            "message": result["message"],
+        }
+        try:
+            (directory / f"{name}.json").write_text(
+                json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        except OSError as error:
+            rospy.logwarn("顶层复识记录保存失败：%s", error)
 
     def close(self) -> None:
-        self.service.shutdown()
+        for service in self.services:
+            service.shutdown()
         self.inference.close()
         self.depth.close()
+        if self.color is not None:
+            self.color.close()
 
 
 def _rect_bounds(rect):
-    import cv2
     import numpy as np
 
     corners = cv2.boxPoints(rect).astype(np.float32)
@@ -229,6 +398,9 @@ def _parse_args():
     parser.add_argument("--infer-service", default="/carton_obb/infer")
     parser.add_argument("--service-name", default="/carton_obb/top_sequence")
     parser.add_argument("--config", required=True)
+    parser.add_argument("--profile-configs", help="可选箱型配置目录映射；各服务复用 InferCartonPose 空请求")
+    parser.add_argument("--color-topic", default="/camera/color/image_raw")
+    parser.add_argument("--capture-dir", help="触发复识时保存两帧的图像与定位记录")
     parser.add_argument("--depth-topic", default="/camera/depth/image_raw")
     parser.add_argument("--camera-info-topic", default="/camera/color/camera_info")
     parser.add_argument("--base-frame", default="base_link")
@@ -239,14 +411,20 @@ def _parse_args():
 def main() -> None:
     args = _parse_args()
     config = load_config(args.config)
+    profile_configs = (load_profile_configs(args.profile_configs, args.service_name)
+                       if args.profile_configs else {})
     rospy.init_node("carton_obb_top_sequence", disable_signals=True)
-    server = TopSequenceService(args, config)
+    server = TopSequenceService(args, config, profile_configs)
     rospy.loginfo(
         "箱序服务已注册：%s，投影坐标系 %s，槽位标定=%s",
         args.service_name,
         args.base_frame,
         config["slots_calibrated"],
     )
+    for name, profile_config in profile_configs.items():
+        rospy.loginfo("箱型箱序服务已注册：%s，箱型=%s，每层=%d，槽位标定=%s",
+                      name, profile_config["carton_type"], profile_config["boxes_per_layer"],
+                      profile_config["slots_calibrated"])
     try:
         rospy.spin()
     finally:

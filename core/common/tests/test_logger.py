@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """core/common/logger 统一日志系统单元测试。
 
-覆盖四处已修复的缺陷：
+覆盖日志配置、保留策略及以下历史问题。
 1. Trace ID 曾恒为 N/A —— Formatter 用 f-string 提前求值，set_trace_id() 失效
 2. 日志文件名沿用 kuavo_studio_* —— 现统一为 LeTools_*
 3. rospy 挂在 'rosout' logger 上的终端 handler 导致同一条日志打印两次
@@ -18,6 +18,7 @@ import os
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -40,9 +41,10 @@ def _no_letools_log_env(monkeypatch):
 
 
 @pytest.fixture
-def configured_logging(tmp_path, monkeypatch):
-    """在临时目录重新初始化日志系统，用例结束后复原 root 上的 handler。"""
+def fresh_logging(monkeypatch):
+    """隔离日志全局状态，用例结束后恢复原有处理器。"""
     root_logger = logging.getLogger()
+    saved_level = root_logger.level
     saved_handlers = list(root_logger.handlers)
     root_logger.handlers.clear()
 
@@ -51,6 +53,17 @@ def configured_logging(tmp_path, monkeypatch):
     monkeypatch.setattr(logger_module, "_active_error_log_file", None)
     monkeypatch.setattr(logger_module, "_trace_id", "N/A")
 
+    monkeypatch.setattr(logger_module, "_log_dir", None)
+    yield
+    for handler in root_logger.handlers[:]:
+        if isinstance(handler, logging.FileHandler):
+            handler.close()
+    root_logger.handlers[:] = saved_handlers
+    root_logger.setLevel(saved_level)
+
+
+@pytest.fixture
+def configured_logging(tmp_path, fresh_logging):
     logger_module.init_logging(
         log_dir=str(tmp_path),
         level="DEBUG",
@@ -59,10 +72,7 @@ def configured_logging(tmp_path, monkeypatch):
         file_output=True,
     )
 
-    yield tmp_path
-
-    root_logger.handlers.clear()
-    root_logger.handlers.extend(saved_handlers)
+    return tmp_path
 
 
 def _render_through_handlers(record: logging.LogRecord) -> list:
@@ -139,12 +149,31 @@ def test_set_trace_id_in_child_thread_is_visible_in_main(configured_logging):
     assert all("[TRACE:worker01]" in text for text in rendered), rendered
 
 
-def test_log_files_are_named_letools(configured_logging):
-    names = sorted(p.name for p in configured_logging.iterdir())
+@pytest.mark.parametrize("use_repo_config", [True, False], ids=["repo-yaml", "missing-yaml"])
+def test_default_log_files(fresh_logging, tmp_path, use_repo_config):
+    """仓库配置和缺省值都应开启主日志与独立错误日志。"""
+    config = None if use_repo_config else tmp_path / "missing.yaml"
+    logger_module.init_logging(log_dir=tmp_path, config_path=config, console_output=False)
+    main = logger_module.get_active_log_file()
+    assert main.name.startswith("LeTools_") and not main.name.startswith("LeTools_error_")
+    errors = main.with_name(main.name.replace("LeTools_", "LeTools_error_"))
+    assert set(tmp_path.iterdir()) == {main, errors}
 
-    assert any(name.startswith("LeTools_") for name in names), names
-    assert any(name.startswith("LeTools_error_") for name in names), names
-    assert not any("kuavo_studio" in name for name in names), names
+    root = logging.getLogger()
+    root.info("main-info")
+    root.error("main-error")
+    assert "main-info" in main.read_text()
+    assert "main-info" not in errors.read_text()
+    assert main.read_text().count("main-error") == 1
+    assert errors.read_text().count("main-error") == 1
+
+
+def test_disable_error_log_keeps_main_log(fresh_logging, tmp_path):
+    logger_module.init_logging(log_dir=tmp_path, console_output=False, error_log_enabled=False)
+    logging.getLogger().error("main-only")
+    main = logger_module.get_active_log_file()
+    assert set(tmp_path.iterdir()) == {main}
+    assert main.read_text().count("main-only") == 1
 
 
 def test_rosout_console_handler_removed(configured_logging):
@@ -574,10 +603,11 @@ def test_size_capped_handler_opens_new_files_and_keeps_the_old_ones(tmp_path):
     assert all('_p' in n for n in files[1:]), f'新文件应带 _pNN 序号：{files}'
 
 
-def test_purge_old_logs_uses_mtime_and_skips_subdirs(tmp_path):
+def test_purge_old_logs_uses_mtime_and_skips_subdirs(tmp_path, monkeypatch):
     """★ 按 **mtime** 清理（不解析文件名），且**不递归**进子目录。"""
-    old = tmp_path / 'LeTools_old.log'
-    fresh = tmp_path / 'LeTools_fresh.log'
+    monkeypatch.setattr(logger_module, '_clock_synchronized', lambda: True)
+    old = tmp_path / 'LeTools_20260101_090000.log'
+    fresh = tmp_path / 'LeTools_20250101_090000.log'
     old.write_text('x')
     fresh.write_text('x')
     # 4 天前 / 1 天前
@@ -696,3 +726,171 @@ def test_console_output_can_be_turned_off(tmp_path, monkeypatch):
     finally:
         root_logger.handlers.clear()
         root_logger.handlers.extend(saved)
+
+
+def test_yaml_error_switch_and_ros_reconfiguration(fresh_logging, tmp_path):
+    config = tmp_path / 'logging.yaml'
+    config.write_text("logging:\n  error_log_enabled: true\n")
+    options = dict(log_dir=tmp_path, config_path=config, console_output=False)
+    logger_module.init_logging(**options)
+    main = logger_module.get_active_log_file()
+    errors, = tmp_path.glob("LeTools_error_*.log")
+    assert errors.name == main.name.replace('LeTools_', 'LeTools_error_')
+    logger_module.init_logging(force=True, **options)
+    root = logging.getLogger()
+    root.warning("warn-marker")
+    root.error("error-marker")
+    assert "warn-marker" not in errors.read_text()
+    assert errors.read_text().count("error-marker") == 1
+    assert main.read_text().count("error-marker") == 1
+
+    config.write_text("logging:\n  error_log_enabled: false\n")
+    logger_module.init_logging(force=True, **options)
+    root.error("after-reset")
+    assert "after-reset" not in errors.read_text()
+    assert main.read_text().count("after-reset") == 1
+    assert set(tmp_path.glob("*.log")) == {main, errors}
+
+
+def test_shared_error_file_uses_original_name(fresh_logging, tmp_path):
+    path = tmp_path / "pallet_20260101_120000.log"
+    logger_module.init_logging(log_dir=tmp_path, log_file=path, console_output=False)
+    logger_module.init_logging(log_dir=tmp_path, force=True, console_output=False,
+                               error_log_enabled=True)
+    logging.getLogger().error("shared-marker")
+    assert path.read_text().count("shared-marker") == 1
+    errors = path.with_name(path.stem + "_error.log")
+    assert errors.read_text().count("shared-marker") == 1
+
+
+def test_file_output_off_neither_writes_nor_purges(fresh_logging, tmp_path, monkeypatch):
+    monkeypatch.setattr(logger_module, "purge_old_logs", lambda *a, **kw: pytest.fail("purge"))
+    logger_module.init_logging(log_dir=tmp_path, console_output=False,
+                               error_log_enabled=True, file_output=False)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize('days,env,expected', [(None, None, 12), (None, '3', 3),
+                                               (0, '3', None), (4, '3', 4)])
+def test_retention_priority_and_single_cleanup(fresh_logging, tmp_path, monkeypatch,
+                                               days, env, expected):
+    config = tmp_path / 'logging.yaml'
+    config.write_text("logging:\n  purge_days: 12\n")
+    calls = []
+    monkeypatch.setattr(logger_module, "purge_old_logs",
+                        lambda folder, value, **kw: calls.append((folder, float(value))))
+    if env is not None:
+        monkeypatch.setenv('LETOOLS_LOG_PURGE_DAYS', env)
+    options = dict(config_path=config, log_dir=tmp_path, purge_days=days, console_output=False)
+    logger_module.init_logging(**options)
+    logger_module.init_logging(force=True, **options)
+    assert calls == ([] if expected is None else [(tmp_path, expected)])
+
+
+def _dated(path, stamp):
+    path.write_text('test')
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+def test_startup_retention_boundary_and_safe_scope(fresh_logging, tmp_path, monkeypatch):
+    now = 1800000000
+    cutoff = now - 30 * 86400
+    monkeypatch.setattr(logger_module, "time", SimpleNamespace(time=lambda: now, monotonic=lambda: 0))
+    monkeypatch.setattr(logger_module, "_clock_synchronized", lambda: True)
+    expired = [_dated(tmp_path / name, cutoff - 1) for name in (
+        "LeTools_20260101_120000.log", "LeTools_error_20260101_120000.log.1",
+        "LeTools_20260102_120000_p02.log", "LeTools_carton_20260101_120000.log",
+        "LeTools_pallet_error_20260101_120000.log")]
+    keep = [_dated(tmp_path / name, cutoff - 1) for name in (
+        "other.log", "LeTools_notes.log", "pallet_20260101_120000.log",
+        "LeTools_20260101_120000.log.bak")]
+    keep.append(_dated(tmp_path / "LeTools_20260101_120001.log", cutoff))
+    keep.append(_dated(tmp_path / "LeTools_20260101_120002.log", cutoff + 1))
+    (tmp_path / "sub").mkdir()
+    keep.append(_dated(tmp_path / "sub/LeTools_20260101_120000.log", cutoff - 1))
+    link = tmp_path / 'LeTools_20260101_120003.log'
+    link.symlink_to(keep[0])
+    hardlink = tmp_path / 'LeTools_20260101_120004.log'
+    os.link(keep[1], hardlink)
+    logger_module.init_logging(log_dir=tmp_path, console_output=False)
+    assert all(not p.exists() for p in expired)
+    assert all(p.exists() for p in keep)
+    assert link.is_symlink() and hardlink.exists()
+
+
+@pytest.mark.parametrize('days', [0, '0', -1, 'bad', 'nan', 'inf', True])
+def test_disabled_or_invalid_retention_keeps_files(tmp_path, monkeypatch, days):
+    monkeypatch.setattr(logger_module, "_clock_synchronized", lambda: pytest.fail("clock query"))
+    old = _dated(tmp_path / "LeTools_20260101_120000.log", 1)
+    assert logger_module.purge_old_logs(tmp_path, days) == 0
+    assert old.exists()
+
+
+@pytest.mark.parametrize('mode', ['no', 'unavailable', 'jump', 'future'])
+def test_unreliable_clock_keeps_logs(tmp_path, monkeypatch, capsys, mode):
+    clock = [1800000000]
+    monkeypatch.setattr(logger_module, "time", SimpleNamespace(time=lambda: clock[0], monotonic=lambda: 0))
+    old = _dated(tmp_path / "LeTools_20260101_120000.log", 1)
+    if mode == 'future':
+        _dated(tmp_path / "LeTools_20260101_120001.log", clock[0] + 10)
+
+    def query(*args, **kwargs):
+        if mode == 'unavailable':
+            raise FileNotFoundError()
+        if mode == 'jump':
+            clock[0] += 3600
+        return SimpleNamespace(stdout='no' if mode == 'no' else 'yes')
+
+    monkeypatch.setattr(logger_module.subprocess, 'run', query)
+    assert logger_module.purge_old_logs(tmp_path) == 0
+    assert old.exists()
+    assert '跳过' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('new_file', [True, False])
+def test_active_log_survives_until_writer_closes(tmp_path, monkeypatch, new_file):
+    monkeypatch.setattr(logger_module, "_clock_synchronized", lambda: True)
+    path = tmp_path / 'LeTools_20260101_120000.log'
+    writer = logger_module._make_file_handler(path, 1024, 5, new_file)
+    try:
+        os.utime(path, (1, 1))
+        assert logger_module.purge_old_logs(tmp_path) == 0
+        assert path.exists()
+    finally:
+        writer.close()
+    assert logger_module.purge_old_logs(tmp_path) == 1
+
+
+def test_refresh_before_unlink_cancels_cleanup(tmp_path, monkeypatch):
+    path = _dated(tmp_path / 'LeTools_20260101_120000.log', 1)
+
+    def refresh():
+        path.write_text("updated")
+        return True
+
+    monkeypatch.setattr(logger_module, "_clock_synchronized", refresh)
+    assert logger_module.purge_old_logs(tmp_path) == 0
+    assert path.read_text() == "updated"
+
+
+def test_only_expired_files_from_same_shared_family(tmp_path, monkeypatch):
+    monkeypatch.setattr(logger_module, "_clock_synchronized", lambda: True)
+    active = _dated(tmp_path / "pallet_v2_20260101_000000.log", 1)
+    errors = _dated(tmp_path / "pallet_v2_20260101_000000_error.log", 1)
+    other = _dated(tmp_path / "pallet_20260101_111111.log", 1)
+    expired = _dated(tmp_path / "pallet_v2_20260101_111111_p02.log", time.time() - 4 * 86400)
+    assert logger_module.purge_old_logs(tmp_path, 3, shared_file=active) == 1
+    assert active.exists() and errors.exists() and other.exists() and not expired.exists()
+
+
+def test_symlinked_log_directory_and_custom_file_are_excluded(tmp_path, monkeypatch):
+    monkeypatch.setattr(logger_module, "_clock_synchronized", lambda: True)
+    real = tmp_path / "actual"
+    real.mkdir()
+    indirect = tmp_path / "symlink"
+    indirect.symlink_to(real, target_is_directory=True)
+    old = _dated(real / "LeTools_20260101_120000.log", 1)
+    assert logger_module.purge_old_logs(indirect) == 0
+    assert logger_module.purge_old_logs(real, shared_file=real / "other.log") == 0
+    assert old.exists()

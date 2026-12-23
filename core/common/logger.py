@@ -1,8 +1,12 @@
 # kuavo_application_framework/core/common/logger.py
+import fnmatch
 import logging
 import logging.handlers
+import math
 import os
 import re
+import stat
+import subprocess
 import sys
 import time
 import uuid
@@ -12,6 +16,11 @@ from datetime import datetime
 from typing import Optional
 
 import colorlog
+
+try:
+    import fcntl
+except ImportError:  # 不支持文件锁的平台继续记录日志，禁用自动删除。
+    fcntl = None
 
 # 当前 Trace ID：进程级全局，供所有线程共享。
 # 曾用 ContextVar 存储，但 threading.Thread 不会自动复制调用方的 context，
@@ -251,7 +260,25 @@ def _next_rolled_path(current: Path) -> Path:
     return current.parent / f'{head}_p{n + 1:02d}{ext}'
 
 
-class SizeCappedNewFileHandler(logging.FileHandler):
+class _LogWriter:
+    """每次打开文件（含轮转）都持有共享锁，关闭时由系统自动释放。"""
+
+    def _open(self):
+        stream = super()._open()
+        if fcntl is not None:
+            try:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except OSError:
+                # 不支持文件锁的文件系统不能清理，但要继续写日志。
+                pass
+        return stream
+
+
+class _RotatingLogHandler(_LogWriter, logging.handlers.RotatingFileHandler):
+    pass
+
+
+class SizeCappedNewFileHandler(_LogWriter, logging.FileHandler):
     """写满 `max_bytes` 就**关掉当前文件、换一个新名字继续写**。
 
     与 `logging.handlers.RotatingFileHandler` 的区别是**不改名、不删**：
@@ -324,31 +351,113 @@ def _make_file_handler(path, max_bytes: int, backup_count: int,
     """
     if new_file_mode:
         return SizeCappedNewFileHandler(path, max_bytes)
-    return logging.handlers.RotatingFileHandler(
+    return _RotatingLogHandler(
         path, maxBytes=max_bytes, backupCount=backup_count, encoding='utf-8')
 
 
-def purge_old_logs(log_dir, days: float = 3.0, pattern: str = '*.log') -> int:
-    """删掉 `log_dir` 下 mtime 早于 `now - days*86400` 的日志，返回删除个数。
+# 只接管本模块生成的名称。时间戳只用于识别文件，过期依据始终是mtime。
+_LOG_NAME = re.compile(
+    r'LeTools(?:_(?:carton|pallet))?(?:_error)?_[0-9]{8}_[0-9]{4}(?:[0-9]{2})?'
+    r'(?:_p[0-9]{2,})?\.log(?:\.[1-9][0-9]*)?'
+)
+_SHARED_NAME = re.compile(
+    r'(pallet(?:_v2)?)_[0-9]{8}_[0-9]{6}(?:_error)?(?:_p[0-9]{2,})?\.log(?:\.[1-9][0-9]*)?'
+)
 
-    ⚠️ **只 `glob(pattern)`（默认 `*.log`），不递归** —— `log/` 下还有
-    `pallet_servo_dump/` 这类结构性目录（帧 dump 的 JSON），不能被顺手删掉。
 
-    ⚠️ 用**文件系统 mtime** 判断，**不解析文件名里的时间戳**：命名格式改过好几次
-    （`kuavo_studio_*` → `LeTools_*`），解析必然漏。
+def _clock_synchronized() -> bool:
+    """校时状态未知时跳过删除。仅在有过期候选时查询一次。"""
+    try:
+        result = subprocess.run(
+            ['timedatectl', 'show', '--property=NTPSynchronized', '--value'],
+            capture_output=True, text=True, timeout=1, check=True,
+        )
+        return result.stdout.strip().lower() == 'yes'
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return False
 
-    删不掉（权限 / 竞态）时**静默跳过**：清理失败不该拖垮进程启动。
-    """
-    cutoff = time.time() - float(days) * 86400.0
-    removed = 0
-    for p in Path(log_dir).glob(pattern):
+
+def _remove_expired(path: Path, snapshot: os.stat_result) -> bool:
+    """与写入端的共享锁配合。取得锁后重新确认文件未被替换或更新。"""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
         try:
-            if p.is_file() and p.stat().st_mtime < cutoff:
-                p.unlink()
-                removed += 1
-        except OSError:
-            pass
-    return removed
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            current = os.fstat(fd)
+            if (not os.path.samestat(snapshot, current) or current.st_nlink != 1
+                    or current.st_mtime_ns != snapshot.st_mtime_ns
+                    or not os.path.samestat(current, path.lstat())):
+                return False
+            path.unlink()
+            return True
+        finally:
+            os.close(fd)
+    except OSError:
+        # 正在写入、权限不足或另一个进程已经清理。
+        return False
+
+
+def purge_old_logs(log_dir, days: float = 30, pattern: str = '*', *,
+                   shared_file=None) -> int:
+    """只检查指定目录第一层，严格超过保留天数才删除。pattern只能缩小范围。"""
+    try:
+        if isinstance(days, bool):
+            return 0
+        seconds = float(days) * 86400
+        if not math.isfinite(seconds) or seconds <= 0 or fcntl is None:
+            return 0
+    except (ValueError, TypeError, OverflowError):
+        return 0
+
+    directory = Path(log_dir)
+    protected = set()
+    family = None
+    if shared_file:
+        # 往自定义文件写日志时，不按默认规则清理其他目录或文件。
+        shared = Path(shared_file)
+        match = _SHARED_NAME.fullmatch(shared.name)
+        if not match or shared.parent.absolute() != directory.absolute():
+            return 0
+        family = match[1]
+        protected = {shared.name, shared.stem + '_error.log'}
+
+    now = time.time()
+    start = time.monotonic()
+    expired = []
+    try:
+        if directory.is_symlink() or any(parent.is_symlink() for parent in directory.parents):
+            return 0
+        for path in directory.iterdir():
+            if path.name in protected or not fnmatch.fnmatchcase(path.name, pattern):
+                continue
+            if family:
+                match = _SHARED_NAME.fullmatch(path.name)
+                if not match or match[1] != family:
+                    continue
+            elif not _LOG_NAME.fullmatch(path.name):
+                continue
+            try:
+                info = path.lstat()
+            except OSError:
+                continue
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                continue
+            if info.st_mtime > time.time():
+                print('检测到未来的日志时间，本次跳过按天清理。', file=sys.stderr)
+                return 0
+            if info.st_mtime < now - seconds:
+                expired.append((path, info))
+    except OSError:
+        return 0
+
+    if not expired:
+        return 0
+    # 对比两种时钟的经过时间，防止扫描期间校时导致误删。
+    if (not _clock_synchronized()
+            or abs((time.time() - now) - (time.monotonic() - start)) > 1):
+        print('系统时间未确认同步或发生跳变，本次跳过按天清理。', file=sys.stderr)
+        return 0
+    return sum(_remove_expired(path, info) for path, info in expired)
 
 
 def _env_int(name: str) -> Optional[int]:
@@ -375,7 +484,8 @@ def init_logging(
     log_tag: str = None,
     log_file: str = None,
     purge_days: float = None,
-    rollover: str = None
+    rollover: str = None,
+    error_log_enabled: Optional[bool] = None,
 ) -> None:
     """
     初始化统一日志系统
@@ -395,7 +505,8 @@ def init_logging(
     :param log_file: **直接指定主日志文件的完整路径**。一键启动脚本用它让
                     托盘检测 / 纸箱检测 / 行为树**三个进程写同一个文件**（都以
                     append 打开，O_APPEND 保证不互相覆盖）。
-    :param purge_days: 启动时清理多少天前的旧日志（`None` = 不清）。
+    :param error_log_enabled: 另写ERROR及以上日志，默认开启。只在启用文件输出时有效。
+    :param purge_days: 保留天数，0关闭。None依次读取环境变量和YAML。
     :param rollover: `'rotate'`（默认，按 `max_bytes` 改名轮转、保留 `backup_count`
                      份）或 `'new_file'`（写满就**另开一个新文件**，不改名不删）。
 
@@ -410,11 +521,11 @@ def init_logging(
     | `LETOOLS_LOG_FILE` | 主日志文件全路径（设了就**共用这一个文件**） |
     | `LETOOLS_LOG_TAG` | 文件名角色标记（没给 `LOG_FILE` 时生效） |
     | `LETOOLS_LOG_MAX_BYTES` | 单文件上限（默认 10MB；托盘那套用 50MB） |
-    | `LETOOLS_LOG_PURGE_DAYS` | 启动清理几天前的日志（不设 = 不清） |
+    | `LETOOLS_LOG_PURGE_DAYS` | 覆盖配置中的保留天数，0关闭 |
     | `LETOOLS_LOG_ROLLOVER` | `new_file` 才换新文件，否则维持原轮转 |
 
-    ⚠️ **不设这些变量时行为与改动前完全一致** —— 其它场景（studio / 导航 / 抓取）
-    的日志路径、轮转、保留份数一个字节都不变。
+    默认配置保留30天。仅清理已识别的日志，不递归处理子目录。
+    托盘启动脚本可显式指定共享文件和独立的保留天数。
     """
     global _log_dir, _initialized, _active_log_file, _active_error_log_file
 
@@ -435,33 +546,35 @@ def init_logging(
     backup_count = backup_count if backup_count is not None else config.get('backup_count', 5)
     console_output = console_output if console_output is not None else config.get('console_output', True)
     file_output = file_output if file_output is not None else config.get('file_output', True)
+    if error_log_enabled is None:
+        error_log_enabled = config.get('error_log_enabled', True)
     log_tag = (log_tag if log_tag is not None
                else os.environ.get('LETOOLS_LOG_TAG', ''))
     log_file = log_file or os.environ.get('LETOOLS_LOG_FILE') or None
     if purge_days is None:
-        purge_days = _env_int('LETOOLS_LOG_PURGE_DAYS')
+        override = os.environ.get('LETOOLS_LOG_PURGE_DAYS', '').strip()
+        purge_days = override or config.get('purge_days', 30)
     rollover = (rollover or os.environ.get('LETOOLS_LOG_ROLLOVER', 'rotate') or 'rotate')
     new_file_mode = str(rollover).strip().lower() in ('new_file', 'newfile', 'new')
 
     # 设置日志目录
     _log_dir = Path(log_dir)
-    _log_dir.mkdir(parents=True, exist_ok=True)
+    if file_output:
+        _log_dir.mkdir(parents=True, exist_ok=True)
 
     # 显式指定的共用日志文件，**它自己的目录也要建**。
     # 一键启动脚本给的是 `log/pallet_log/pallet_<ts>.log`，而 `log/pallet_log/`
     # 在首次部署时并不存在 —— 不建的话 handler 会在 `open()` 处
     # `FileNotFoundError`，**节点直接起不来**（这台机器上不明显，实机上就是
     # "托盘检测没起来"，且日志一个字都没有）。
-    if log_file:
+    if file_output and log_file:
         Path(log_file).parent.mkdir(parents=True, exist_ok=True)
 
-    # 按天清理旧日志。**默认不清**（purge_days=None），只有显式要求才动手 ——
-    # 其它场景的目录里可能躺着别的东西，不能"顺手"删。
-    if purge_days and float(purge_days) > 0:
-        removed = purge_old_logs(_log_dir, float(purge_days))
+    # 初始化ROS后的强制重配复用同一份日志，不重复清理。
+    if file_output and not _initialized and purge_days:
+        removed = purge_old_logs(_log_dir, purge_days, shared_file=log_file)
         if removed:
-            print(f"purged {removed} log file(s) older than {purge_days}d "
-                  f"in {_log_dir}")
+            print(f"已清理{removed}份超过{purge_days}天的历史日志，目录为{_log_dir}")
 
     # 在创建 Formatter 之前确定 Trace ID（Formatter 通过 %(trace_id)s 读取它）
     if _trace_id == 'N/A':
@@ -471,8 +584,15 @@ def init_logging(
     root_logger = logging.getLogger()
     root_logger.setLevel(getattr(logging, level.upper(), logging.INFO))
     
-    # 清除现有处理器
-    root_logger.handlers.clear()
+    # 及时释放本模块创建的文件和锁，避免强制重配时残留错误日志处理器。
+    for handler in root_logger.handlers[:]:
+        root_logger.removeHandler(handler)
+        if isinstance(handler, _LogWriter):
+            handler.close()
+    if not file_output:
+        _active_log_file = None
+    if not file_output or error_log_enabled is not True:
+        _active_error_log_file = None
     
     # 创建格式化器
     if log_format == "simple":
@@ -542,31 +662,26 @@ def init_logging(
         file_handler.setLevel(getattr(logging, level.upper(), logging.INFO))
         root_logger.addHandler(file_handler)
 
-        # 错误日志文件（精确到秒，避免覆盖；重新配置时复用已打开的文件）
-        if _active_error_log_file is None:
-            if shared:                       # 判据用 `shared`，不能用 `log_file`（见上）
-                # 与主日志**同一个共用文件**的情形：错误日志也按同一个基准名走，
-                # 否则三个进程会各按自己的 tag+时间戳另起一个错误文件，
-                # "一个目录看全"就散成了 1 个主文件 + N 个错误文件。
-                _p = Path(log_file)
-                _active_error_log_file = _p.with_name(
-                    f"{_p.stem}_error{_p.suffix or '.log'}")
-            else:
-                _active_error_log_file = _log_dir / (
-                    f"LeTools{log_tag}_error_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log")
-        error_log_file = _active_error_log_file
-        error_handler = _make_file_handler(
-            error_log_file, max_bytes, backup_count, new_file_mode)
-        error_formatter = logging.Formatter(
-            '[%(asctime)s] [TRACE:%(trace_id)s] [%(levelname)s] [%(rel_path)s:%(lineno)d] %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S'
-        )
-        error_handler.setFormatter(error_formatter)
-        error_handler.addFilter(rel_path_filter)  # 添加相对路径过滤器
-        error_handler.addFilter(TraceIdFilter())  # 注入 Trace ID
-        error_handler.setLevel(logging.ERROR)
-        root_logger.addHandler(error_handler)
-    
+        if error_log_enabled is True:
+            if _active_error_log_file is None:
+                # 共用文件的错误副本沿用同一基准名。普通日志复用主文件时间戳。
+                if not shared and re.fullmatch(r'LeTools.*_[0-9]{8}_[0-9]{6}', log_file.stem):
+                    prefix, date, clock = log_file.stem.rsplit('_', 2)
+                    name = f"{prefix}_error_{date}_{clock}.log"
+                else:
+                    name = f"{log_file.stem}_error{log_file.suffix or '.log'}"
+                _active_error_log_file = log_file.with_name(name)
+            error_handler = _make_file_handler(
+                _active_error_log_file, max_bytes, backup_count, new_file_mode)
+            error_handler.setFormatter(logging.Formatter(
+                '[%(asctime)s] [TRACE:%(trace_id)s] [%(levelname)s] [%(rel_path)s:%(lineno)d] %(message)s',
+                datefmt='%Y-%m-%d %H:%M:%S'
+            ))
+            error_handler.addFilter(rel_path_filter)
+            error_handler.addFilter(TraceIdFilter())
+            error_handler.setLevel(logging.ERROR)
+            root_logger.addHandler(error_handler)
+
     _initialized = True
     
     # 收敛外部 logger（rospy 的 rosout 等）自挂的终端 handler，避免日志被打印两次

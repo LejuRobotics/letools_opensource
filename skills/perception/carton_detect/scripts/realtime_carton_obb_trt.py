@@ -9,6 +9,7 @@ import threading
 import time
 import urllib.request
 from collections import deque
+from itertools import combinations
 from pathlib import Path
 
 import cv2
@@ -22,6 +23,10 @@ DEFAULT_DEPTH_TOPIC = "/camera/depth/image_raw"
 DEFAULT_INFERENCE_SERVICE = "/carton_obb/infer"
 NAVIGATION_CMD_VEL_TOPIC = "/move_base/base_cmd_vel"
 WINDOW_NAME = "Carton OBB - TensorRT FP16"
+
+# 右列目标与用于判别左右的参照框之间的同排容差（米）。
+RGBD_MIDDLE_RIGHT_ALONG_TOLERANCE_M = 0.18
+RGBD_MIDDLE_RIGHT_ROW_PITCH_TOLERANCE_RATIO = 0.35
 
 
 class LatestFrameSubscriber:
@@ -106,6 +111,7 @@ class LatestDepthSubscriber:
         self.ready = threading.Event()
         self.depth_m = None
         self.stamp = 0.0
+        self.history = deque(maxlen=12)
         self.error = None
         self.subscriber = rospy.Subscriber(
             topic,
@@ -126,7 +132,10 @@ class LatestDepthSubscriber:
 
         with self.lock:
             self.depth_m = depth_m
-            self.stamp = message.header.stamp.to_sec() or rospy.get_time()
+            source_stamp = message.header.stamp.to_sec()
+            self.stamp = source_stamp or rospy.get_time()
+            if source_stamp:
+                self.history.append((source_stamp, depth_m))
             self.error = None
         self.ready.set()
 
@@ -146,6 +155,15 @@ class LatestDepthSubscriber:
             if self.depth_m is None:
                 return None, self.stamp
             return self.depth_m.copy(), self.stamp
+
+    def closest(self, color_stamp):
+        with self.lock:
+            if self.error is not None:
+                raise RuntimeError(f"Failed to decode depth image: {self.error}")
+            if not self.history:
+                return None, 0.0
+            stamp, depth = min(self.history, key=lambda item: abs(item[0] - color_stamp))
+            return depth.copy(), stamp
 
     def close(self):
         self.subscriber.unregister()
@@ -329,6 +347,224 @@ def sample_obb_depth(
     return float(np.median(inliers))
 
 
+def _carton_top_plane(rect, depth_m, color_shape, camera_ray, plane_tolerance_m):
+    """Fit a local top plane from depth samples in the interior of an OBB."""
+    corners = cv2.boxPoints(rect)
+    scale_y = depth_m.shape[0] / color_shape[0]
+    scale_x = depth_m.shape[1] / color_shape[1]
+    points = []
+    for a in np.linspace(0.25, 0.75, 5):
+        for b in np.linspace(0.25, 0.75, 5):
+            uv = corners[0] + a * (corners[1] - corners[0]) + b * (corners[3] - corners[0])
+            u, v = uv
+            x, y = round(u * scale_x), round(v * scale_y)
+            if 0 <= y < depth_m.shape[0] and 0 <= x < depth_m.shape[1]:
+                depth = depth_m[y, x]
+                if np.isfinite(depth) and depth > 0:
+                    points.append(camera_ray((x / scale_x, y / scale_y)) * depth)
+    if len(points) < 12:
+        return None
+    points = np.asarray(points)
+    origin = np.mean(points, axis=0)
+    centered = points - origin
+    _, spread, axes = np.linalg.svd(centered, full_matrices=False)
+    if spread[1] <= 3 * spread[2] or np.max(np.abs(centered @ axes[-1])) > plane_tolerance_m:
+        return None
+    return origin, axes[-1]
+
+
+def _carton_top_center(rect, depth_m, color_shape, camera_ray, size_m, *, diagnostic=None):
+    """Return the center and normal of a dimension-checked carton top."""
+    def reject(reason):
+        if diagnostic is not None:
+            diagnostic["status"] = reason
+        return None
+
+    width, length, height = size_m
+    tolerance = height / 8
+    plane = _carton_top_plane(rect, depth_m, color_shape, camera_ray, tolerance)
+    if plane is None:
+        return reject("plane_fit")
+    origin, normal = plane
+    dh, dw = depth_m.shape
+    ch, cw = color_shape[:2]
+    scale = np.array([dw / cw, dh / ch])
+    polygon = cv2.boxPoints(rect) * scale
+    low = np.maximum(np.floor(polygon.min(axis=0)).astype(int), 0)
+    high = np.minimum(np.ceil(polygon.max(axis=0)).astype(int) + 1, (dw, dh))
+    x0, y0 = low
+    x1, y1 = high
+    if x1 <= x0 or y1 <= y0:
+        return reject("empty_roi")
+
+    # Bound work per detection; fit in metres instead of image pixels.
+    stride = max(1, math.ceil(max(x1 - x0, y1 - y0) / 96))
+    roi = depth_m[y0:y1:stride, x0:x1:stride]
+    mask = np.zeros(roi.shape, np.uint8)
+    cv2.fillConvexPoly(mask, np.rint((polygon - low) / stride).astype(np.int32), 1)
+    ys, xs = np.nonzero((mask != 0) & np.isfinite(roi) & (roi > 0))
+    if xs.size < 12:
+        return reject("insufficient_depth")
+    uv = (np.column_stack((xs, ys)) * stride + low) / scale
+    ray0 = camera_ray((0, 0))
+    ray_u = (camera_ray((cw, 0)) - ray0) / cw
+    ray_v = (camera_ray((0, ch)) - ray0) / ch
+    rays = ray0 + uv[:, :1] * ray_u + uv[:, 1:] * ray_v
+    points = rays * roi[ys, xs, None] - origin
+    on_top = np.abs(np.einsum("ij,j->i", points, normal)) <= tolerance
+    if np.count_nonzero(on_top) < 12:
+        return reject("insufficient_plane_support")
+
+    top_mask = np.zeros_like(mask)
+    top_mask[ys[on_top], xs[on_top]] = 1
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(top_mask, connectivity=8)
+    if count < 2:
+        return reject("no_component")
+    areas = stats[1:, cv2.CC_STAT_AREA]
+    largest = 1 + np.argmax(areas)
+    if np.count_nonzero(areas >= areas[largest - 1] / 2) != 1:
+        return reject("ambiguous_components")
+    component = labels[ys, xs] == largest
+    if np.count_nonzero(component) < 12:
+        return reject("small_component")
+    # A top touching the camera boundary can be clipped even if its partial fit looks plausible.
+    y_top, x_top = ys[component], xs[component]
+    if (np.any(x0 + x_top * stride < stride) or np.any(y0 + y_top * stride < stride)
+            or np.any(x0 + x_top * stride >= dw - stride)
+            or np.any(y0 + y_top * stride >= dh - stride)):
+        return reject("image_boundary")
+    axis_u = np.array([1.0, 0.0, 0.0]) - normal[0] * normal
+    if np.linalg.norm(axis_u) < 0.5:
+        return reject("plane_orientation")
+    axis_u /= np.linalg.norm(axis_u)
+    axis_v = np.cross(normal, axis_u)
+    top = points[component]
+    planar = np.column_stack((
+        np.einsum("ij,j->i", top, axis_u), np.einsum("ij,j->i", top, axis_v),
+    )).astype(np.float32)
+    fitted = cv2.minAreaRect(planar)
+    if diagnostic is not None:
+        diagnostic["fitted_size_mm"] = [round(v * 1000, 1) for v in sorted(fitted[1])]
+    for actual, expected in zip(sorted(fitted[1]), sorted((width, length))):
+        if abs(actual - expected) > expected / 8:
+            return reject("size_mismatch")
+    # Check all four corners, not just the fit extents: a partial top can have the same extents.
+    corners = cv2.boxPoints(fitted)
+    corner_distance = np.linalg.norm(planar[:, None] - corners, axis=2).min(axis=0)
+    if np.any(corner_distance > min(width, length) / 8):
+        if diagnostic is not None:
+            diagnostic["max_corner_gap_mm"] = round(float(corner_distance.max()) * 1000, 1)
+        return reject("missing_corner")
+    if diagnostic is not None:
+        diagnostic["status"] = "ok"
+    center_u, center_v = fitted[0]
+    return origin + center_u * axis_u + center_v * axis_v, normal
+
+
+def unique_rgbd_middle_right(candidates, depth_m, color_shape, camera_ray, size_m, *, diagnostics=None):
+    """Select the validated middle top of a uniquely identified right column."""
+    row_pitch, column_pitch, _ = size_m
+    rays = [camera_ray(item[0][0]) for item in candidates]
+    points = [ray * item[2] for ray, item in zip(rays, candidates)]
+    ordered = sorted(range(len(candidates)), key=lambda i: rays[i][1])
+    top_fit = [{} for _ in candidates] if diagnostics is not None else None
+    groups = []
+    partial_groups = []
+    rejected = dict(pitch=0, roi=0, side=0)
+    roi_radius = column_pitch / 4
+    pitch_tolerance = row_pitch * RGBD_MIDDLE_RIGHT_ROW_PITCH_TOLERANCE_RATIO
+    for back, front in combinations(ordered, 2):
+        # 用前后框在归一化图像上定义带状 ROI，不绑定像素或工位。
+        start, end = rays[back][:2], rays[front][:2]
+        axis = end - start
+        span = np.linalg.norm(axis)
+        if span == 0 or abs(axis[0]) >= axis[1]:
+            continue
+        axis /= span
+        right_px = np.array([axis[1], -axis[0]])
+        in_roi = []
+        for i in ordered:
+            if i in (back, front):
+                continue
+            offset = rays[i][:2] - start
+            if (0 < offset @ axis < span
+                    and abs(offset @ right_px) * points[i][2] <= roi_radius):
+                in_roi.append(i)
+        if len(in_roi) != 1:
+            rejected["roi"] += 1
+            continue
+        middle = in_roi[0]
+        steps = (points[middle] - points[front], points[back] - points[middle])
+        if any(abs(np.linalg.norm(step) - row_pitch) > pitch_tolerance for step in steps):
+            rejected["pitch"] += 1
+            continue
+
+        if len(ordered) == 5:
+            # A complete left column can anchor the two remaining right boxes.
+            # Both must have a unique row, with the front-right slot vacant.
+            right_by_row = {}
+            for i in ordered:
+                if i in (back, middle, front):
+                    continue
+                rows = []
+                for row in (back, middle, front):
+                    offset = rays[i][:2] - rays[row][:2]
+                    along = (offset @ axis) * points[row][2]
+                    lateral = (offset @ right_px) * points[i][2]
+                    if (abs(along) <= RGBD_MIDDLE_RIGHT_ALONG_TOLERANCE_M
+                            and abs(lateral - column_pitch) <= roi_radius):
+                        rows.append(row)
+                if len(rows) != 1 or rows[0] in right_by_row:
+                    break
+                right_by_row[rows[0]] = i
+            if back in right_by_row and middle in right_by_row:
+                right_back, right_middle = right_by_row[back], right_by_row[middle]
+                right_step = points[right_middle] - points[right_back]
+                if abs(np.linalg.norm(right_step) - row_pitch) <= pitch_tolerance:
+                    partial_groups.append((right_back, right_middle))
+
+        # 至少一个左侧框证明这是右列；左侧框只需有效深度，不拟合箱顶。
+        # 同一排若还有更靠右的框，则不能把当前这一列当作最右列。
+        left_seen = farther_right = False
+        for i in ordered:
+            if i in (front, middle, back):
+                continue
+            offset = rays[i][:2] - rays[middle][:2]
+            along = (offset @ axis) * points[middle][2]
+            if abs(along) > RGBD_MIDDLE_RIGHT_ALONG_TOLERANCE_M:
+                continue
+            lateral = (offset @ right_px) * points[i][2]
+            left_seen |= abs(lateral + column_pitch) <= roi_radius
+            farther_right |= lateral > roi_radius
+        if not left_seen or farther_right:
+            rejected["side"] += 1
+            continue
+        groups.append((back, middle, front))
+
+    matches = []
+    if len(groups) + len(partial_groups) == 1:
+        middle = (groups or partial_groups)[0][1]
+        top = _carton_top_center(
+            candidates[middle][0], depth_m, color_shape, camera_ray, size_m,
+            diagnostic=None if top_fit is None else top_fit[middle],
+        )
+        if top is not None:
+            matches.append(candidates[middle])
+    if diagnostics is not None:
+        diagnostics.update(
+            method="right_column_roi",
+            size_m=list(size_m),
+            centers_px=[list(item[0][0]) for item in candidates],
+            top_fit=top_fit,
+            obb_points_m=[point.round(4).tolist() for point in points],
+            rejected=rejected,
+            right_column_groups=groups,
+            partial_right_column_groups=partial_groups,
+            right_match_count=len(matches),
+        )
+    return matches
+
+
 def normalize_scores(values, higher_is_better):
     values = np.asarray(values, dtype=np.float32)
     value_min = float(values.min())
@@ -340,13 +576,11 @@ def normalize_scores(values, higher_is_better):
 
 
 def filter_top_layer_detections(valid_detections, prefer_top_layer, depth_margin_m):
-    """Keep only the nearest depth cluster (current top carton layer).
+    """Keep only the nearest depth cluster when base-frame height is unavailable.
 
-    Head-camera depth is smaller for the upper stack layer. A plain
-    ``min_depth + margin`` band is too loose when layer height is about the
-    same as the margin: both layers survive, then bottom-center scoring picks
-    the lower-layer box. Instead, sort by depth and cut at the first gap larger
-    than ``depth_margin_m``.
+    Head-camera depth is not physical height: a higher box farther from a
+    forward-looking camera can have a larger depth. Prefer
+    ``filter_top_layer_by_base_z`` whenever a base-frame projection exists.
     """
     if (
         not prefer_top_layer
@@ -367,6 +601,52 @@ def filter_top_layer_detections(valid_detections, prefer_top_layer, depth_margin
     return cluster
 
 
+def attach_base_coordinates(valid_detections, project_base):
+    """Store base-frame forward distance and height from the same projection."""
+    for item in valid_detections:
+        base_x_m = None
+        base_z_m = None
+        try:
+            point = project_base(item["rect"][0], float(item["distance_m"]))
+        except Exception:
+            point = None
+        if point is not None:
+            x_value = float(point[0])
+            z_value = float(point[2])
+            if math.isfinite(x_value):
+                base_x_m = x_value
+            if math.isfinite(z_value):
+                base_z_m = z_value
+        item["base_x_m"] = base_x_m
+        item["base_z_m"] = base_z_m
+
+
+def filter_top_layer_by_base_z(valid_detections, z_margin_m):
+    """Keep boxes within ``z_margin_m`` of the highest base-frame center.
+
+    Same band rule as the top-sequence service: physical height, not camera
+    depth. Boxes whose projection failed are left out of the top layer.
+    """
+    measured = [
+        item
+        for item in valid_detections
+        if item.get("base_z_m") is not None and math.isfinite(float(item["base_z_m"]))
+    ]
+    if not measured:
+        return []
+    if (
+        z_margin_m is None
+        or not math.isfinite(z_margin_m)
+        or z_margin_m < 0.0
+    ):
+        return []
+    max_z = max(float(item["base_z_m"]) for item in measured)
+    floor_z = max_z - float(z_margin_m)
+    return [
+        item for item in measured if float(item["base_z_m"]) >= floor_z
+    ]
+
+
 def select_best_obb(
     detections,
     depth_m,
@@ -382,6 +662,8 @@ def select_best_obb(
     area_weight,
     prefer_top_layer=True,
     top_layer_depth_margin_m=0.06,
+    project_base=None,
+    top_layer_z_margin_m=0.09,
 ):
     depth_readings = []
     valid_detections = []
@@ -423,11 +705,21 @@ def select_best_obb(
     if not valid_detections:
         return [], depth_readings, score_details, []
 
-    scoring_detections = filter_top_layer_detections(
-        valid_detections,
-        prefer_top_layer,
-        top_layer_depth_margin_m,
-    )
+    if project_base is not None:
+        attach_base_coordinates(valid_detections, project_base)
+        if prefer_top_layer:
+            scoring_detections = filter_top_layer_by_base_z(
+                valid_detections,
+                top_layer_z_margin_m,
+            )
+        else:
+            scoring_detections = valid_detections
+    else:
+        scoring_detections = filter_top_layer_detections(
+            valid_detections,
+            prefer_top_layer,
+            top_layer_depth_margin_m,
+        )
     if not scoring_detections:
         return [], depth_readings, score_details, []
 
@@ -470,9 +762,11 @@ def select_best_obb(
             float(depth_score),
             float(bottom_score),
             float(area_score),
+            item.get("base_z_m"),
+            item.get("base_x_m"),
         )
         scored_detections.append(scored_detection)
-        score_details[item["index"]] = scored_detection[3:]
+        score_details[item["index"]] = scored_detection[3:7]
 
     best = max(scored_detections, key=lambda detection: detection[3])
     return [best], depth_readings, score_details, scored_detections
@@ -615,16 +909,19 @@ class CameraPointProjector:
             dtype=np.float64,
         )
 
-    def project(self, center, depth_m, stamp):
+    def camera_ray(self, center):
         u, v = center
-        point_camera = np.array(
+        return np.array(
             [
-                (float(u) - self.cx) * depth_m / self.fx,
-                (float(v) - self.cy) * depth_m / self.fy,
-                depth_m,
+                (float(u) - self.cx) / self.fx,
+                (float(v) - self.cy) / self.fy,
+                1.0,
             ],
             dtype=np.float64,
         )
+
+    def project(self, center, depth_m, stamp):
+        point_camera = self.camera_ray(center) * depth_m
         query_time = rospy.Time.from_sec(stamp) if stamp > 0.0 else rospy.Time(0)
         try:
             transform = self.tf_buffer.lookup_transform(
@@ -653,9 +950,14 @@ class CameraPointProjector:
 class LockedObbTracker:
     """Keep following the initially selected carton instead of rescoring targets."""
 
-    def __init__(self, max_center_jump_px, max_depth_jump_m):
+    def __init__(
+        self, max_center_jump_px, max_depth_jump_m, *,
+        prefer_leftmost_on_acquire=False, prefer_rightmost_on_acquire=False,
+    ):
         self.max_center_jump_px = max_center_jump_px
         self.max_depth_jump_m = max_depth_jump_m
+        self.prefer_leftmost_on_acquire = prefer_leftmost_on_acquire
+        self.prefer_rightmost_on_acquire = prefer_rightmost_on_acquire
         self.last_rect = None
         self.last_depth_m = None
 
@@ -663,11 +965,39 @@ class LockedObbTracker:
         self.last_rect = None
         self.last_depth_m = None
 
+    @staticmethod
+    def _select_front_of_edge_column(candidates, *, rightmost):
+        def horizontal_half_span(rect):
+            _, (width, height), angle_deg = rect
+            angle = math.radians(angle_deg)
+            return (width * abs(math.cos(angle)) + height * abs(math.sin(angle))) / 2
+
+        edge = max if rightmost else min
+        edge_rect = edge(candidates, key=lambda item: item[0][0][0])[0]
+        edge_x = edge_rect[0][0]
+        edge_half_span = horizontal_half_span(edge_rect)
+        # Both centers must lie in the other's horizontal span.
+        column = [
+            item for item in candidates
+            if abs(item[0][0][0] - edge_x)
+            <= min(edge_half_span, horizontal_half_span(item[0]))
+        ]
+        if any(item[8] is None for item in column):
+            return None
+        return min(column, key=lambda item: (item[8], -item[3]))
+
     def select(self, candidates):
         if not candidates:
             return None
         if self.last_rect is None:
-            selected = max(candidates, key=lambda item: item[3])
+            if self.prefer_leftmost_on_acquire or self.prefer_rightmost_on_acquire:
+                selected = self._select_front_of_edge_column(
+                    candidates, rightmost=self.prefer_rightmost_on_acquire,
+                )
+                if selected is None:
+                    return None
+            else:
+                selected = max(candidates, key=lambda item: item[3])
         else:
             previous_center = np.asarray(self.last_rect[0], dtype=np.float32)
             matches = []
@@ -1141,6 +1471,7 @@ class CartonObbServoService:
             request.max_yaw_rate_deg_s,
             request.max_linear_speed_m_s,
             request.target_x_m,
+            request.base_y_offset_m,
         )
         if not all(math.isfinite(value) for value in values):
             return "All servo request parameters must be finite"
@@ -1150,6 +1481,13 @@ class CartonObbServoService:
             return "max_linear_speed_m_s must be positive"
         if request.target_x_m <= 0.0:
             return "target_x_m must be positive"
+        if request.prefer_leftmost_on_acquire and request.prefer_rightmost_on_acquire:
+            return "Leftmost and rightmost acquisition preferences are mutually exclusive"
+        if request.constrain_rgbd_middle_right:
+            if request.prefer_leftmost_on_acquire or request.prefer_rightmost_on_acquire:
+                return "RGB-D row matching cannot be combined with other acquisition modes"
+            if not all(math.isfinite(v) and v > 0.0 for v in request.rgbd_carton_size_m):
+                return "RGB-D carton dimensions must be positive and finite"
         if bool(getattr(request, "auto_target_x", False)):
             auto_values = (
                 request.horizontal_target_x_m,
@@ -1187,7 +1525,8 @@ class CartonObbServoService:
             command_duration=args.servo_command_duration,
             max_runtime=args.servo_max_runtime,
             target_x_m=request.target_x_m,
-            target_y_m=args.servo_target_y,
+            # A base shift moves the measured carton center in the opposite direction.
+            target_y_m=args.servo_target_y - request.base_y_offset_m,
             position_gain=args.servo_position_kp,
             position_deadband_m=args.servo_position_deadband,
             max_linear_speed_m_s=request.max_linear_speed_m_s,
@@ -1201,8 +1540,13 @@ class CartonObbServoService:
             control_timeout=args.servo_control_timeout,
         )
 
-    def _select_target(self, detections, source_shape, depth_m):
+    def _select_target(self, detections, source_shape, depth_m, color_stamp, *, rgbd_only=False):
         args = self.args
+        projector = self.position_projector
+
+        def project_base(center, distance_m):
+            return projector.project(center, float(distance_m), color_stamp)
+
         _, depth_readings, _, candidates = select_best_obb(
             detections,
             depth_m,
@@ -1216,8 +1560,10 @@ class CartonObbServoService:
             args.depth_weight,
             args.bottom_center_weight,
             args.area_weight,
-            prefer_top_layer=args.prefer_top_layer,
+            prefer_top_layer=args.prefer_top_layer and not rgbd_only,
             top_layer_depth_margin_m=args.top_layer_depth_margin,
+            project_base=None if rgbd_only else project_base,
+            top_layer_z_margin_m=args.top_layer_z_margin,
         )
         return candidates, depth_readings
 
@@ -1262,6 +1608,29 @@ class CartonObbServoService:
             rospy.logwarn(f"Failed to save OBB servo capture: {save_path}")
             return None
         return save_path
+
+    @staticmethod
+    def _dump_rgbd_failure(
+        session_dir, index, color_frame, depth_m, size_m, intrinsics, payload
+    ):
+        """选箱失败帧的 RGB、配准深度、内参与诊断落盘，供离线复算箱顶中心。"""
+        if session_dir is None or depth_m is None:
+            return None
+        stem = f"rgbd_fail_{index:06d}_{time.time_ns()}"
+        try:
+            np.save(session_dir / f"{stem}.npy", depth_m)
+            if color_frame is not None:
+                np.save(
+                    session_dir / f"{stem}_color_shape.npy",
+                    np.asarray(color_frame.shape[:2]),
+                )
+                cv2.imwrite(str(session_dir / f"{stem}_rgb.png"), color_frame)
+            record = dict(payload, size_m=list(size_m), intrinsics=list(intrinsics))
+            (session_dir / f"{stem}.json").write_text(json.dumps(record))
+        except OSError as error:
+            rospy.logwarn(f"Failed to dump RGB-D failure sample: {error}")
+            return None
+        return stem
 
     def _run_servo(self, request):
         args = self.args
@@ -1343,12 +1712,15 @@ class CartonObbServoService:
             tracker = LockedObbTracker(
                 args.servo_max_center_jump,
                 args.servo_max_depth_jump,
+                prefer_leftmost_on_acquire=request.prefer_leftmost_on_acquire,
+                prefer_rightmost_on_acquire=request.prefer_rightmost_on_acquire,
             )
             orientation_filter = CartonOrientationVoteFilter(
                 args.servo_orientation_vote_window,
                 args.servo_orientation_min_votes,
             )
             last_source_stamp_ns = 0
+            next_rgbd_diagnostic = -math.inf
             while not rospy.is_shutdown():
                 (
                     detections,
@@ -1373,7 +1745,11 @@ class CartonObbServoService:
                         source_stamp_ns,
                     )
 
-                depth_m, depth_stamp = self.depth_subscriber.latest()
+                depth_m, depth_stamp = (
+                    self.depth_subscriber.closest(color_stamp)
+                    if request.constrain_rgbd_middle_right
+                    else self.depth_subscriber.latest()
+                )
                 candidates = []
                 depth_readings = [None] * len(detections)
                 if (
@@ -1384,27 +1760,77 @@ class CartonObbServoService:
                         detections,
                         source_shape,
                         depth_m,
+                        color_stamp,
+                        rgbd_only=request.constrain_rgbd_middle_right,
                     )
+                if request.constrain_rgbd_middle_right and candidates:
+                    diagnostic_now = time.monotonic()
+                    rgbd_diagnostics = (
+                        {"frame": source_stamp_ns, "rgbd_dt_s": abs(color_stamp - depth_stamp)}
+                        if diagnostic_now >= next_rgbd_diagnostic else None
+                    )
+                    if rgbd_diagnostics is not None:
+                        next_rgbd_diagnostic = diagnostic_now + 2.0
+                    candidates = unique_rgbd_middle_right(
+                        candidates, depth_m, source_shape,
+                        self.position_projector.camera_ray, request.rgbd_carton_size_m,
+                        diagnostics=rgbd_diagnostics,
+                    )
+                    if not candidates:
+                        rospy.logwarn_throttle(2.0, "No unique RGB-D middle-right carton")
+                        if rgbd_diagnostics is not None:
+                            self._dump_rgbd_failure(
+                                capture_session,
+                                debug_frame_count,
+                                frame,
+                                depth_m,
+                                request.rgbd_carton_size_m,
+                                (
+                                    self.position_projector.fx,
+                                    self.position_projector.fy,
+                                    self.position_projector.cx,
+                                    self.position_projector.cy,
+                                ),
+                                rgbd_diagnostics,
+                            )
+                acquiring = tracker.last_rect is None
                 selected = tracker.select(candidates)
                 debug_frame_count += 1
                 if selected is not None:
                     debug_selected_count += 1
-                if debug_frame_count == 1:
+                if debug_frame_count == 1 or (
+                    acquiring and selected is not None
+                    and (request.prefer_leftmost_on_acquire or request.prefer_rightmost_on_acquire
+                         or request.constrain_rgbd_middle_right)
+                ):
                     valid_depths = [
                         float(distance)
                         for distance in depth_readings
                         if distance is not None
                     ]
+                    candidate_base_z = [
+                        None if len(item) < 8 or item[7] is None else round(float(item[7]), 3)
+                        for item in candidates
+                    ]
+                    selected_base_z = None
+                    if selected is not None and len(selected) >= 8 and selected[7] is not None:
+                        selected_base_z = round(float(selected[7]), 3)
                     print(
                         "Servo select debug: "
                         f"obb={len(detections)} "
                         f"valid_depth={len(valid_depths)} "
                         f"candidates={len(candidates)} "
+                        f"prefer_leftmost_on_acquire={request.prefer_leftmost_on_acquire} "
+                        f"prefer_rightmost_on_acquire={request.prefer_rightmost_on_acquire} "
+                        f"candidate_x_px={[round(item[0][0][0], 1) for item in candidates]} "
+                        f"selected_x_px={None if selected is None else round(selected[0][0][0], 1)} "
                         f"depths={[round(v, 3) for v in sorted(valid_depths)]} "
                         f"prefer_top_layer={args.prefer_top_layer} "
-                        f"gap_margin={args.top_layer_depth_margin:.3f}m "
+                        f"z_margin={args.top_layer_z_margin:.3f}m "
+                        f"candidate_base_z={candidate_base_z} "
                         f"selected_depth="
-                        f"{None if selected is None else round(selected[2], 3)}",
+                        f"{None if selected is None else round(selected[2], 3)} "
+                        f"selected_base_z={selected_base_z}",
                         flush=True,
                     )
                 angle_error_deg = None
@@ -1639,9 +2065,13 @@ class CartonObbServoService:
                 f"yaw_limit={request.max_yaw_rate_deg_s:.2f}deg/s, "
                 f"xy_limit={request.max_linear_speed_m_s:.3f}m/s, "
                 f"target_x={request.target_x_m:.3f}m, "
+                f"base_y_offset={request.base_y_offset_m:+.3f}m, "
                 f"auto_target_x={bool(getattr(request, 'auto_target_x', False))}, "
                 f"horizontal={float(getattr(request, 'horizontal_target_x_m', 0.0)):.3f}m, "
-                f"vertical={float(getattr(request, 'vertical_target_x_m', 0.0)):.3f}m",
+                f"vertical={float(getattr(request, 'vertical_target_x_m', 0.0)):.3f}m, "
+                f"prefer_leftmost_on_acquire={request.prefer_leftmost_on_acquire}, "
+                f"prefer_rightmost_on_acquire={request.prefer_rightmost_on_acquire}, "
+                f"rgbd_middle_right={request.constrain_rgbd_middle_right}",
                 flush=True,
             )
             response = self._run_servo(request)
@@ -2093,7 +2523,7 @@ def parse_args():
     parser.add_argument(
         "--service-timeout",
         type=float,
-        default=15.0,
+        default=25.0,
         help="Seconds to wait for the shared inference service",
     )
     parser.add_argument(
@@ -2195,24 +2625,35 @@ def parse_args():
         action="store_true",
         default=True,
         help=(
-            "Pre-filter OBBs to the nearest depth band before scoring "
-            "(default: enabled; pick upper stack layer first)"
+            "Before scoring, keep only boxes within --top-layer-z-margin of "
+            "the highest base_link center when a camera projection is "
+            "available (default: enabled). Without a projection, fall back "
+            "to the nearest camera-depth cluster."
         ),
     )
     parser.add_argument(
         "--no-prefer-top-layer",
         dest="prefer_top_layer",
         action="store_false",
-        help="Disable nearest-depth top-layer pre-filter",
+        help="Disable the top-layer pre-filter and score every valid box",
     )
     parser.add_argument(
         "--top-layer-depth-margin",
         type=float,
         default=0.06,
         help=(
-            "Split depth-sorted OBBs into layers at the first gap larger than "
-            "this value in meters; keep only the nearest cluster "
-            "(default: 0.06)"
+            "Fallback layer gap in camera depth meters, used only when "
+            "base-frame projection is unavailable (default: 0.06)"
+        ),
+    )
+    parser.add_argument(
+        "--top-layer-z-margin",
+        type=float,
+        default=0.09,
+        help=(
+            "Keep boxes whose base_link z is within this many meters of the "
+            "highest center. Same band as top_sequence layer_z_threshold_m "
+            "(default: 0.09)"
         ),
     )
     parser.add_argument(
@@ -2280,7 +2721,7 @@ def parse_args():
     parser.add_argument(
         "--servo-deadband",
         type=float,
-        default=1.0,
+        default=2.0,
         help="Stop when the filtered OBB angle is within this range in degrees",
     )
     parser.add_argument(
@@ -2310,7 +2751,7 @@ def parse_args():
     parser.add_argument(
         "--servo-aligned-frames",
         type=int,
-        default=5,
+        default=3,
         help="Consecutive in-deadband frames required for aligned status",
     )
     parser.add_argument(
@@ -2328,7 +2769,7 @@ def parse_args():
     parser.add_argument(
         "--servo-max-runtime",
         type=float,
-        default=20.0,
+        default=30.0,
         help="Maximum active servo time in seconds; 0 disables the timeout",
     )
     parser.add_argument(
@@ -2381,7 +2822,7 @@ def parse_args():
     parser.add_argument(
         "--servo-position-deadband",
         type=float,
-        default=0.01,
+        default=0.05,
         help="Carton XY position deadband in meters",
     )
     parser.add_argument(
@@ -2479,6 +2920,11 @@ def parse_args():
         or args.top_layer_depth_margin < 0.0
     ):
         parser.error("--top-layer-depth-margin must be a non-negative finite number")
+    if (
+        not math.isfinite(args.top_layer_z_margin)
+        or args.top_layer_z_margin < 0.0
+    ):
+        parser.error("--top-layer-z-margin must be a non-negative finite number")
     if args.servo_kp <= 0.0:
         parser.error("--servo-kp must be positive")
     if args.servo_deadband < 0.0 or args.servo_max_yaw_rate <= 0.0:
@@ -2574,6 +3020,13 @@ def main():
         try:
             server = CartonObbServoService(args)
             print(f"Servo service    : {args.servo_service_name}")
+            if args.prefer_top_layer:
+                print(
+                    "Top-layer filter : base_link z "
+                    f"(margin={args.top_layer_z_margin:.3f}m)"
+                )
+            else:
+                print("Top-layer filter : DISABLED")
             print(f"Inference service: {args.inference_service}")
             print(
                 "Response frame   : "
@@ -2623,8 +3076,10 @@ def main():
         )
         if args.prefer_top_layer:
             print(
-                "Top-layer filter : ENABLED "
-                f"(margin={args.top_layer_depth_margin:.3f}m)"
+                "Top-layer filter : base_link z "
+                f"(margin={args.top_layer_z_margin:.3f}m); "
+                "depth-gap fallback "
+                f"{args.top_layer_depth_margin:.3f}m without projection"
             )
         else:
             print("Top-layer filter : DISABLED")
@@ -2760,6 +3215,15 @@ def main():
             depth_m, depth_stamp = depth_subscriber.latest()
             depth_age = abs(color_stamp - depth_stamp)
             if depth_m is not None and depth_age <= args.max_depth_age:
+                project_base = None
+                if position_projector is not None:
+                    def project_base(center, distance_m, stamp=color_stamp):
+                        return position_projector.project(
+                            center,
+                            float(distance_m),
+                            stamp,
+                        )
+
                 (
                     selected_detections,
                     depth_readings,
@@ -2780,6 +3244,8 @@ def main():
                     args.area_weight,
                     prefer_top_layer=args.prefer_top_layer,
                     top_layer_depth_margin_m=args.top_layer_depth_margin,
+                    project_base=project_base,
+                    top_layer_z_margin_m=args.top_layer_z_margin,
                 )
             else:
                 selected_detections = []

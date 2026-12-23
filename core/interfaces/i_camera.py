@@ -26,6 +26,10 @@ class ICamera(ABC):
         pass
 
     # 原始数据获取
+    def resolve_camera_name(self, namespace: str) -> Optional[str]:
+        """按已启用的绝对 ROS 命名空间查找缓存使用的逻辑相机名。"""
+        return None
+
     @abstractmethod
     def get_camera_frame(self, camera_name: str = "camera") -> Optional[CameraFrame]:
         """获取指定相机的最新帧数据（RGB uint8 HWC + 深度）"""

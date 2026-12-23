@@ -768,7 +768,13 @@ def test_record_D_matches_geometry_when_normal_tilted():
     old = pdn.transform_from_tf
     pdn.transform_from_tf = lambda *a, **k: T_base_cam
     try:
-        got = pdn.PalletDetectionNode._record_cam_state(node)
+        got = pdn.PalletDetectionNode._record_cam_state(node, stamp=1.0)
+        # 新阶段指令已到，本帧仍同时使用曝光快照的旋转求法向和距离。
+        node._frame_normal_rot_deg = (0., -1.5, 0.)
+        node._normal_rot_deg = (0., -2., 0.)
+        n_initial, d_initial = pdn.PalletDetectionNode._record_cam_state(node, stamp=2.0)
+        node._frame_normal_rot_deg = node._normal_rot_deg
+        n_final, d_final = pdn.PalletDetectionNode._record_cam_state(node, stamp=3.0)
     finally:
         pdn.transform_from_tf = old
     check("倾斜法向的新记录能换算", got is not None, repr(got))
@@ -784,6 +790,10 @@ def test_record_D_matches_geometry_when_normal_tilted():
     expected_n = R_base_cam.T @ n
     check("法向按当前 TF 变到相机系", np.allclose(n_cam, expected_n),
           f"{n_cam} != {expected_n}")
+    for pitch, normal_cam, distance in ((1.5, n_initial, d_initial), (2., n_final, d_final)):
+        rotated = pdn.PalletDetectionNode._rotate_normal_base(n, (0., -pitch, 0.))
+        np.testing.assert_allclose(normal_cam, R_base_cam.T @ rotated)
+        np.testing.assert_allclose(distance, abs(D_mm - 1000 * (rotated @ t_base_cam)))
 
 
 def test_record_D_and_plane_z_agree_when_normal_vertical():

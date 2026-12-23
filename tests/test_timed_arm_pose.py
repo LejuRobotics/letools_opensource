@@ -33,7 +33,7 @@ class FakeHardware(MODULE.TimedCmdMixin):
     def __init__(self, angle_unit="deg"):
         self._angle_unit = angle_unit
         self._timed_ros_manager = Mock()
-        self._timed_ros_manager.send_multi_commands.return_value = Result.ok(data={"actual_time": 4.0})
+        self._timed_ros_manager.send_multi_commands.return_value = Result.ok(data={"actual_time": 0.0})
         self._to_rad = Mock(side_effect=AssertionError("must not convert by legacy angle_unit"))
         self.set_arm_control_mode = Mock(side_effect=AssertionError("must not switch modes"))
         self.set_focus_ee = Mock(return_value=Result.ok())
@@ -125,7 +125,7 @@ def test_skill_sends_once_snapshots_input_and_resets(success):
     assert not skill.is_finished()
     assert skill.execute() is expected
     assert skill.execute() is expected
-    assert skill.is_finished()
+    assert skill.is_finished() is not success
     hw.timed_arm_pose.assert_called_once_with(left_pose=LEFT, right_pose=None,
                                             desire_time=2.5, frame="world", is_sync=True)
     assert not skill.initialize(TimedArmPoseParams()).success
@@ -142,7 +142,7 @@ def node_hardware(monkeypatch):
     monkeypatch.setattr(Blackboard, "storage", {})
     monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
     hw = Mock()
-    hw.timed_arm_pose.return_value = Result.ok(data={"actual_time": 4.0})
+    hw.timed_arm_pose.return_value = Result.ok(data={"actual_time": 0.0})
     hw.set_arm_control_mode.return_value = Result.ok()
     getter = Mock(return_value=hw)
     monkeypatch.setattr(node_module, "get_shared_hardware", getter)
@@ -157,7 +157,8 @@ def node(params):
 def test_node_returns_service_status_once_without_wait(node_hardware, success):
     hw, getter = node_hardware
     hw.timed_arm_pose.return_value = Result.ok(data={"actual_time": 999.0}) if success else Result.fail("failed")
-    motion = node({"left_pose": json.dumps(LEFT), "desire_time": "2.5", "frame": "world", "is_sync": "false"})
+    motion = node({"left_pose": json.dumps(LEFT), "desire_time": "2.5", "frame": "world",
+                   "is_sync": "false", "wait_for_duration": False})
     motion.initialise()
     status = Status.SUCCESS if success else Status.FAILURE
     assert motion.update() == status

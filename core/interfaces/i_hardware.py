@@ -1,8 +1,9 @@
 from abc import ABC, abstractmethod
-from typing import List, Dict, Optional, Union
+from typing import Any, List, Dict, Optional, Union
 from ..domain.result import Result
 from ..domain.pose import Pose6D
 from ..domain.enums import FrameType, MPCControlMode, ArmSide
+from ..domain.dhpg import DhpgState
 from ..domain.end_effector import DualGripperCommand, GripperCommand, HandFingerCommand, SG100HandCommand
 from ..domain.chassis_options import MoveToTargetOptions
 from ..domain.ik import IkSolveRequest
@@ -29,6 +30,20 @@ class IHardware(ABC):
     def is_connected(self) -> bool:
         """检查当前连接状态"""
         pass
+
+    def detect_tag(self, config: Dict[str, Any], after_timestamp: Optional[float] = None,
+                   *, deadline: Optional[float] = None) -> Result:
+        """在 camera_name 命名空间读取一帧，检测 tag_id 列表中的候选标签。
+
+        至少一个目标可见时，按请求顺序返回本帧命中且已对齐到 target_frame 的 List[TagDetection]。
+        本帧未命中任何候选标签时返回 NO_TAG。
+
+        CAMERA_UNAVAILABLE 表示无相机或未订阅指定相机。NO_FRAME 表示等待图像或内参。
+        after_timestamp 与缓存帧的时间戳相同则返回 NO_NEW_FRAME。
+        NO_TAG 和 TF_UNAVAILABLE 表示已处理一帧，data['timestamp'] 为该帧采集时间。
+        deadline 为 time.monotonic() 的截止时刻，用于限制本帧等待 TF 的时长。
+        """
+        return Result.fail("当前硬件适配器不支持相机帧 AprilTag 检测")
 
     # --- 2. 底盘与躯干控制 ---
     @abstractmethod
@@ -75,7 +90,7 @@ class IHardware(ABC):
         blocking: bool = True,
         timeout: float = 20.0,
     ) -> Result:
-        """查询底盘导航任务的到达状态。"""
+        """查询底盘导航任务，成功时 ``data['arrived']`` 为布尔值。"""
         return Result.fail("当前 Hardware Adapter 不支持导航到达查询")
 
     def set_chassis_external_control(self, enable: bool) -> Result:
@@ -88,6 +103,42 @@ class IHardware(ABC):
     ) -> Result:
         """读取底盘当前是否处于外部控制模式。"""
         return Result.fail("当前 Hardware Adapter 不支持底盘控制权状态查询")
+
+    def set_chassis_control_mode(self, mode: int) -> Result:
+        """请求底盘控制模式。0 为底盘导航，1 为外部控制。"""
+        return Result.fail("当前 Hardware Adapter 不支持底盘控制模式切换")
+
+    def get_chassis_control_mode(self, timeout: float = 3.0) -> Result:
+        """读取当前底盘控制模式，成功时 ``data['mode']`` 为 0 或 1。"""
+        return Result.fail("当前 Hardware Adapter 不支持底盘控制模式查询")
+
+    def move_chassis(
+        self,
+        mode: str,
+        x: float,
+        y: float,
+        theta: float,
+        options: Optional[MoveToTargetOptions] = None,
+    ) -> Result:
+        """提交本体相对或地图绝对目标，x/y 为米，theta 为度。
+
+        成功时 ``data['task_id']`` 为任务 ID。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持底盘原生导航")
+
+    def start_chassis_velocity(
+        self, vx: float, vy: float, wz: float, duration_sec: float, rate_hz: float = 100.0
+    ) -> Result:
+        """限时发布本体速度，vx/vy 为 m/s，wz 为 rad/s，成功时返回 motion_id。"""
+        return Result.fail("当前 Hardware Adapter 不支持底盘原生速度控制")
+
+    def get_chassis_velocity_status(self, motion_id: str) -> Result:
+        """查询速度控制。``running`` 表示仍在发布，结束结果含 ``cancelled``。"""
+        return Result.fail("当前 Hardware Adapter 不支持底盘原生速度状态查询")
+
+    def stop_chassis_velocity(self, motion_id: str) -> Result:
+        """停止指定的速度控制并发布零速。"""
+        return Result.fail("当前 Hardware Adapter 不支持停止底盘原生速度控制")
 
     @abstractmethod
     def send_torso_pose(self, pose: Pose6D) -> Result:
@@ -884,3 +935,18 @@ class IHardware(ABC):
         .. note:: 可选兼容契约，ROS1轮式实现已移除；ROS2实现保留。
         """
         return Result.fail("当前 Hardware Adapter 不支持 get_ee_pose_reach_error")
+
+    # Optional DHPG commands and feedback for adapters with a supported gripper.
+    def set_dhpg_pos(
+        self,
+        left_position_pct: float,
+        right_position_pct: float,
+        speed: Optional[float] = None,
+        current: Optional[float] = None,
+    ) -> Result:
+        """Publish both DHPG targets once, with optional speed (%) and current (A)."""
+        return Result.fail('DHPG is unsupported', error_code='DHPG_UNAVAILABLE')
+
+    def get_dhpg_state(self) -> Optional[DhpgState]:
+        """读取最近一次有效双爪反馈。反馈尚不可用时返回 None。"""
+        return None
