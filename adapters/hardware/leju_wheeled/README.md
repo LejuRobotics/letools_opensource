@@ -720,17 +720,17 @@ hw.set_mpc_mode_sdk('NoControl') # 关闭控制
 
 ### 12.1 日志查看
 
-日志文件保存在 `apps/test_kuavo_5w_app/log/`（默认）：
+从LeTools根目录启动时，主日志和独立错误日志默认保存在`log/`。主日志也会记录错误。
 
 ```bash
 # 实时查看主日志
-tail -f apps/test_kuavo_5w_app/log/LeTools_*.log
+tail -f log/LeTools_[0-9]*.log
 
-# 只看错误日志
-tail -f apps/test_kuavo_5w_app/log/LeTools_error_*.log
+# 实时查看独立错误日志（ERROR及以上级别）
+tail -f log/LeTools_error_*.log
 
 # 按 Trace ID 过滤（每次启动都会生成唯一 Trace ID）
-grep 'TRACE:abc12345' apps/test_kuavo_5w_app/log/LeTools_*.log
+grep 'TRACE:abc12345' log/LeTools_[0-9]*.log
 ```
 
 日志格式（文件）：
