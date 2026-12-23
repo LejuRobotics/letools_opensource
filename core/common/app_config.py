@@ -11,6 +11,10 @@ _ROBOT_CONFIG_PATH = _APP_CONFIG_PATH.with_name("robot_config.yaml")
 _cached: Dict[str, Any] = None
 
 
+def get_app_config_path() -> Path:
+    return _APP_CONFIG_PATH
+
+
 def load_app_config(reload: bool = False) -> Dict[str, Any]:
     global _cached
     if _cached is not None and not reload:

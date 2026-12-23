@@ -63,6 +63,14 @@ class EndEffectorState:
     current_effort: float = 0.0
     finger_positions: Optional[List[float]] = None # 仅灵巧手有效
 
+@dataclass
+class DualEndEffectorState:
+    """
+    双臂末端状态封装。
+    """
+    left: EndEffectorState = field(default_factory=EndEffectorState)
+    right: EndEffectorState = field(default_factory=EndEffectorState)
+
 
 # 每只 SG100 手的关节数
 SG100_JOINT_COUNT = 11
