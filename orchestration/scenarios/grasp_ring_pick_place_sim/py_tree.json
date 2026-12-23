@@ -3,7 +3,7 @@
     "name": "Sequence",
     "label": "grasp_ring_pick_place_sim",
     "params": {
-      "memory": {"value": "True", "source": "CUSTOM", "data_type": "string"}
+      "memory": {"value": true, "source": "CUSTOM", "data_type": "bool"}
     },
     "childs": [
       {
