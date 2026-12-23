@@ -4,7 +4,7 @@
       "name": "Sequence",
       "label": "pre_grasp_seq",
       "params": {
-        "memory": {"value": "True", "source": "CUSTOM", "data_type": "string"}
+        "memory": {"value": true, "source": "CUSTOM", "data_type": "bool"}
       },
       "childs": [
         {
@@ -75,7 +75,6 @@
           "name": "ArmJointTrajSdkMove",
           "label": "arm_to_pre",
           "params": {
-            "use_board_trajectory": {"value": "false", "source": "CUSTOM", "data_type": "string"},
             "total_time": {"value": "${pre_arm_time}", "source": "INPUT", "data_type": "float"},
             "use_board_trajectory": {"value": false, "source": "CUSTOM", "data_type": "bool"},
             "joint_traj": {"source": "READ_BOARD", "board_key": "q_pre", "data_type": "json"}
@@ -101,7 +100,7 @@
       "name": "Sequence",
       "label": "inference_control_seq",
       "params": {
-        "memory": {"value": "True", "source": "CUSTOM", "data_type": "string"}
+        "memory": {"value": true, "source": "CUSTOM", "data_type": "bool"}
       },
       "childs": [
         {
@@ -131,14 +130,13 @@
       "name": "Sequence",
       "label": "pose_after_grasp_seq",
       "params": {
-        "memory": {"value": "True", "source": "CUSTOM", "data_type": "string"}
+        "memory": {"value": true, "source": "CUSTOM", "data_type": "bool"}
       },
       "childs": [
         {
           "name": "ArmJointTrajSdkMove",
           "label": "arm_to_place",
           "params": {
-            "use_board_trajectory": {"value": "false", "source": "CUSTOM", "data_type": "string"},
             "total_time": {"value": "${place_arm_time}", "source": "INPUT", "data_type": "float"},
             "use_board_trajectory": {"value": false, "source": "CUSTOM", "data_type": "bool"},
             "joint_traj": {"source": "READ_BOARD", "board_key": "q_place", "data_type": "json"}
@@ -164,7 +162,7 @@
       "name": "Sequence",
       "label": "nav_and_lift_seq",
       "params": {
-        "memory": {"value": "True", "source": "CUSTOM", "data_type": "string"}
+        "memory": {"value": true, "source": "CUSTOM", "data_type": "bool"}
       },
       "childs": [
         {
@@ -201,7 +199,7 @@
       "name": "Sequence",
       "label": "place_ring_seq",
       "params": {
-        "memory": {"value": "True", "source": "CUSTOM", "data_type": "string"}
+        "memory": {"value": true, "source": "CUSTOM", "data_type": "bool"}
       },
       "childs": [
         {
