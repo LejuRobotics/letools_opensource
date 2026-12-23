@@ -716,6 +716,12 @@ class BehaviorTreeFactory:
             )
         node_label = node_config.get("label", node_name)
         node_params = node_config.get("params", {})
+        if node_name in ("CartonVisionInjectPose", "SafetyLockBoard") and "enable" not in node_params:
+            node_params = dict(node_params)
+            node_params["enable"] = {
+                "source": "READ_BOARD",
+                "board_key": "carton_vision_enable",
+            }
         childs = _get_child_configs(node_config)
         
 
@@ -998,6 +1004,7 @@ class BehaviorTreeFactory:
         # studio 自定义装饰器（由本工厂特殊处理）
         "Async", "RepeatUntil", "ForEach",
         "RunIfIndex", "RunIfBlackboard", "RunCheck",
+        "PressureDropGuard",
     })
 
     def _is_py_trees_decorator(self, node_name: str) -> bool:
@@ -1128,6 +1135,16 @@ class BehaviorTreeFactory:
                     key = str(raw_key)
 
                 return RunIfIndex(name=label, child=child_node, index=index, nav_point_index_key=key)
+
+            if node_name == "PressureDropGuard":
+                # 自定义：气压掉落检测装饰器（持续监控夹爪气压，检测到掉落时中断子节点）
+                from orchestration.nodes.pressure_drop_guard import PressureDropGuard
+                from skills.atomic.refactored_sdk.pressure_drop_detection import (
+                    PressureDropDetectionParams,
+                )
+
+                params = PressureDropDetectionParams.from_node_params(node_params)
+                return PressureDropGuard(name=label, child=child_node, params=params)
 
             dec_module = importlib.import_module("py_trees.decorators")
             dec_class = getattr(dec_module, node_name)

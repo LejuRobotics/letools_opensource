@@ -1450,7 +1450,7 @@ class NodePalletServoV2(BaseAction):
 
         `wait_for_message` 不需要 master、不需要 `init_node`，实测无 master 时
         **精确按 timeout 返回**（0.1/0.5/2.0 秒各测得 0.103/0.508/2.006 秒）。
-        同类用法见同目录下 `boxcarry.py` 中的 `rospy.wait_for_message`。
+        仓库里也有先例：`boxcarry.py:202`、`basket_place_after_nav_move.py:114`。
 
         用**默认的 `camera_info` 话题名**，不走 `camera` 前缀 —— 那套
         `/camera/color/...` 的命名是 `CameraAdapter` 的约定，本节点不该依赖它。

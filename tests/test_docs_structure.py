@@ -41,6 +41,7 @@ DOCS_INTERNAL_FILES = (
     "guides/CAMERA_HARDWARE_TEST_GUIDE.md",
     "guides/CI_GUIDE.md",
     "guides/CODE_REVIEW_CHECKLIST.md",
+    "guides/DEPALLETIZE_BIN_MIGRATION_GUIDE.md",
     "guides/LOGGING_COMPLETE_GUIDE.md",
     "guides/ROS_ADAPTER_BEST_PRACTICES.md",
     "guides/SDK_Integration_Guide.md",

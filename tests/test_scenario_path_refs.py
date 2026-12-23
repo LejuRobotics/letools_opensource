@@ -197,7 +197,7 @@ def test_joined_detection_catches_historical_bugs(tmp_path, monkeypatch):
     g = sys.modules[__name__]
 
     probes = {
-        "a.py": 'scenarios_root = os.path.join(studio_root, "orchestration", "scenarios", "missing_case_internal")\n',
+        "a.py": 'scenarios_root = os.path.join(studio_root, "orchestration", "scenarios", "palletize_box_internal")\n',
         "b.py": 'root = Path(__file__).resolve().parents[2] / "scenarios" / "dismantle_box_internal"\n',
     }
     # 探针文件放进被扫描的 apps/ 根下临时子目录，避免污染仓库正文
@@ -209,7 +209,7 @@ def test_joined_detection_catches_historical_bugs(tmp_path, monkeypatch):
         monkeypatch.setattr(g, "_iter_files", lambda: [probe_dir / n for n in probes])
         problems = g._check_joined_and_relative()
         hit_desc = " ".join(desc for _, _, desc in problems)
-        assert "missing_case_internal" in hit_desc, f"探针 a 未命中: {problems}"
+        assert "palletize_box_internal" in hit_desc, f"探针 a 未命中: {problems}"
         assert "dismantle_box_internal" in hit_desc, f"探针 b 未命中: {problems}"
     finally:
         for name in probes:
