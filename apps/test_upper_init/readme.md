@@ -7,7 +7,7 @@
 
 轻量级机器人行为树启动工具，仅负责从 JSON 加载并运行行为树，**所有业务逻辑由行为树配置定义**。支持离线验证（无 ROS）和 ROS 环境运行。
 
-> 编排层主入口 `orchestration/main.py` 默认场景为 `instructional_case_01`。本启动器是**通用、场景无关**的入口，建议新场景优先使用本启动器。[一次场景运行经过哪些组件](../../docs/06-进阶开发/01-系统架构与分层.md#一次场景运行经过哪些组件)
+> 启动器没有默认场景。推荐用 `--scenario` 指定场景目录。[一次场景运行经过哪些组件](../../docs/06-进阶开发/01-系统架构与分层.md#一次场景运行经过哪些组件)
 
 <!-- AUTO-GENERATED:START directory-tree -->
 ## 目录结构
@@ -20,21 +20,18 @@ apps/test_upper_init/
 
 | 脚本 | 用途 | 适用场景 |
 |------|------|----------|
-| `run_behavior_tree_json.py` | 从 `--scenario` 加载单棵行为树并运行 | 通用入口 / CI / 多场景复用 |
+| `run_behavior_tree_json.py` | 通过`--scenario`或`--tree`加载一棵行为树并运行 | 通用入口 / CI / 多场景复用 |
 
 <!-- AUTO-GENERATED:END directory-tree -->
 ---
 
-## 与 `orchestration/main.py` 的区别
+## 选择场景文件
 
-| 维度 | `run_behavior_tree_json.py`(本启动器) | `orchestration/main.py` |
-|---|---|---|
-| 路径 | `apps/test_upper_init/` | `orchestration/` |
-| 默认场景 | 无(必须 `--scenario`) | `instructional_case_01`（仅 `orchestration/main.py`；本脚本无默认，必须 `--scenario`） |
-| `--scenario` 自动发现 | ✅ | ❌(需 `--tree` + `--board`) |
-| 子树加载 | 单文件 `py_tree_child.json` | 同左 |
-| 适用 | 通用 / CI / 多场景复用 | 阶段 1 默认烟测 |
-| 干跑机制 | `--dry-run` | `--dry-run`(等价) |
+| 使用场景 | 参数 |
+|---|---|
+| 运行完整案例 | 用 `--scenario DIR` 读取目录下的主树、子树集合、黑板和可选的硬件配置。 |
+| 临时换一份配置 | 保留 `--scenario DIR`，加上 `--board PATH` 等参数覆盖对应文件。 |
+| 单独加载主树 | 用 `--tree PATH` 指定主树，按需传入 `--subtrees PATH` 和 `--board PATH`。 |
 
 ---
 
@@ -72,7 +69,7 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 
 | 参数 | 必填 | 说明 | 示例 |
 |------|:----:|------|------|
-| `--scenario DIR` | 否 | 场景文件夹，自动从该目录取 `py_tree.json` / `py_tree_child.json` / `board.json`（本脚本无默认，必须显式指定） | `--scenario orchestration/scenarios/instructional_case_01` |
+| `--scenario DIR` | 否 | 场景文件夹，自动从该目录取 `py_tree.json` / `py_tree_child.json` / `board.json`（未指定场景时需用 `--tree` 提供主树） | `--scenario orchestration/scenarios/instructional_case_01` |
 | `--tree PATH` | 否 | 显式指定主树路径（优先级高于 `--scenario` 默认值） | `--tree path/to/py_tree.json` |
 | `--subtrees PATH` | 否 | 显式指定子树集合文件（单文件 `py_tree_child.json`） | `--subtrees path/to/child.json` |
 | `--board PATH` | 否 | 显式指定黑板 JSON | `--board path/to/board.json` |
@@ -157,13 +154,13 @@ skills
 
 ## 退出码
 
-| 退出码 | 含义 |
+| 运行方式 | 退出码与结果 |
 |---|---|
-| `0` | 根节点 SUCCESS（`--dry-run` 时只表示加载成功，tick 结果看输出中的 `tick 后根状态:`） |
-| `1` | 根节点 FAILURE |
-| `2` | 异常 / 其他状态 / 未达终态 |
+| 仅`--dry-run` | 加载成功返回0。没有执行tick，加载失败返回非零。 |
+| `--dry-run --tick-once` | 根状态为`SUCCESS`或`RUNNING`时返回0，`FAILURE`或其他状态返回1。查看`tick 后根状态`可区分已完成与仍在运行。 |
+| 正式执行且未使用`--spin` | 根节点终态`SUCCESS`返回0，`FAILURE`返回1，其他状态返回2。 |
 
-`--spin` 模式下不退出，按 Ctrl+C 退出后不保证退出码。
+正式执行时，`--spin`在树结束后保持ROS进程运行。核对任务结果时查看根节点终态。
 
 ---
 
@@ -182,7 +179,6 @@ skills
 
 ## 简单说明
 
-- 退出码：`0=执行成功`，`1=执行失败`，`2=异常/其他状态`
 - 若需单独指定主树/子树/黑板文件,可使用 `--tree` / `--subtrees` / `--board` 参数,优先级高于 `--scenario`
 - `board.json` 支持两种结构:扁平 dict 或分组 list(启动器自动识别)
 - 子树 JSON 的 `interface.inputs` 字段描述该子树需要的外部输入

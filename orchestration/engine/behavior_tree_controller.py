@@ -53,6 +53,24 @@ class BehaviorTreeController:
         self.current_iteration = 0
         self.last_root_status = None
 
+    def _start_tree_observers(self, tree_json_path):
+        """首次 tick 前启动节点声明的可选观察器，返回接收终态的结束回调。"""
+        callbacks = []
+        root = getattr(self.bt_instance, "root", None)
+        if not hasattr(root, "iterate"):
+            return callbacks
+        for node in root.iterate():
+            start = getattr(node, "start_tree_observer", None)
+            if not callable(start):
+                continue
+            try:
+                close = start(self.bt_instance, tree_json_path)
+                if callable(close) and close not in callbacks:
+                    callbacks.append(close)
+            except Exception:
+                logger.exception("[BehaviorTree] 节点 %s 启动观察器失败", node.name)
+        return callbacks
+
     def start_behavior_tree(
         self,
         tree_json_path,
@@ -79,6 +97,7 @@ class BehaviorTreeController:
         self.last_root_status = None
 
         failure = None
+        observers = []
         try:
             if not self.bt_instance:
                 self.bt_instance = self.bt_core.load_tree_from_json(tree_json_path)
@@ -90,6 +109,7 @@ class BehaviorTreeController:
                         failed_event.set()
                     return
 
+            observers = self._start_tree_observers(tree_json_path)
             if pause_immediately:
                 self.paused_flag = True
             if ready_event is not None:
@@ -172,22 +192,16 @@ class BehaviorTreeController:
                 failed_event.set()
         finally:
             self.running_flag = False
-            collector = getattr(self.bt_instance, "_zhaofeng_batch_timing", None)
-            if collector is not None:
+            status = getattr(self.last_root_status, "name", None)
+            if failure is not None:
+                status = "FAILED"
+            elif status not in ("SUCCESS", "FAILURE"):
+                status = "INTERRUPTED"
+            for close in observers:
                 try:
-                    root_status = getattr(self.last_root_status, "name", None)
-                    collector_status = (
-                        root_status
-                        if root_status in ("SUCCESS", "FAILURE")
-                        else "INTERRUPTED"
-                    )
-                    collector.close(
-                        "FAILED" if failure is not None else collector_status
-                    )
-                except Exception as exc:
-                    logger.warning(
-                        "[BehaviorTree] 兆丰耗时统计收口失败: %s", exc
-                    )
+                    close(status)
+                except Exception:
+                    logger.exception("[BehaviorTree] 结束观察器失败")
 
         return self.last_root_status
 

@@ -247,6 +247,8 @@ def main():
     tree_path = os.path.abspath(args.tree) if args.tree else default_tree
     subtrees_path = os.path.abspath(args.subtrees) if args.subtrees else default_subtrees
     board_path = os.path.abspath(args.board) if args.board else default_board
+    if args.dry_run and args.board and not os.path.isfile(board_path):
+        parser.error(f"找不到指定的黑板文件: {board_path}")
     hardware_config_path = (
         os.path.abspath(args.hardware_config)
         if args.hardware_config
@@ -339,6 +341,9 @@ def main():
             tree.tick()
             print(f"[apps][dry-run] tick 后根状态: {tree.root.status}")
             logger.info("[apps][dry-run] tick 后根状态: %s", tree.root.status)
+            from py_trees.common import Status
+            if tree.root.status not in (Status.SUCCESS, Status.RUNNING):
+                raise SystemExit(1)
         return
 
     # ROS 模式：hw_mode 已在上方按场景配置判定

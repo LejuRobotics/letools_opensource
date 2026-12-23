@@ -360,7 +360,6 @@ LeTools
 
 | 路径                                                         | 作用                                                                |
 | ---------------------------------------------------------- | ----------------------------------------------------------------- |
-| `orchestration/main.py`                                    | 旧/通用行为树入口，可 dry-run 或真机运行                                         |
 | `orchestration/shared_hardware.py`                         | 全局硬件单例，行为树节点共享同一个 `IHardware` 实例                                  |
 | `orchestration/studio_tree.py`                             | 行为树服务/Studio 侧入口和树处理逻辑                                            |
 | `orchestration/engine/behavior_tree_factory.py`            | JSON -> PyTrees 的核心工厂，负责子树、参数、动态导入节点                              |
@@ -385,7 +384,7 @@ LeTools
 
 | 路径                                                      | 作用                                                  |
 | ------------------------------------------------------- | --------------------------------------------------- |
-| `apps/test_upper_init/run_behavior_tree_json.py`        | 推荐的 JSON 行为树启动器                                     |
+| `apps/test_upper_init/run_behavior_tree_json.py`        | 行为树公共入口，用 `--scenario` 指定场景目录                                     |
 | `apps/test_kuavo_5w_adapter/`                           | Adapter 层硬件测试，覆盖标准接口、服务、状态反馈和高级定时命令                 |
 | `apps/test_kuavo_5w_sdk_adapter/`                       | 当前推荐的新接口验收测试，按 `sdk/01_head` 到 `sdk/06_feedback` 分类 |
 | `apps/test_kuavo_5w_orchestration/`                     | 行为树节点测试，编排层每个节点一个验收脚本                              |
