@@ -6,9 +6,8 @@ import sys
 import threading
 import py_trees
 import importlib
-from py_trees.blackboard import Blackboard
 from py_trees.common import ParallelPolicy
-from typing import Dict, Any, Optional, List, Tuple
+from typing import Dict, Any, Optional, List
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from core.common.logger import get_logger
 from orchestration.utils.blackboard_path import read_blackboard_path
@@ -22,17 +21,6 @@ try:
     HAS_ROSPY = True
 except ImportError:
     HAS_ROSPY = False
-
-# === V3.0: 导入 Manifest 工具（可选，用于节点元数据）===
-try:
-    from orchestration.utils.manifest_decorators import get_manifest
-    HAS_MANIFEST = True
-except ImportError:
-    try:
-        from utils.manifest_decorators import get_manifest
-        HAS_MANIFEST = True
-    except ImportError:
-        HAS_MANIFEST = False
 
 try:
     from orchestration.utils.blackboard_utils import apply_board_params_to_blackboard
@@ -165,7 +153,6 @@ class BehaviorTreeFactory:
         self._module_cache = {}
         # 并行加载配置
         self.enable_parallel_loading = enable_parallel_loading
-        self._executor = None
         self._node_index_lock = threading.Lock()  # 防止并行构建时索引竞争
         # 动作组过滤器：指定只保留哪些动作组（如 {1, 3, 5}），None 表示不过滤
         self.action_group_filter = action_group_filter
@@ -1138,56 +1125,8 @@ class BehaviorTreeFactory:
             return False
 
     def update_bt_state(self):
-        """更新行为树状态，打印所有节点的状态"""
+        """检查当前树是否已初始化。节点状态由控制器的快照接口提供。"""
         if not self.tree or not self.tree.root:
             print("[Update Failed] Behavior tree is not initialized.")
             logger.error("[Update Failed] Behavior tree is not initialized.")
             return
-
-        # 禁用状态输出
-        # print("\n[Behavior Tree State]")
-        # self._traverse_and_print_node_status(self.tree.root, 0)
-
-    def _traverse_and_print_node_status(self, node: py_trees.behaviour.Behaviour, level: int):
-        """递归遍历并打印节点状态"""
-        indent = "  " * level
-        # print(f"{indent}{node.name}: {node.status}")
-
-        if hasattr(node, "children") and node.children:
-            for child in node.children:
-                self._traverse_and_print_node_status(child, level + 1)
-
-    def _check_for_failure(self, node):
-        """递归检查节点及其子节点是否有失败状态
-
-        Args:
-            node: 要检查的节点
-
-        Returns:
-            bool: 如果任何节点返回失败状态则为True，否则为False
-        """
-        if not node:
-            return False
-
-        has_failure = False
-        
-        # 先递归检查子节点（从叶子节点开始报告）
-        if hasattr(node, "children") and node.children:
-            for child in node.children:
-                if self._check_for_failure(child):
-                    has_failure = True
-        elif hasattr(node, "child") and node.child:
-            # 处理具有单个子节点的节点类型
-            if self._check_for_failure(node.child):
-                has_failure = True
-
-        # 然后检查当前节点是否失败
-        if hasattr(node, "status"):
-            from py_trees import common
-            # 检查status是否为FAILURE（可能需要根据实际的Status枚举进行调整）
-            if str(node.status) == "Status.FAILURE" or getattr(node.status, "value", None) == 3:  # 3通常是FAILURE的值
-                print(f"[节点失败] {node.name}: {node.status}")
-                logger.error("[节点失败] %s: %s", node.name, node.status)
-                has_failure = True
-
-        return has_failure

@@ -82,7 +82,7 @@ orchestration/      PyTrees 运行时。通用入口脚本在 apps/test_upper_in
   nodes/            行为节点，由 BehaviorTreeFactory._build_node_index() 发现
   scenarios/        树 + 黑板 JSON
   shared_hardware.py    全局 IHardware 单例
-  services/blackboard_service.py
+  utils/blackboard_utils.py    将场景和子树参数写入进程内黑板
 apps/               按测试层级组织的脚本。推荐的 SDK 接口测试在 test_kuavo_5w_sdk_adapter/
 docs/               公开文档
 tests/ scripts/

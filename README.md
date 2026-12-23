@@ -247,7 +247,6 @@ LeTools
 │   ├── engine/                  # JSON -> PyTrees 工厂与控制器
 │   ├── nodes/                   # 行为树节点（一个节点调用一个 Skill）
 │   ├── scenarios/               # 行为树场景 JSON
-│   ├── services/                # 黑板服务
 │   └── config/                  # 行为树配置（boards/skills/trees）
 ├── apps/                        # 示例和测试入口
 │   ├── test_kuavo_5w_sdk_adapter/   # 当前推荐的新接口验收测试
@@ -368,7 +367,6 @@ LeTools
 | `orchestration/nodes/async_decorator.py`                   | 异步装饰器，让节点可在线程中执行，配合 Parallel 做真实并行                                |
 | `orchestration/nodes/wait_seconds.py`, `wait_for_enter.py` | 等待节点                                                              |
 | `orchestration/scenarios/`                                 | 行为树场景目录，每个场景包含 `py_tree.json`, `py_tree_child.json`, `board.json` |
-| `orchestration/services/blackboard_service.py`             | 黑板读写服务封装                                                          |
 | `orchestration/utils/blackboard_utils.py`                  | JSON 黑板参数写入 pytrees blackboard                                    |
 | `orchestration/utils/manifest_decorators.py`               | 节点元数据装饰器，给前端/节点库使用                                                |
 | `orchestration/web_ui/`                                    | 前端/Studio 使用的树和节点 JSON 数据                                         |

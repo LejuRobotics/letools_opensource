@@ -1,36 +1,22 @@
 import os
 import json
 import py_trees
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List
 
 
-def get_pytrees_actions_root(from_file: str) -> Optional[str]:
-    """
-    从给定文件路径向上查找 pytrees_actions 根目录。
-    适用于脚本可能放在 pytrees_actions 下任意子目录的情况。
-
-    Args:
-        from_file: 调用者的 __file__ 路径（如 start_skill_launch.py 或 get_skill_names_server.py）
-
-    Returns:
-        pytrees_actions 根目录的绝对路径，未找到则返回 None
-    """
-    current = os.path.dirname(os.path.abspath(from_file))
-    while current and current != os.path.dirname(current):
-        if os.path.basename(current) in ("pytrees_actions", "orchestration"):
-            return current
-        current = os.path.dirname(current)
-    return None
-
-
-def get_orchestration_root(from_file: str) -> Optional[str]:
-    """向上查找 LeTools/orchestration 根目录。"""
-    current = os.path.dirname(os.path.abspath(from_file))
-    while current and current != os.path.dirname(current):
-        if os.path.basename(current) == "orchestration":
-            return current
-        current = os.path.dirname(current)
-    return None
+def _convert_board_value(raw_value: Any, val_type: str) -> Any:
+    """按黑板字段类型转换，未指定转换规则时保留传入值。"""
+    if val_type == "int":
+        return int(raw_value)
+    if val_type == "float":
+        return float(raw_value)
+    if val_type == "bool":
+        return str(raw_value).lower() in ("true", "1", "yes")
+    if val_type == "intArr":
+        return [int(x.strip()) for x in str(raw_value).split(',')]
+    if val_type == "floatArr":
+        return [float(x.strip()) for x in str(raw_value).split(',')]
+    return raw_value
 
 
 def apply_flat_board_json(
@@ -97,21 +83,6 @@ def apply_blackboard_data_from_json(blackboard_client: py_trees.blackboard.Clien
         except Exception as e:
             print(f"注册键 {key} 的写入权限失败: {e}")
 
-    # 用于将字符串按类型转换为 Python 内部对象
-    def _convert_value(raw_value: str, val_type: str) -> Any:
-        if val_type == "int":
-            return int(raw_value)
-        elif val_type == "float":
-            return float(raw_value)
-        elif val_type == "bool":
-            return str(raw_value).lower() in ("true", "1", "yes")
-        elif val_type == "intArr":
-            return [int(x.strip()) for x in str(raw_value).split(',')]
-        elif val_type == "floatArr":
-            return [float(x.strip()) for x in str(raw_value).split(',')]
-        else:
-            return raw_value  # 默认按原样/字符串返回
-
     # 现在设置所有键值对
     if isinstance(data, dict):
         # 遍历每个分组（如common、head等）
@@ -127,7 +98,7 @@ def apply_blackboard_data_from_json(blackboard_client: py_trees.blackboard.Clien
                         raw_value = kv_item['value']
                         val_type = kv_item.get('type', 'str')  # 如果没提供type，默认当字符串处理
                         try:
-                            value = _convert_value(raw_value, val_type)
+                            value = _convert_board_value(raw_value, val_type)
                         except Exception as e:
                             print(f"转换键 {full_key} (type: {val_type}) 的值 {raw_value} 失败: {e}")
                             value = raw_value  # 若转换失败则保留原有字符
@@ -142,7 +113,8 @@ def apply_blackboard_data_from_json(blackboard_client: py_trees.blackboard.Clien
                             try:
                                 blackboard_client.set(full_key, value)
                             except Exception as e:
-                                        print(f"设置黑板键 {full_key} 失败: {e}")
+                                print(f"设置黑板键 {full_key} 失败: {e}")
+
 
 def apply_board_params_to_blackboard(blackboard_client: py_trees.blackboard.Client, board_params: List[Dict], namespace: str = "", use_key_prefix: bool = True) -> None:
     """
@@ -152,20 +124,6 @@ def apply_board_params_to_blackboard(blackboard_client: py_trees.blackboard.Clie
     - use_key_prefix=False（写入子树独立黑板）: full_key 为 param 的 key，例如 ForceRatioZ
     参数格式参考 board.json 中的单条参数（key, remark, type, value, ...）。
     """
-    def _convert_value(raw_value: str, val_type: str) -> Any:
-        if val_type == "int":
-            return int(raw_value)
-        elif val_type == "float":
-            return float(raw_value)
-        elif val_type == "bool":
-            return str(raw_value).lower() in ("true", "1", "yes")
-        elif val_type == "intArr":
-            return [int(x.strip()) for x in str(raw_value).split(',')]
-        elif val_type == "floatArr":
-            return [float(x.strip()) for x in str(raw_value).split(',')]
-        else:
-            return raw_value
-
     if not board_params or not isinstance(board_params, list):
         return
     for kv_item in board_params:
@@ -175,7 +133,7 @@ def apply_board_params_to_blackboard(blackboard_client: py_trees.blackboard.Clie
         raw_value = kv_item['value']
         val_type = kv_item.get('type', 'str')
         try:
-            value = _convert_value(str(raw_value), val_type)
+            value = _convert_board_value(str(raw_value), val_type)
         except Exception as e:
             print(f"转换键 {full_key} (type: {val_type}) 的值 {raw_value} 失败: {e}")
             value = raw_value
@@ -207,42 +165,3 @@ def _apply_nested_dict_to_blackboard(blackboard_client: py_trees.blackboard.Clie
             blackboard_client.set(prefix, data)
         except Exception as e:
             print(f"设置嵌套黑板键 {prefix} 失败: {e}")
-
-def create_blackboard_client_with_json(json_file_path: str, namespace: Optional[str] = None) -> py_trees.blackboard.Client:
-    """
-    创建一个新的blackboard客户端，并从JSON文件加载数据
-    """
-    # 使用更通用的客户端名称
-    client = py_trees.blackboard.Client(name="main_blackboard_client", namespace=namespace)
-    apply_blackboard_data_from_json(client, json_file_path)
-    return client
-
-def get_nested_value(data: Any, keys: str) -> Any:
-    """
-    从嵌套字典或列表中获取值，支持以点分隔的键路径
-    特别处理列表中包含 {'key': 'xxx', 'value': 'xxx'} 格式的情况
-    例如: get_nested_value(data, "head.percep_half_fov")
-    """
-    keys_list = keys.split('.')
-    value = data
-
-    for key in keys_list:
-        if isinstance(value, dict):
-            if key in value:
-                value = value[key]
-            else:
-                return None
-        elif isinstance(value, list):
-            # 处理列表中包含 {'key': 'xxx', 'value': 'xxx'} 格式的情况
-            found = False
-            for item in value:
-                if isinstance(item, dict) and item.get('key') == key:
-                    value = item.get('value')
-                    found = True
-                    break
-            if not found:
-                return None
-        else:
-            return None
-
-    return value
