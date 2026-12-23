@@ -371,7 +371,6 @@ LeTools
 | `orchestration/services/blackboard_service.py`             | 黑板读写服务封装                                                          |
 | `orchestration/utils/blackboard_utils.py`                  | JSON 黑板参数写入 pytrees blackboard                                    |
 | `orchestration/utils/manifest_decorators.py`               | 节点元数据装饰器，给前端/节点库使用                                                |
-| `orchestration/utils/node_utils.py`                        | 节点库、参数、类型、manifest 工具函数                                           |
 | `orchestration/web_ui/`                                    | 前端/Studio 使用的树和节点 JSON 数据                                         |
 
 ### `apps/` 示例和测试入口

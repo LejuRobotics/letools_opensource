@@ -138,10 +138,7 @@ def _resolve_node_class_name(node_config: Dict[str, Any]) -> str:
 
 
 class BehaviorTreeFactory:
-    """行为树工厂类，支持子树构建、参数解析、namespace 管理和按末端执行器分类加载"""
-
-    # 支持的末端执行器类型和特殊目录
-    SUPPORTED_END_EFFECTORS = ['splint_gripper', 'two_finger_gripper', 'four_finger_gripper', 'common']
+    """从场景JSON构建行为树，处理子树、参数和命名空间。"""
 
     def __init__(
         self,
@@ -158,11 +155,6 @@ class BehaviorTreeFactory:
         for _p in (_studio_root, self.package_path):
             if _p not in sys.path:
                 sys.path.insert(0, _p)
-
-        # === 配置目录路径（兼容 embodied 布局）===
-        self.trees_root = os.path.join(self.package_path, "config", "trees")
-        if not os.path.isdir(self.trees_root):
-            self.trees_root = os.path.join(self.package_path, "scenarios")
 
         self.tree_dir = tree_dir or self.package_path
         self.node_dir = os.path.join(self.package_path, "nodes")
@@ -193,7 +185,6 @@ class BehaviorTreeFactory:
         self._node_library = None  # 延迟加载
         
         if HAS_ROSPY:
-            rospy.loginfo(f"[TreeFactory] 行为树库路径: {self.trees_root}")
             rospy.loginfo(f"[TreeFactory] 子树配置路径: {self.subtree_json}")
 
         # 加载子树配置：显式路径/包根优先，否则使用 config 中的默认配置
@@ -227,146 +218,6 @@ class BehaviorTreeFactory:
         else:
             if HAS_ROSPY:
                 rospy.logwarn(f"[TreeFactory] 子树配置文件不存在，无法重载: {self.subtree_json}")
-
-    # ==================== 按末端执行器加载方法 (Sprint 3) ====================
-    
-    def load_tree_by_skill(self, end_effector: str, skill_name: str, override_params: Dict[str, Any] = None) -> py_trees.trees.BehaviourTree:
-        """
-        根据末端类型和技能名加载行为树
-        
-        Args:
-            end_effector: 末端类型 (splint_gripper, two_finger_gripper, four_finger_gripper)
-            skill_name: 技能名称 (不带 .json 后缀, e.g., 'grasp_box')
-            override_params: 可选的覆盖参数字典，用于持久化参数注入
-            
-        Returns:
-            py_trees.trees.BehaviourTree: 构建好的行为树实例，失败返回 None
-        """
-        # 校验末端类型
-        if end_effector not in self.SUPPORTED_END_EFFECTORS:
-            msg = f"[TreeFactory] 不支持的末端类型: {end_effector}. 支持: {self.SUPPORTED_END_EFFECTORS}"
-            if HAS_ROSPY:
-                rospy.logerr(msg)
-            else:
-                print(msg)
-                logger.error(msg)
-            return None
-        
-        # 自动补全 .json 后缀
-        filename = skill_name if skill_name.endswith('.json') else f"{skill_name}.json"
-        
-        # 拼接完整路径
-        tree_path = os.path.join(self.trees_root, end_effector, filename)
-        
-        # 校验文件是否存在
-        if not os.path.exists(tree_path):
-            if HAS_ROSPY:
-                rospy.logerr(f"[TreeFactory] 错误: 找不到对应的技能文件！")
-                rospy.logerr(f"  - 末端类型: {end_effector}")
-                rospy.logerr(f"  - 技能名称: {skill_name}")
-                rospy.logerr(f"  - 搜索路径: {tree_path}")
-            return None
-            
-        if HAS_ROSPY:
-            rospy.loginfo(f"[TreeFactory] 正在加载技能: [{end_effector}] -> {skill_name}")
-            
-        return self.load_tree_from_json(tree_path, override_params)
-
-    def get_skill_path(self, end_effector: str, skill_name: str) -> str:
-        """
-        获取技能文件的完整路径
-        
-        Args:
-            end_effector: 末端类型
-            skill_name: 技能名称
-            
-        Returns:
-            str: 完整文件路径，如果不存在返回 None
-        """
-        filename = skill_name if skill_name.endswith('.json') else f"{skill_name}.json"
-        tree_path = os.path.join(self.trees_root, end_effector, filename)
-        
-        if not os.path.exists(tree_path):
-            return None
-        return tree_path
-
-    def list_available_skills(self, end_effector: str = None) -> Dict[str, List[str]]:
-        """
-        列出可用的技能
-        
-        Args:
-            end_effector: 可选，指定末端类型。如果为 None，列出所有末端的技能
-            
-        Returns:
-            Dict[str, List[str]]: 按末端类型分组的技能名称列表
-        """
-        result = {}
-        effectors = [end_effector] if end_effector else self.SUPPORTED_END_EFFECTORS
-        
-        for eff in effectors:
-            eff_path = os.path.join(self.trees_root, eff)
-            skills = []
-            
-            if os.path.exists(eff_path):
-                # 1. 扫描根目录的 JSON 文件
-                for f in os.listdir(eff_path):
-                    if f.endswith('.json'):
-                        skills.append(f[:-5])
-                
-                # 2. 扫描 skills 子目录（如果存在）
-                skills_dir = os.path.join(eff_path, 'skills')
-                if os.path.isdir(skills_dir):
-                    for f in os.listdir(skills_dir):
-                        if f.endswith('.json'):
-                            skills.append(f'skills/{f[:-5]}')
-                
-                # 3. 对于 common 目录，扫描 utils 子目录
-                if eff == 'common':
-                    utils_dir = os.path.join(eff_path, 'utils')
-                    if os.path.isdir(utils_dir):
-                        for f in os.listdir(utils_dir):
-                            if f.endswith('.json'):
-                                skills.append(f'utils/{f[:-5]}')
-            
-            result[eff] = sorted(skills)
-                
-        return result
-
-    def validate_skill(self, end_effector: str, skill_name: str) -> bool:
-        """
-        验证技能是否适用于当前末端
-        
-        Args:
-            end_effector: 末端类型
-            skill_name: 技能名称
-            
-        Returns:
-            bool: True 如果技能适用，否则抛出 ValueError
-            
-        Raises:
-            ValueError: 如果技能不适用于指定末端
-        """
-        # 检查末端类型是否支持
-        if end_effector not in self.SUPPORTED_END_EFFECTORS:
-            raise ValueError(
-                f"不支持的末端类型: {end_effector}. "
-                f"支持的末端: {', '.join(self.SUPPORTED_END_EFFECTORS)}"
-            )
-        
-        # 获取该末端的可用技能列表
-        available = self.list_available_skills(end_effector)
-        
-        # 检查技能是否在可用列表中
-        if skill_name not in available[end_effector]:
-            raise ValueError(
-                f"技能 '{skill_name}' 不适用于末端 '{end_effector}'. "
-                f"可用技能: {', '.join(available[end_effector])}"
-            )
-        
-        return True
-
-    # ==================================================================
-
 
     def load_tree_from_json(self, json_file: str, override_params: Dict[str, Any] = None) -> py_trees.trees.BehaviourTree:
         """
