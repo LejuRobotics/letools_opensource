@@ -97,4 +97,5 @@ class CheckArrivedJibotMove(BaseAction):
         if not self._arrival_confirmed:
             self.feedback_message = data.get("message") or "底盘未到达目标点"
             return Status.FAILURE
+        self.feedback_message = data.get("message") or result.message
         return Status.RUNNING

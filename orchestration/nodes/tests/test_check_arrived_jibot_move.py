@@ -24,37 +24,42 @@ def _run_node(adapter_result):
     ):
         node = CheckArrivedJibotMove("check", "check", "", params)
         node.initialise()
-        status = node.update()
-    return node, status
+        statuses = [node.update()]
+        if statuses[0] == Status.RUNNING:
+            statuses.append(node.update())
+        hardware.check_arrived_jibot.assert_called_once_with(
+            task_id="goto_task_test", blocking=True, timeout=120.0,
+        )
+    return node, statuses
 
 
 class CheckArrivedJibotMoveTest(unittest.TestCase):
     def test_arrived_true_returns_success(self):
-        node, status = _run_node(
+        node, statuses = _run_node(
             Result.ok(
                 "check_arrived: arrived",
                 data={"arrived": True, "status": 2, "message": "arrived"},
             )
         )
 
-        self.assertEqual(status, Status.SUCCESS)
+        self.assertEqual(statuses, [Status.RUNNING, Status.SUCCESS])
         self.assertEqual(node.feedback_message, "arrived")
 
     def test_timeout_result_returns_failure(self):
-        node, status = _run_node(
+        node, statuses = _run_node(
             Result.ok(
                 "check_arrived: timeout",
                 data={"arrived": False, "status": 0, "message": "timeout"},
             )
         )
 
-        self.assertEqual(status, Status.FAILURE)
+        self.assertEqual(statuses, [Status.FAILURE])
         self.assertIn("timeout", node.feedback_message)
 
     def test_service_failure_returns_failure(self):
-        node, status = _run_node(Result.fail("service unavailable"))
+        node, statuses = _run_node(Result.fail("service unavailable"))
 
-        self.assertEqual(status, Status.FAILURE)
+        self.assertEqual(statuses, [Status.FAILURE])
         self.assertEqual(node.feedback_message, "service unavailable")
 
 

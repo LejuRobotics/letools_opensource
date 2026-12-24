@@ -94,7 +94,7 @@ def test_first_hand_navigates_each_batch_and_every_hand_prepares(board, item_cou
         for index in range(item_count):
             observe = events.index(("move_to_place_observe", index, "done"))
             perceive = events.index(("plan_current_hand_clear_place", index, "start"))
-            compute = events.index(("compute_place_key_points_by_hand", index, "start"))
+            compute = events.index(("compute_place_key_points", index, "start"))
             control = events.index(("move_to_place_ready", index, "start"))
             lift = events.index(("move_to_place_lift", index, "done"))
             back = events.index(("move_to_place_back", index, "start"))

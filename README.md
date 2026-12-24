@@ -508,8 +508,7 @@ LeTools
 | 数据    | `core/domain/camera.py`, `perception.py`, `tag.py`                      | 图像帧、相机状态、感知结果、Tag 位姿  |
 | 适配    | `adapters/hardware/leju_wheeled/camera_adapter.py`                      | 订阅/等待相机图像、深度、点云、TF、状态 |
 | 适配    | `adapters/hardware/leju_wheeled/perception_adapter.py`                  | AprilTag/二维码/目标检测结果封装 |
-| 技能    | `skills/perception/camera_capture.py`                      | 相机捕获技能                |
-| 技能    | `skills/perception/read_qrcode/skill.py`                         | 二维码读取技能               |
+| 技能    | `skills/perception/detect_tag.py`                                       | 连续多帧检测AprilTag并判断位姿是否稳定 |
 | ROS 包 | `infrastructure/ros_packages/src/OrbbecSDK_ROS1/`                       | Orbbec 相机驱动           |
 | ROS 包 | `infrastructure/ros_packages/src/ros_sensor_integration/ros_realsense/` | RealSense 相机驱动        |
 | ROS 包 | `infrastructure/ros_packages/src/ros_vision/`                           | AprilTag、YOLO、工业检测节点  |

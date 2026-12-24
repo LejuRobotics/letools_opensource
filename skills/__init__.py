@@ -49,7 +49,6 @@ _LEGACY_FILES = {
     "atomic.manipulation.vel_control.skill": "motion.vel_control",
     "atomic.motion.chassis_velocity.params": "motion.chassis_velocity",
     "atomic.motion.chassis_velocity.skill": "motion.chassis_velocity",
-    "atomic.perception.camera_capture.skill": "perception.camera_capture",
     "base.skill_base": "skill_base",
 }
 
