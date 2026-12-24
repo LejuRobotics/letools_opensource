@@ -11,7 +11,6 @@
 |------|------|-----------|---------|
 | `timed_arm_joint.py` | `TimedArmJoint` | `timed_arm_joint` | `instructional_case_02` 阶段 1、`03` 各阶段、`05` 快照 |
 | `arm_joint_traj_sdk_move.py` | `ArmJointTrajSdkMove` | `arm_joint_traj_sdk` | `arm_v1`、`instructional_case_02` 阶段 2–5、`05` 快照 |
-| `arm_reset_sdk_move.py` | `ArmResetSdkMove` | `arm_reset_sdk` | `arm_v1` |
 
 ### 底盘
 
@@ -31,7 +30,6 @@
 | `head_control_sdk_move.py` | `HeadControlSdkMove` | `head_control_sdk` | `jibot_nav_v1` 等 |
 | `move_head.py` | `MoveHead` | 旧版 head_control | **未使用** ❌ |
 | `leg_joint_sdk_move.py` | `LegJointSdkMove` | `leg_joint_sdk` | `jibot_nav_v1`、`jibot_nav_v1_sim` 等 |
-| `leg_short_move.py` | `LegShortMove` | `leg_control` (旧版) | — |
 
 ### 通用 TimedCmd
 

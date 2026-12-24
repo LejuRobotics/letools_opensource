@@ -39,8 +39,6 @@ _FORMER_SDK_FILES = {
 _LEGACY_FILES = {
     "atomic.manipulation.head_control.params": "motion.head_control",
     "atomic.manipulation.head_control.skill": "motion.head_control",
-    "atomic.manipulation.leg_control.params": "motion.leg_control",
-    "atomic.manipulation.leg_control.skill": "motion.leg_control",
     "atomic.manipulation.leg_joint_control.skill": "motion.leg_joint_control",
     "atomic.manipulation.pos_base_control.skill": "motion.pos_base_control",
     "atomic.manipulation.pos_world_control.skill": "motion.pos_world_control",
@@ -52,10 +50,6 @@ _LEGACY_FILES = {
 }
 
 _LEGACY_PACKAGE_EXPORTS = {
-    "atomic.manipulation.leg_control": {
-        "LegControlParams": "params",
-        "LegControlSkill": "skill",
-    },
     "atomic.motion.chassis_velocity": {
         "ChassisVelocityParams": "params",
         "ChassisVelocitySkill": "skill",

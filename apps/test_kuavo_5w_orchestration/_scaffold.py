@@ -12,12 +12,10 @@ set_hardware_config() 在节点首次取硬件前覆盖配置（skip_*/whitelist
 
 使用方式::
 
-    from apps.test_kuavo_5w_orchestration._scaffold import (
-        set_hardware_config, run_node, node_setup, node_teardown)
-    from orchestration.nodes.arm_reset_sdk_move import ArmResetSdkMove
+    from apps.test_kuavo_5w_orchestration._scaffold import run_node
+    from orchestration.nodes.wait_seconds import WaitSeconds
 
-    set_hardware_config(whitelist=['arm'])
-    node = ArmResetSdkMove("t", "手臂归位", "ns", {})
+    node = WaitSeconds("t_wait", "等待", "ns", {"duration_sec": 0.5})
     run_node(node)  # initialise → 循环 update → SUCCESS/FAILURE
 """
 

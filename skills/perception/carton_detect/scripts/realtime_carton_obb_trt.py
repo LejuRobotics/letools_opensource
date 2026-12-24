@@ -27,6 +27,12 @@ WINDOW_NAME = "Carton OBB - TensorRT FP16"
 # 右列目标与用于判别左右的参照框之间的同排容差（米）。
 RGBD_MIDDLE_RIGHT_ALONG_TOLERANCE_M = 0.18
 RGBD_MIDDLE_RIGHT_ROW_PITCH_TOLERANCE_RATIO = 0.35
+# 箱顶深度 ROI 相对检测框每侧内缩比例，避开整箱 2D 框外沿带入的共面邻箱。
+RGBD_TOP_ROI_INSET_RATIO = 0.04
+# 平面拟合与目标分量种子使用的内缩 OBB 比例，避开检测框边缘。
+RGBD_TOP_CORE_INSET_RATIO = 0.15
+# 顶面深度连续性阈值占箱高的比例，残差超过该值的点视为深度断点。
+RGBD_TOP_DEPTH_CONTINUITY_RATIO = 1.0 / 24.0
 
 
 class LatestFrameSubscriber:
@@ -347,6 +353,13 @@ def sample_obb_depth(
     return float(np.median(inliers))
 
 
+def _inset_obb_rect(rect, inset_ratio):
+    """Shrink an OBB equally on all sides while keeping its center and angle."""
+    center, (width, height), angle = rect
+    scale = max(0.1, 1.0 - 2.0 * inset_ratio)
+    return center, (width * scale, height * scale), angle
+
+
 def _carton_top_plane(rect, depth_m, color_shape, camera_ray, plane_tolerance_m):
     """Fit a local top plane from depth samples in the interior of an OBB."""
     corners = cv2.boxPoints(rect)
@@ -382,14 +395,17 @@ def _carton_top_center(rect, depth_m, color_shape, camera_ray, size_m, *, diagno
 
     width, length, height = size_m
     tolerance = height / 8
-    plane = _carton_top_plane(rect, depth_m, color_shape, camera_ray, tolerance)
+    roi_rect = _inset_obb_rect(rect, RGBD_TOP_ROI_INSET_RATIO)
+    core_rect = _inset_obb_rect(rect, RGBD_TOP_CORE_INSET_RATIO)
+    plane = _carton_top_plane(core_rect, depth_m, color_shape, camera_ray, tolerance)
     if plane is None:
         return reject("plane_fit")
     origin, normal = plane
     dh, dw = depth_m.shape
     ch, cw = color_shape[:2]
     scale = np.array([dw / cw, dh / ch])
-    polygon = cv2.boxPoints(rect) * scale
+    polygon = cv2.boxPoints(roi_rect) * scale
+    core_polygon = cv2.boxPoints(core_rect) * scale
     low = np.maximum(np.floor(polygon.min(axis=0)).astype(int), 0)
     high = np.minimum(np.ceil(polygon.max(axis=0)).astype(int) + 1, (dw, dh))
     x0, y0 = low
@@ -402,6 +418,8 @@ def _carton_top_center(rect, depth_m, color_shape, camera_ray, size_m, *, diagno
     roi = depth_m[y0:y1:stride, x0:x1:stride]
     mask = np.zeros(roi.shape, np.uint8)
     cv2.fillConvexPoly(mask, np.rint((polygon - low) / stride).astype(np.int32), 1)
+    core_mask = np.zeros_like(mask)
+    cv2.fillConvexPoly(core_mask, np.rint((core_polygon - low) / stride).astype(np.int32), 1)
     ys, xs = np.nonzero((mask != 0) & np.isfinite(roi) & (roi > 0))
     if xs.size < 12:
         return reject("insufficient_depth")
@@ -411,20 +429,35 @@ def _carton_top_center(rect, depth_m, color_shape, camera_ray, size_m, *, diagno
     ray_v = (camera_ray((0, ch)) - ray0) / ch
     rays = ray0 + uv[:, :1] * ray_u + uv[:, 1:] * ray_v
     points = rays * roi[ys, xs, None] - origin
-    on_top = np.abs(np.einsum("ij,j->i", points, normal)) <= tolerance
+    continuity_tolerance = height * RGBD_TOP_DEPTH_CONTINUITY_RATIO
+    on_top = np.abs(np.einsum("ij,j->i", points, normal)) <= continuity_tolerance
     if np.count_nonzero(on_top) < 12:
         return reject("insufficient_plane_support")
 
     top_mask = np.zeros_like(mask)
     top_mask[ys[on_top], xs[on_top]] = 1
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(top_mask, connectivity=8)
+    count, labels = cv2.connectedComponents(top_mask, connectivity=8)
     if count < 2:
         return reject("no_component")
-    areas = stats[1:, cv2.CC_STAT_AREA]
-    largest = 1 + np.argmax(areas)
-    if np.count_nonzero(areas >= areas[largest - 1] / 2) != 1:
-        return reject("ambiguous_components")
-    component = labels[ys, xs] == largest
+    component_stats = []
+    for label in range(1, count):
+        component_points = on_top & (labels[ys, xs] == label)
+        point_count = int(np.count_nonzero(component_points))
+        if point_count < 12:
+            continue
+        core_overlap = int(np.count_nonzero(core_mask[ys[component_points], xs[component_points]]))
+        component_stats.append((core_overlap, point_count, label))
+    if not component_stats:
+        return reject("small_component")
+    component_stats.sort(reverse=True)
+    core_overlap, _, selected_label = component_stats[0]
+    if core_overlap == 0:
+        return reject("no_core_component")
+    if len(component_stats) > 1:
+        second_overlap = component_stats[1][0]
+        if second_overlap > 0 and second_overlap >= core_overlap / 2:
+            return reject("ambiguous_components")
+    component = on_top & (labels[ys, xs] == selected_label)
     if np.count_nonzero(component) < 12:
         return reject("small_component")
     # A top touching the camera boundary can be clipped even if its partial fit looks plausible.
