@@ -344,7 +344,7 @@ LeTools
 | `skills/manipulation/arm_joint_traj_sdk.py`    | 双臂 14 关节轨迹                                                            |
 | `skills/manipulation/arm_reset_sdk.py`         | 手臂复位                                                                  |
 | `skills/motion/leg_joint_sdk.py`         | 腿部关节控制                                                                |
-| `skills/motion/torso_reset_sdk.py`       | 躯干复位                                                                  |
+| `skills/motion/reset_torso.py`           | 躯干复位                                                                  |
 | `skills/utility/wait_seconds.py`          | 等待指定秒数                                                                |
 | `skills/utility/wait_for_enter.py`        | 等待用户按 Enter                                                           |
 | `skills/manipulation/`                           | 手臂、末端执行器、抓取、放置和码垛                                            |
@@ -486,8 +486,9 @@ LeTools
 | 适配     | `adapters/hardware/leju_wheeled/mixins/torso_mixin.py`                 | 标准躯干位姿和复位相关能力                                 |
 | 适配     | `adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py`                   | `send_leg_joint_sdk`, `send_torso_pose_sdk` 等 |
 | 技能     | `skills/motion/leg_joint_sdk.py`                                | 腿部关节技能                                        |
-| 技能     | `skills/motion/torso_reset_sdk.py`                              | 躯干复位技能                                        |
-| 节点     | `orchestration/nodes/leg_joint_sdk_move.py`, `torso_reset_sdk_move.py`         | 行为树腿部/躯干节点                                    |
+| 技能     | `skills/motion/reset_torso.py`                                  | 躯干复位技能                                        |
+| 节点     | `orchestration/nodes/leg_joint_sdk_move.py`                                   | 行为树腿部节点                                       |
+| 节点     | `orchestration/nodes/reset_torso.py`                                          | 提交躯干复位请求，到位情况通过反馈确认 |
 | 示例     | `apps/test_kuavo_5w_sdk_adapter/sdk/03_lower_body/`                             | 腿部和躯干示例                                       |
 
 🔧 头部控制 — 代码位置
