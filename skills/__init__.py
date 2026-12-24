@@ -18,7 +18,7 @@ _FORMER_SDK_DOMAINS = {
     ).split(),
     "motion": (
         "base_move_relative_jibot base_move_to_target_jibot base_pose_local chassis_servo_calc "
-        "chassis_servo_exec chassis_servo_judge chassis_stop head_control_sdk leg_joint_sdk "
+        "chassis_servo_exec chassis_servo_judge head_control_sdk leg_joint_sdk "
         "leg_joint_timed reset_torso set_head_pose set_torso_joint set_torso_joint_traj set_torso_pose "
         "timed_multi_command timed_torso_joint timed_torso_pose timed_torso_ruckig_params "
         "torso_reset_sdk"
