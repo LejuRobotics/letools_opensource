@@ -26,10 +26,8 @@ RUNNING 但一个字都不写。**不能返回 SUCCESS**：py_trees 的
 FAILURE（终点，父节点能反应），``enabled: false`` 则是 SUCCESS（不占着树，
 真机上关掉它才不会被它卡住）。
 
-与 ``node_inject_single_tag.py`` 的一个区别：那边把版本号**硬编码成 1**，于是
-第二次写不会让下游的版本门禁打开。这里每写一次都自增，下游才会重算；自增的基数
-取**黑板上的当前值**（``NodePalletPose.update`` 的原样），所以版本号单调，重进
-``initialise()`` 也不会掉回去。
+每次写入时，节点都在黑板当前版本号的基础上加 1，下游据此识别新数据。
+重新进入 ``initialise()`` 后，播放游标归零，版本号继续递增。
 
 坏输入（读不到 / 不是合法 JSON / 字段不对）一律变成 **FAILURE + feedback**，
 绝不把异常抛出 ``initialise()``：py_trees 的 ``Behaviour.tick()`` **不接**这两个
