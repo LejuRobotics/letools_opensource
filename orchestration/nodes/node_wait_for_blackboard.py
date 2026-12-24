@@ -15,7 +15,7 @@ fallback_to_virtual 默认 false：真机等不到真实 Tag 时返回 FAILURE�
 可用 xyz_output_key 指定 XYZ 的黑板输出键，默认 latest_tag_<id>_xyz。
 
 fake tag 公式:pose_in_world = virtual_tag_pose_in_odom - stand_in_tag_pos/euler
-→ NodeComputePickGoal 算 walk_goal = virtual_tag_pose_in_odom
+虚拟标签写入 latest_tag_<id>，坐标写入 xyz_output_key 指定的黑板键。
 """
 import os
 import math

@@ -138,10 +138,9 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
    矩阵，运行时可以原样吃 base_link 系的 `pose_in_world`，**不需要重标**。
    唯一要求是被相除的两项在同一个系里。
 
-3. **`pose_in_world` 的参考系在现有代码里是自相矛盾的**：`ar_control_node` 硬编码
-   `--target_frame base_link`，但 `node_compute_pick_goal` 等消费者把它当 odom 用还再
-   施加一次 `odom→base_link`。**本模块对这条混乱免疫**（进来的系就是出去的系），
-   标定工具也按 `TagDetection.frame_id` 读而不写死。**别人接这套键时需自己留意。**
+3. **确认 `pose_in_world` 的参考系。** 本模块的输出沿用输入参考系。读取位姿时，
+   按 `TagDetection.frame_id` 确认坐标系。若输入已在 `base_link` 系，
+   再做一次 `odom→base_link` 变换会引入位置偏差。
 
 4. **欧拉角的注释自相矛盾（但数学是对的）。** `core/domain/pose.py` 的文档说顺序是
    yaw-pitch-roll (ZYX)，`transform.py` 写的是 `from_euler('xyz', [roll, pitch, yaw])`，
