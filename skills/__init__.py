@@ -14,7 +14,7 @@ _FORMER_SDK_DOMAINS = {
         "inference_control_skill palletizing_line_ik palletizing_line_mpc palletizing_line_mpc_restore "
         "place_ring reset_arm "
         "set_arm_joint set_arm_joint_traj set_arm_pose set_arm_pose_traj "
-        "timed_arm_joint timed_arm_pose vacuum_485 vacuum_control"
+        "timed_arm_joint timed_arm_pose vacuum_485"
     ).split(),
     "motion": (
         "base_move_relative_jibot base_move_to_target_jibot base_pose_local chassis_servo_calc "
