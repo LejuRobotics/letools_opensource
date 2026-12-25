@@ -85,7 +85,9 @@ NodeChassisServoJudge 读到 False 就原地等待。否则主循环会在底盘
 """
 
 import os
+import threading
 import time
+from typing import Callable
 
 import py_trees
 from py_trees.common import Status
@@ -235,6 +237,8 @@ class NodeChassisServoExec(BaseAction):
         # chassis_direct 通道：流是否由本节点启动 / 是否有未完成的停车 / 门控连续无效帧数 / 门控失败闩锁
         self._direct_streaming = False
         self._stream_stop_pending = False
+        self._direct_lock = threading.RLock()
+        self._direct_interlock = None
         self._gate_false_frames = 0
         self._gate_tripped = False
 
@@ -247,6 +251,16 @@ class NodeChassisServoExec(BaseAction):
                 key=key, access=py_trees.common.Access.WRITE)
         self.global_blackboard.set(self._task_key, "")
         self.global_blackboard.set(self._idle_key, True)
+
+    def bind_direct_interlock(self, inhibited: Callable[[], bool]) -> None:
+        """绑定运行时提供的联停信号，覆盖起流和写入目标速度两个入口。"""
+        self._direct_interlock = inhibited
+
+    def _direct_blocked(self) -> bool:
+        if self._channel == "chassis_direct" and self._direct_interlock and self._direct_interlock():
+            self.feedback_message = "底盘速度流联停中"
+            return True
+        return False
 
     def initialise(self):
         self._skill = None
@@ -277,6 +291,10 @@ class NodeChassisServoExec(BaseAction):
                 self.feedback_message = "dry-run chassis_servo_exec"
                 self._dry_done = True
             return Status.SUCCESS if self._dry_done else Status.RUNNING
+
+        if self._direct_blocked():
+            self._stop_direct_channel()
+            return Status.FAILURE
 
         # 有动作在途：先把它等完，期间一律不接新指令（否则 task_id 撞车、前一条被打断）
         if self._pending_task_id:
@@ -328,6 +346,8 @@ class NodeChassisServoExec(BaseAction):
             self.feedback_message = init.message
             return Status.FAILURE
 
+        if self._direct_blocked():
+            return Status.FAILURE
         result = self._skill.execute()
         if not result.success:
             self.feedback_message = result.message or "chassis_servo_exec failed"
@@ -593,8 +613,13 @@ class NodeChassisServoExec(BaseAction):
             logger.error("chassis_servo_exec: %s", self.feedback_message)
             return Status.FAILURE
 
-        result = hw.update_cmd_vel_setpoint(
-            float(cmd.vx_mps), float(cmd.vy_mps), float(cmd.wz_radps))
+        # 门控读取期间也可能触发联停。与后台停流串行，禁止旧 tick 在置零后写回非零值。
+        with self._direct_lock:
+            if self._direct_blocked() or not self._direct_streaming:
+                self._stop_direct_channel()
+                return Status.FAILURE
+            result = hw.update_cmd_vel_setpoint(
+                float(cmd.vx_mps), float(cmd.vy_mps), float(cmd.wz_radps))
         if not result.success:
             self._stop_direct_channel()
             self._set_idle(True)
@@ -610,6 +635,12 @@ class NodeChassisServoExec(BaseAction):
         return Status.RUNNING
 
     def _ensure_direct_stream(self) -> bool:
+        with self._direct_lock:
+            if self._direct_blocked():
+                return False
+            return self._start_direct_channel()
+
+    def _start_direct_channel(self) -> bool:
         """确保底盘原生速度流已启动；只起一次，失败返回 False。
 
         先置 `_direct_streaming=True` 再调 `start_cmd_vel_stream`：起流若在
@@ -691,7 +722,16 @@ class NodeChassisServoExec(BaseAction):
             self._gate_false_frames, _GATE_INVALID_FRAMES)
         return self._gate_false_frames < _GATE_INVALID_FRAMES
 
+    def stop_direct_stream(self) -> bool:
+        """只停止本节点启动的后台流，不切换控制权。返回停流请求结果。"""
+        with self._direct_lock:
+            self._stop_direct_channel_locked()
+            return not self._direct_streaming and not self._stream_stop_pending
+
     def _stop_direct_channel(self):
+        self.stop_direct_stream()
+
+    def _stop_direct_channel_locked(self):
         """chassis_direct 停车时序（Q12，不可调换）：setpoint 置零并保持 → 停流。
 
         幂等：两个标志都为假时直接返回，重复调用不会重复睡眠/停流。
@@ -711,8 +751,7 @@ class NodeChassisServoExec(BaseAction):
         zero_ok = False
         try:
             hw = get_shared_hardware()
-            hw.update_cmd_vel_setpoint(0.0, 0.0, 0.0)
-            zero_ok = True
+            zero_ok = hw.update_cmd_vel_setpoint(0.0, 0.0, 0.0).success
         except Exception:  # noqa: BLE001
             logger.error(
                 "chassis_servo_exec: 停车前置零失败，直接停流", exc_info=True)

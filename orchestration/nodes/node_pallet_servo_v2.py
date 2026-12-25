@@ -24,6 +24,7 @@ import os
 import re
 import threading     # 底图回调线程与 tick 线程之间的锁
 import time
+from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
 from typing import Iterable, List, Mapping, Optional, Sequence, Tuple
@@ -2982,10 +2983,12 @@ class NodePalletServoV2(BaseAction):
         # 是"call 完服务之后还是老基准的数"，而这**不会报任何错**（三个数照样
         # 算得出来，只是基准是上一个箱位的）。
         self._slot_version += 1
-        # 旧专项在最终伺服阶段记占位；订单由完整单箱子树成功后提交，
-        # 避免仅切入对准阶段就把本箱计为完成。
+        # 退出伺服（slot=-1）会清空 active_plan，延期记账时保留实际最终档。
         if not getattr(self, "_defer_slot_commit", False):
             self._record_slot_placement(plan)
+        elif plan.stage == STAGE_FINAL:
+            with self._record_lock:
+                self._pending_slot_plan = plan
         self._begin_attempt(slot, plan.mode, plan.side,
                             box_type=plan.box_type, stage=plan.stage)
 
@@ -3347,6 +3350,52 @@ class NodePalletServoV2(BaseAction):
         from skills.atomic.perception.pallet_servo_v2.reservations import settle
         with self._record_lock:
             record = settle(self._record_for_slot(box_type), box_type, slot, owner, outcome)
+            self._save_pallet_record(record)
+            self._record = record
+
+    def record_manual_placement(self, box_type: int, slot: int, expected_record: Optional[dict],
+                                *, validate_only: bool = False) -> None:
+        """补放可能早于最终伺服。解停前只校验，结算时再校验并写入。"""
+        from skills.perception.pallet_servo_v2.next_slot import _occupied_from_record
+
+        with self._record_lock:
+            if not isinstance(expected_record, dict) or self._record != expected_record:
+                raise ValueError("目标托盘缺少记录或选槽后发生变化")
+            if json.loads(self._record_path.read_text(encoding="utf-8")) != expected_record:
+                raise ValueError("选槽后托盘记录文件发生变化")
+            record = deepcopy(self._record_for_slot(box_type))
+            plan, err = resolve_slot_plan(
+                self._box_types, box_type=box_type, slot=slot, stage=STAGE_FINAL,
+                global_height_mm=self._box_plane_height_mm)
+            if err or plan is None:
+                raise ValueError(err or "人工补放槽位未配置")
+            pending = getattr(self, "_pending_slot_plan", None)
+            if pending is not None and (pending.box_type, pending.slot) != (box_type, slot):
+                raise ValueError("人工补放与最终伺服槽位不一致")
+            key = str(slot)
+            type_key = str(box_type)
+            reserved = record.get("reserved_by_box_type", {}).get(type_key, {})
+            occupied = _occupied_from_record(record, box_type)
+            if slot in occupied or key in reserved:
+                raise ValueError("人工补放槽位已占用或预留")
+            # 老记录的扁平槽位属于箱型 0，首次创建分表时仍需保留。
+            if "placements_by_box_type" not in record:
+                legacy = _occupied_from_record(record, 0)
+                if legacy:
+                    record["placements_by_box_type"] = {"0": {
+                        "placed_slots": sorted(legacy), "slots": deepcopy(record.get("placements", {})),
+                    }}
+            bucket = record.setdefault("placements_by_box_type", {}).setdefault(type_key, {})
+            slots = bucket.setdefault("slots", {})
+            if key in slots:
+                raise ValueError("人工补放槽位已有位置记录")
+            if validate_only:
+                return
+            slots[key] = {"slot": slot, "box_type": box_type, "manual": True}
+            bucket["placed_slots"] = sorted(occupied | {slot})
+            bucket["placed_count"] = len(bucket["placed_slots"])
+            bucket["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+            # 写入失败由调用方处理，内存记录和原始文件都留在选槽时的状态。
             self._save_pallet_record(record)
             self._record = record
 
