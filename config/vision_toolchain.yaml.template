@@ -1,0 +1,48 @@
+# ============================================================
+# LeTools 通用 6D 视觉工具链配置模板（提交进仓库）
+#
+# 部署步骤：
+#   1. 复制本文件为 config/vision_toolchain.yaml
+#      cp config/vision_toolchain.yaml.template config/vision_toolchain.yaml
+#   2. 按本机目录与模型路径修改字段；vision_toolchain.yaml 不纳入 git。
+#   3. 仓外数据根目录也可通过环境变量 LETOOLS_VISION_DATA 覆盖。
+# ============================================================
+
+vision_toolchain:
+  # 数据、模型包与调试图根目录（默认使用仓内已建好且 gitignore 保护的 module_internal/vision_data/{raw,models,debug}，
+  # 相对路径按 LeTools 仓库根解析，天然跟随仓库所在数据盘；也可改为任意绝对路径或用环境变量 LETOOLS_VISION_DATA 覆盖）
+  data_root: "module_internal/vision_data"
+
+  # 阶段 ① 采集与阶段 ④ 推理共用的相机配置文件路径（相对仓库根或绝对路径）
+  camera_config_path: "config/camera_config.yaml"
+
+  # 激活的相机通道：head | left_wrist | right_wrist
+  active_camera: "head"
+
+  # 阶段 ④ 6D 后台静默推理服务统一 ROS Service 命名空间
+  service_namespace: "/letools_vision"
+
+  # 输出 6D 位姿的机器人目标参考系：base_link | waist_yaw_link
+  target_frame: "base_link"
+
+  # 默认加载的推理模型资产包目录（内含 bundle_manifest.json），为空时由命令行 --model-bundle 指定
+  default_model_bundle: ""
+
+  # 是否将识别到的物体广播到 ROS /tf（例如 base_link -> vision_obj_<class>_<idx>）
+  publish_tf: true
+  tf_prefix: "vision_obj"
+
+  # 是否启用 LingBot-Depth (bf16) 反光件深度补全（关闭后仅提供 raw / rgb_only 模式）
+  enable_lingbot_depth: true
+
+  # 限制数值库/OpenCV/Torch CPU 线程数，保护机器人实时运控
+  cpu_threads: 1
+
+  # RGB 与深度帧近似时间同步最大允许时间差（秒）
+  sync_slop_sec: 0.040
+
+  # 懒订阅抓新帧超时时间（秒）
+  capture_timeout_sec: 5.0
+
+  # 按图像时间戳查询 /tf 外参的等待超时（秒）
+  tf_lookup_timeout_sec: 0.25
