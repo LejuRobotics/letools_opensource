@@ -20,6 +20,7 @@ from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
 pytestmark = pytest.mark.unit
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIO = ROOT / "orchestration/scenarios/haicheng_box_internal"
+TYPE6_STATION = 8
 PLACES = [2, 1, 4, 3, 5, 6]
 STATUS = py_trees.common.Status
 
@@ -62,9 +63,10 @@ def offline(monkeypatch, tmp_path):
 def native_board(monkeypatch, tmp_path):
     from orchestration.nodes.haichen_internal import CartonProfiles
 
-    monkeypatch.setattr(CartonProfiles, "_PROFILE_DIR", str(SCENARIO / "carton_profiles"))
-    monkeypatch.setattr(CartonProfiles, "_PROFILE_CACHE", {})
-    monkeypatch.setattr(CartonProfiles, "_ALIAS_CACHE", {})
+    # The CLI selects the profile by station. Use the same profile for the graph.
+    for key in ("_PROFILE_DIR", "_PROFILE_CACHE", "_ALIAS_CACHE"):
+        monkeypatch.setattr(CartonProfiles, key, getattr(CartonProfiles, key))
+    CartonProfiles.configure_carton_station(SCENARIO, TYPE6_STATION)
     profile = CartonProfiles.get_carton_profile("type6")
     per_layer = profile["layout"]["boxes_per_layer"]
     total = profile["layout"]["total_cartons"]
@@ -76,6 +78,7 @@ def native_board(monkeypatch, tmp_path):
     data = json.loads((SCENARIO / "board.json").read_text())
     overrides = {
         "offline_fixture_id": ("string", "native-type6-test-only"),
+        "carton_station_id": ("int", str(TYPE6_STATION)),
         "box_type": ("string", "type6"),
         "top_orientation": ("string", "pose_1"),
         "skip_top_sequence_infer": ("bool", "true"),
@@ -89,6 +92,7 @@ def native_board(monkeypatch, tmp_path):
         "enable_dynamic_place_slot": ("bool", "true"),
         "enable_pallet_calibration": ("bool", "true"),
         "enable_initial_place_servo": ("bool", "true"),
+        "place_servo_event_driven": ("bool", "true"),
         "enable_direct_drop": ("bool", "false"),
         "single_step_enabled": ("bool", "false"),
         "single_step_hold_timeout_s": ("float", "25.0"),
@@ -133,7 +137,9 @@ def test_native_cli_explicit_board_loads_type6_instead_of_scene_default(monkeypa
     board = captured["board"]
     assert captured["tree"] == SCENARIO / "py_tree.json"
     assert board.get("offline_fixture_id") == "native-type6-test-only"
+    assert board.get("carton_station_id") == TYPE6_STATION
     assert board.get("box_type") == "type6"
+    assert board.get("place_servo_event_driven") is True
     assert board.get("default_sequence") == native_board.picks
     assert board.get("place_sequence") == PLACES
     assert board.get("enable_direct_drop") is False
@@ -281,6 +287,17 @@ def native_graph(native_planner, monkeypatch):
         assert name in physical_leaves, f"Unexpected node must be classified explicitly: {name}"
         return RecordingLeaf(name, label, params)
 
+    # ServoTreeMixin constructs these leaves directly outside the generic factory.
+    def vision_source(label, ctx, engine):
+        return py_trees.behaviours.Running(name=label)
+
+    def place_servo(label, ctx, params):
+        return RecordingLeaf("CartonPlaceVisualServo", label, params["CartonPalletServoSlot"])
+
+    monkeypatch.setitem(sys.modules, "orchestration.nodes.haichen_internal.carton_pallet_vision_source",
+                        SimpleNamespace(CartonPalletVisionSource=vision_source))
+    monkeypatch.setitem(sys.modules, "orchestration.nodes.haichen_internal.carton_place_visual_servo",
+                        SimpleNamespace(CartonPlaceVisualServo=place_servo))
     monkeypatch.setattr(BehaviorTreeFactory, "_create_node_instance", create_node)
     rig.build_tree = lambda: factory.create_workflow_tree(rig.ctx)
     return rig
@@ -309,10 +326,17 @@ def _run_graph(rig):
 def test_native_json_completes_six_boxes_through_selected_release_branch(native_graph, direct_drop):
     rig = native_graph
     assert rig.board.get("enable_direct_drop") is False
-    if direct_drop:
-        rig.board.set("enable_direct_drop", True)
+    # JSON conditions read the board; the servo factory reads the startup snapshot.
+    rig.board.set("enable_direct_drop", direct_drop)
+    rig.ctx.main_flow_params["enable_direct_drop"] = direct_drop
     assert _run_graph(rig) == STATUS.SUCCESS, repr(rig.failures)
     assert rig.built_pairs == list(zip(rig.picks, PLACES))
+    assert (getattr(rig.ctx, "pallet_servo", None) is None) == direct_drop
+    servo_stages = [(source, int(stage)) for source, kind, _, stage in rig.traces
+                    if kind == "CartonPlaceVisualServo"]
+    assert servo_stages == ([] if direct_drop else [
+        (source, stage) for source in rig.picks for stage in (1, 0)
+    ])
     releases = [(source, label) for source, kind, label, _ in rig.traces if kind == "CartonVacuumOff"]
     release_label = "turn_off_vacuum_direct_drop" if direct_drop else "turn_off_vacuum"
     assert releases == [(source, release_label) for source in rig.picks]

@@ -170,8 +170,9 @@ class ChassisServoCalcParams(SkillParams):
 class ChassisServoCalcSkill(SkillBase):
     """底盘伺服计算（控制器）：AlignObservation → ServoCommand，纯计算无硬件依赖。"""
 
-    def __init__(self):
+    def __init__(self, *, log_steps: bool = True) -> None:
         super().__init__(name="chassis_servo_calc")
+        self._log_steps = log_steps
         self.params: Optional[ChassisServoCalcParams] = None
         self._done = False
         self._result: Optional[Result] = None
@@ -251,12 +252,13 @@ class ChassisServoCalcSkill(SkillBase):
         )
 
         self._done = True
-        logger.info(
-            "chassis_servo_calc: mode=%s iter=%d phase=%s e=(%.1f,%.1f)px theta=%.4f "
-            "dx=%.4f dy=%.4f dtheta=%.4f cum=%.4f stop=%r",
-            p.mode, command.iter_index, p.phase, obs.e_bottom_px, obs.e_right_px, obs.theta_rad,
-            dx_m, dy_m, dtheta_rad, new_cum, stop_reason or "正常步",
-        )
+        if self._log_steps:
+            logger.info(
+                "chassis_servo_calc: mode=%s iter=%d phase=%s e=(%.1f,%.1f)px theta=%.4f "
+                "dx=%.4f dy=%.4f dtheta=%.4f cum=%.4f stop=%r",
+                p.mode, command.iter_index, p.phase, obs.e_bottom_px, obs.e_right_px, obs.theta_rad,
+                dx_m, dy_m, dtheta_rad, new_cum, stop_reason or "正常步",
+            )
         self._result = Result.ok(
             f"ServoCommand iter={command.iter_index} stop={stop_reason or '正常步'}",
             data={"command": command},
@@ -324,12 +326,13 @@ class ChassisServoCalcSkill(SkillBase):
         )
 
         self._done = True
-        logger.info(
-            "chassis_servo_calc: mode=velocity iter=%d phase=%s e=(%.1f,%.1f)px theta=%.4f "
-            "vx=%.4f vy=%.4f wz=%.4f dt=%.3f cum=%.4f stop=%r",
-            command.iter_index, p.phase, obs.e_bottom_px, obs.e_right_px, obs.theta_rad,
-            vx, vy, wz, dt_s, new_cum, stop_reason or "正常步",
-        )
+        if self._log_steps:
+            logger.info(
+                "chassis_servo_calc: mode=velocity iter=%d phase=%s e=(%.1f,%.1f)px theta=%.4f "
+                "vx=%.4f vy=%.4f wz=%.4f dt=%.3f cum=%.4f stop=%r",
+                command.iter_index, p.phase, obs.e_bottom_px, obs.e_right_px, obs.theta_rad,
+                vx, vy, wz, dt_s, new_cum, stop_reason or "正常步",
+            )
         self._result = Result.ok(
             f"ServoCommand(mode=velocity) iter={command.iter_index} stop={stop_reason or '正常步'}",
             data={"command": command},

@@ -2912,7 +2912,7 @@ class NodePalletServoV2(BaseAction):
                 return True, ("观测托盘已开始（tick 线程内调用，不阻塞）；"
                               f"记录完成后写入 {self._record_path}")
             timeout = self._record_timeout_s
-            if not self._observe_done.wait(timeout):
+            if not self._wait_for_observation(timeout):
                 msg = (f"观测托盘超时（{timeout:g}s，已采 "
                        f"{len(self._observe_samples)}/{self._record_samples} 帧）—— "
                        f"检查托盘是否可见、TF 是否可用；旧记录未被覆盖")
@@ -3009,6 +3009,9 @@ class NodePalletServoV2(BaseAction):
             + f"，{stage_text}），{detail}{suffix}")
 
     # ------------------------------------------------------------ 托盘观测记录
+    def _wait_for_observation(self, timeout: float) -> bool:
+        return self._observe_done.wait(timeout)
+
     def _ensure_tf_resolver(self):
         """给 call 0 的托盘观测准备一个 TF 解析器（camera 模式下也建）。
 
@@ -4136,6 +4139,17 @@ class NodePalletServoV2(BaseAction):
             return
         self._last_overlay_t = now
         try:
+            # 捕获本帧输入。异步绘图时不可再读取下一帧的黑板和几何量。
+            debug = {name: None if clean else read_blackboard(self.global_blackboard, key, None)
+                     for name, key in self._edge_debug_keys.items()}
+            self._render_overlay(color, error, slot, plan, pose, box, box_uv, reason,
+                                 self._last_T_cam_pallet, self._size, debug)
+        except Exception as exc:
+            self._warn_overlay(f"准备叠加图失败：{exc}")
+
+    def _render_overlay(self, color, error, slot, plan, pose, box, box_uv, reason,
+                        last_transform, size, _dbg):
+        try:
             from skills.atomic.perception.pallet_servo_v2.render import (
                 numeric_self_check, render_neighbor_overlay,
                 render_servo_overlay)
@@ -4151,7 +4165,7 @@ class NodePalletServoV2(BaseAction):
             if error is not None:
                 # 相机系的托盘位姿在成功那一段里算好了（`error` 里没有它）。
                 # ★ **邻居路线的帧不走这一格**（2026-10-17）：那条路线根本没看见
-                #   托盘，`self._last_T_cam_pallet` 会停在**上一帧托盘路线**留下的
+                #   托盘，`last_transform` 会停在**上一帧托盘路线**留下的
                 #   值上 —— 拿它画青框的画，图上会出现一个与这一帧毫无关系的台面
                 #   矩形，而它看着规规矩矩（正是本项目最忌的那类静默错）。所以
                 #   按这一帧黑板上的位姿现算：有位姿就画（说明托盘其实还看得见，
@@ -4159,7 +4173,7 @@ class NodePalletServoV2(BaseAction):
                 if getattr(error, "box_source", "") == "neighbor":
                     T_cam_pallet = self._partial_T_cam_pallet(pose)
                 else:
-                    T_cam_pallet = self._last_T_cam_pallet
+                    T_cam_pallet = last_transform
                 # ⚠️ **这一支不传 `box_quad_uv`**：绿线画的是 `error` 里那两条
                 # **伺服真的用了的**边（底/右），再叠一整圈四角会多出两条会与
                 # 别的图层撞的线，而"整圈框歪不歪"在没有三个数的那一支已经画了
@@ -4192,18 +4206,9 @@ class NodePalletServoV2(BaseAction):
                 probes = []
                 problems = []
             else:
-                # ★ POSE 关键点 / 选边调试量：**只在本节点出叠加图时读**，
-                #   不参与 `error` 的计算（`NodePalletObsV2` 写的黑板键）。读不到
-                #   （旧生产者 / 这一帧没有关键点）就是 `None`，`render` 不画那一层。
-                #   ⚠️ `read_blackboard` 只接 `KeyError`；键没注册会抛
-                #   AttributeError —— 已在 `__init__` 的 READ 注册里登记。
-                _dbg = ({name: None for name in self._edge_debug_keys}
-                        if clean else
-                        {name: read_blackboard(self.global_blackboard, key, None)
-                         for name, key in self._edge_debug_keys.items()})
                 canvas, probes = render_servo_overlay(
                     color, error=error, T_cam_pallet=T_cam_pallet,
-                    size_mm=self._size, K=self._K,
+                    size_mm=size, K=self._K,
                     D=self._D if self._use_distortion else None,
                     ref_edges=ref_edges, box_aabb_uv=box_uv, box_quad_uv=box_quad,
                     hud_lines=hud, ref_edge_labels=ref_edges,
@@ -4241,6 +4246,7 @@ class NodePalletServoV2(BaseAction):
             out.data = np.ascontiguousarray(canvas).tobytes()
             self._overlay_pub.publish(out)
             self._n_overlay += 1
+            return canvas
         except Exception as exc:                         # noqa: BLE001
             self._warn_overlay(f"发叠加图失败：{exc}")
 
@@ -4428,6 +4434,9 @@ class NodePalletServoV2(BaseAction):
                 logger.debug("托盘伺服 dump 取字段又失败一次（第 %d 次）：%s",
                              self._dump_payload_fails, exc)
             return
+        self._write_dump(payload)
+
+    def _write_dump(self, payload: dict) -> None:
         try:
             self._dump.write(payload)
         except Exception as exc:                 # noqa: BLE001

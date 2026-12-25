@@ -83,8 +83,9 @@ class ChassisServoJudgeParams(SkillParams):
 class ChassisServoJudgeSkill(SkillBase):
     """底盘伺服判断：观测量 → 收敛/继续/超限失败，纯计算无硬件依赖。"""
 
-    def __init__(self):
+    def __init__(self, *, log_steps: bool = True) -> None:
         super().__init__(name="chassis_servo_judge")
+        self._log_steps = log_steps
         self.params: Optional[ChassisServoJudgeParams] = None
         self._done = False
         self._result: Optional[Result] = None
@@ -145,11 +146,12 @@ class ChassisServoJudgeSkill(SkillBase):
 
         self._done = True
         self._result = self._verdict(verdict, new_count, reason)
-        logger.info(
-            "chassis_servo_judge: iter=%d verdict=%s converge_count=%d "
-            "max_err_px=%.2f theta=%.4f",
-            p.iter_index, verdict, new_count, max_err_px, obs.theta_rad,
-        )
+        if self._log_steps:
+            logger.info(
+                "chassis_servo_judge: iter=%d verdict=%s converge_count=%d "
+                "max_err_px=%.2f theta=%.4f",
+                p.iter_index, verdict, new_count, max_err_px, obs.theta_rad,
+            )
         return self._result
 
     def _verdict(self, verdict: str, converge_count: int, reason: str) -> Result:
