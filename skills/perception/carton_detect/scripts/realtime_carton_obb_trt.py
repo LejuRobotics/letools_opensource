@@ -27,6 +27,7 @@ WINDOW_NAME = "Carton OBB - TensorRT FP16"
 # 右列目标与用于判别左右的参照框之间的同排容差（米）。
 RGBD_MIDDLE_RIGHT_ALONG_TOLERANCE_M = 0.18
 RGBD_MIDDLE_RIGHT_ROW_PITCH_TOLERANCE_RATIO = 0.35
+RGBD_MIDDLE_RIGHT_FRONT_PITCH_TOLERANCE_M = 0.35
 # 箱顶深度 ROI 相对检测框每侧内缩比例，避开整箱 2D 框外沿带入的共面邻箱。
 RGBD_TOP_ROI_INSET_RATIO = 0.04
 # 平面拟合与目标分量种子使用的内缩 OBB 比例，避开检测框边缘。
@@ -527,8 +528,9 @@ def unique_rgbd_middle_right(candidates, depth_m, color_shape, camera_ray, size_
             rejected["roi"] += 1
             continue
         middle = in_roi[0]
-        steps = (points[middle] - points[front], points[back] - points[middle])
-        if any(abs(np.linalg.norm(step) - row_pitch) > pitch_tolerance for step in steps):
+        front_error = abs(np.linalg.norm(points[front] - points[middle]) - row_pitch)
+        back_error = abs(np.linalg.norm(points[back] - points[middle]) - row_pitch)
+        if front_error > RGBD_MIDDLE_RIGHT_FRONT_PITCH_TOLERANCE_M or back_error > pitch_tolerance:
             rejected["pitch"] += 1
             continue
 
