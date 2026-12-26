@@ -78,7 +78,7 @@ class TestIKAccessibility(unittest.TestCase):
             raise RuntimeError(f"硬件初始化失败: {result.message}")
 
         # 环境检测: 检查必要的 ROS 服务是否可用
-        from apps.test_kuavo_5w_adapter._scaffold import check_services_available
+        from adapters.hardware.leju_wheeled.hardware_setup import check_services_available
         ok, missing = check_services_available([
             '/mobile_manipulator_ik_accessibility_check',
         ])
@@ -96,7 +96,7 @@ class TestIKAccessibility(unittest.TestCase):
         logger.info("🧹 清理资源...")
         if hasattr(cls, 'hardware'):
             # === 脚手架: 后置复位 ===
-            from apps.test_kuavo_5w_adapter._scaffold import adapter_teardown
+            from adapters.hardware.leju_wheeled.hardware_setup import adapter_teardown
             adapter_teardown(cls.hardware, need_arm=False, restore_mpc=True)
 
             del cls.hardware

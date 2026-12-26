@@ -99,7 +99,7 @@ except Exception as e:
 # 清理
 print("\n🧹 清理资源...")
 # === 脚手架: 后置复位 ===
-from apps.test_kuavo_5w_adapter._scaffold import adapter_teardown
+from adapters.hardware.leju_wheeled.hardware_setup import adapter_teardown
 adapter_teardown(hardware, need_arm=False, restore_mpc=True)
 
 del hardware

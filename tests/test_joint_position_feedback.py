@@ -11,7 +11,7 @@ import pytest
 
 # 直接加载纯 Mixin，避免 adapters 包初始化连带导入 ROS；本测试只验证状态读取逻辑。
 _MODULE_PATH = (Path(__file__).resolve().parents[1] / "adapters" / "hardware" /
-                "leju_wheeled" / "mixins" / "sdk_control_mixin.py")
+                "leju_wheeled" / "mixins" / "legacy" / "sdk_control_mixin.py")
 _SPEC = importlib.util.spec_from_file_location("sdk_control_mixin_under_test", _MODULE_PATH)
 _MODULE = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_MODULE)

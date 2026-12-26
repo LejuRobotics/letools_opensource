@@ -534,7 +534,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def execute_plan(plan: CarryPlan, interactive: bool) -> int:
-    from apps.test_kuavo_5w_adapter._scaffold import (
+    from adapters.hardware.leju_wheeled.hardware_setup import (
         adapter_setup,
         adapter_teardown,
         check_services_available,

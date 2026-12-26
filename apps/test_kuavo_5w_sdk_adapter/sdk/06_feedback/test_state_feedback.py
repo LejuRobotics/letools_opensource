@@ -251,7 +251,7 @@ def main():
         time.sleep(2.0)  # 等待ROS订阅建立
 
         # === 脚手架: 前置设置 ===
-        from apps.test_kuavo_5w_sdk_adapter._scaffold import factory_setup, factory_teardown
+        from adapters.hardware.leju_wheeled.hardware_setup import factory_setup, factory_teardown
         factory_setup(hardware, need_torso_reset=True)
 
         test_reach_times(hardware)

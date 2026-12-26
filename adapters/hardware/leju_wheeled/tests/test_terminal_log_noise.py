@@ -5,7 +5,7 @@
 1. skills.atomic.refactored_sdk 下三个技能的 on_execute 成功路径 —— 断言成功时
    INFO 级只剩一行 [Perf] 汇总，且原业务行的独有字段（角度 / actual_time /
    arrived 等）不因删行而丢失。
-2. adapters.hardware.leju_wheeled.mixins.arm_control_mixin —— 断言裸 print 已清空，
+2. adapters.hardware.leju_wheeled.mixins.legacy.arm_control_mixin —— 断言裸 print 已清空，
    且原有的位姿/时序细节改由 logger.debug 承载而非直接丢弃。
 """
 
@@ -33,7 +33,7 @@ from skills.atomic.refactored_sdk.leg_joint_timed import (
 _ANGLES = [29.00, -41.11, 12.21, 0.0]  # [knee, leg, waist_pitch, waist_yaw]，度
 
 _MIXIN_PATH = (
-    Path(__file__).resolve().parents[1] / "mixins" / "arm_control_mixin.py"
+    Path(__file__).resolve().parents[1] / "mixins" / "legacy" / "arm_control_mixin.py"
 )
 
 

@@ -58,7 +58,7 @@ class TestArmJointTrajectory(unittest.TestCase):
             raise RuntimeError(f"硬件初始化失败: {result.message}")
 
         # 环境检测: 检查必要的 ROS 服务是否可用
-        from apps.test_kuavo_5w_adapter._scaffold import check_services_available, adapter_setup
+        from adapters.hardware.leju_wheeled.hardware_setup import check_services_available, adapter_setup
         ok, missing = check_services_available([
             '/enable_lb_arm_quick_mode',
         ])
@@ -88,7 +88,7 @@ class TestArmJointTrajectory(unittest.TestCase):
         # 禁用快速模式
         if hasattr(cls, 'hardware'):
             # === 脚手架: 后置复位 ===
-            from apps.test_kuavo_5w_adapter._scaffold import adapter_teardown
+            from adapters.hardware.leju_wheeled.hardware_setup import adapter_teardown
             adapter_teardown(cls.hardware, need_arm=True, restore_mpc=True)
 
             print("\n禁用手臂快速模式...")

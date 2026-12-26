@@ -12,7 +12,7 @@
 │   └── LejuWheeledArmHardware           # 通过状态反馈接口读取底盘、手臂、腿部、MPC、力矩、末端位姿等数据
 │
 ├── Mixin 能力层
-│   └── state_feedback_mixin.py          # 状态反馈能力集中封装，向测试脚本提供 get_xxx 类方法
+│   └── legacy/state_feedback_mixin.py          # 状态反馈能力集中封装，向测试脚本提供 get_xxx 类方法
 │
 └── ROS 反馈层
     ├── 到达时间话题                      # 底盘、躯干、手臂、腿部、末端等 reach_time

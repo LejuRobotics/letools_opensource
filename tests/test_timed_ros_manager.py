@@ -98,7 +98,7 @@ def test_no_ros_and_invalid_input_fail_before_io(ros, monkeypatch):
 @pytest.mark.parametrize("unit", ["deg", "rad"])
 def test_shared_mixin_uses_ros_manager_and_preserves_unit_conversion(unit):
     import math
-    spec = importlib.util.spec_from_file_location("shared_timed_test", ROOT / "adapters/hardware/leju_wheeled/mixins/timed_command_mixin.py")
+    spec = importlib.util.spec_from_file_location("shared_timed_test", ROOT / "adapters/hardware/leju_wheeled/mixins/legacy/timed_command_mixin.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     hw = mod.TimedCommandMixin()

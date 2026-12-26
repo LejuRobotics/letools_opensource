@@ -60,7 +60,7 @@ class TestArmEELocal(unittest.TestCase):
             raise RuntimeError(f"硬件初始化失败: {result.message}")
 
         # 环境检测: 检查必要的 ROS 服务是否可用
-        from apps.test_kuavo_5w_adapter._scaffold import check_services_available
+        from adapters.hardware.leju_wheeled.hardware_setup import check_services_available
         ok, missing = check_services_available([
             '/mobile_manipulator_reset_torso',
             '/mobile_manipulator_mpc_control',

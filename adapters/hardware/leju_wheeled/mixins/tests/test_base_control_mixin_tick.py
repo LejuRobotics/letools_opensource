@@ -10,8 +10,8 @@ if __name__ == "__main__":
 import pytest
 from geometry_msgs.msg import Twist
 
-import adapters.hardware.leju_wheeled.mixins.base_control_mixin as base_control_mixin
-from adapters.hardware.leju_wheeled.mixins.base_control_mixin import BaseControlMixin
+import adapters.hardware.leju_wheeled.mixins.legacy.base_control_mixin as base_control_mixin
+from adapters.hardware.leju_wheeled.mixins.legacy.base_control_mixin import BaseControlMixin
 
 
 class _FakePublisher:

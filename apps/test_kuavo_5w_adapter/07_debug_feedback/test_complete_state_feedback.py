@@ -28,7 +28,8 @@ from adapters.hardware.leju_wheeled.hardware import LejuWheeledArmHardware
 from core.domain.pose import Pose6D
 from core.domain.enums import FrameType
 from core.common.logger import get_logger
-from apps.test_kuavo_5w_adapter._scaffold import adapter_setup, adapter_teardown, MPCControlMode
+from adapters.hardware.leju_wheeled.hardware_setup import adapter_setup, adapter_teardown
+from core.domain.enums import MPCControlMode
 
 logger = get_logger(__name__)
 

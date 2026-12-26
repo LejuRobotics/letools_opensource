@@ -26,7 +26,7 @@ sys.path.insert(0, str(project_root))
 
 from core.common.logger import init_logging, get_logger
 from adapters.hardware.factory import HardwareFactory
-from apps.test_kuavo_5w_sdk_adapter._scaffold import factory_setup
+from adapters.hardware.leju_wheeled.hardware_setup import factory_setup
 
 init_logging()
 logger = get_logger(__name__)

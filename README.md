@@ -274,7 +274,8 @@ LeTools
 
 | 路径                                              | 作用                                                  |
 | ----------------------------------------------- | --------------------------------------------------- |
-| `core/interfaces/i_hardware.py`                 | 最重要的硬件统一接口，定义底盘、手臂、腿部、头部、力控、模式、反馈等能力                |
+| `core/interfaces/i_hardware.py` | 统一硬件接口 `IHardware`，包含正式方法并继承旧接口声明 |
+| `core/interfaces/legacy/hardware.py` | `LegacyHardware`，集中保留旧案例用到的方法声明 |
 | `core/interfaces/i_skill.py`                    | 技能接口，规定技能执行、取消、状态查询等契约                              |
 | `core/interfaces/i_camera.py`                   | 相机接口，包含采图、流、深度、点云、状态等能力                             |
 | `core/interfaces/i_perception.py`               | 感知接口，包含二维码、AprilTag、目标检测、位姿估计等能力                    |
@@ -294,7 +295,7 @@ LeTools
 
 ### `adapters/` 硬件适配层
 
-`adapters` 把 `core/interfaces/i_hardware.py` 中的抽象方法落到具体机器人平台。
+`adapters` 按平台实现 `IHardware`。轮式硬件的旧实现集中在 `mixins/legacy/`，业务代码仍通过同一个硬件对象调用。
 
 | 路径                                                                             | 作用                                                                       |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
@@ -303,15 +304,22 @@ LeTools
 | `adapters/hardware/leju_wheeled/camera_adapter.py`                             | 相机适配器，封装图像、深度、点云、TF、状态读取                                                 |
 | `adapters/hardware/leju_wheeled/perception_adapter.py`                         | 感知适配器，封装 AprilTag、二维码、目标检测结果                                             |
 | `adapters/hardware/leju_wheeled/mixins/lifecycle_mixin.py`                     | 初始化/关闭流程，创建 SDK manager、相机、感知、状态管理器                                      |
-| `adapters/hardware/leju_wheeled/mixins/base_control_mixin.py`                  | 底盘速度/位姿标准控制                                                              |
-| `adapters/hardware/leju_wheeled/mixins/arm_control_mixin.py`                   | 手臂末端/关节、腿部关节等标准控制                                                        |
+| `adapters/hardware/leju_wheeled/mixins/arm_mixin.py` | 双臂关节和末端控制 |
+| `adapters/hardware/leju_wheeled/mixins/head_mixin.py` | 头部控制 |
+| `adapters/hardware/leju_wheeled/mixins/chassis_mixin.py` | 底盘控制 |
+| `adapters/hardware/leju_wheeled/mixins/timedcmd_mixin.py` | 定时指令和多部位联动 |
+| `adapters/hardware/leju_wheeled/mixins/legacy/torso_mixin.py` | 旧版躯干位姿和复位 |
+| `adapters/hardware/leju_wheeled/mixins/legacy/ik_service_mixin.py` | 旧版逆解服务 |
+| `adapters/hardware/leju_wheeled/mixins/legacy/dhpg_mixin.py` | 大寰夹爪控制与状态查询 |
+| `adapters/hardware/leju_wheeled/mixins/legacy/base_control_mixin.py`                  | 旧版底盘速度和位姿控制                                                              |
+| `adapters/hardware/leju_wheeled/mixins/legacy/arm_control_mixin.py`                   | 旧版手臂末端和关节控制                                                        |
 | `adapters/hardware/leju_wheeled/mixins/torso_mixin.py`                 | 躯干控制                                                                     |
-| `adapters/hardware/leju_wheeled/mixins/timed_command_mixin.py`                 | TimedCmd、Ruckig 参数、离线轨迹、IK 可达性                                           |
-| `adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py`                   | SDK 直调能力，提供 `*_sdk` 方法                                                   |
-| `adapters/hardware/leju_wheeled/mixins/mode_service_mixin.py`                  | MPC、快速模式、手臂控制模式服务                                                        |
-| `adapters/hardware/leju_wheeled/mixins/state_feedback_mixin.py`                | 状态反馈读取                                                                   |
-| `adapters/hardware/leju_wheeled/mixins/end_effector_mixin.py`                  | 末端执行器控制                                                                  |
-| `adapters/hardware/leju_wheeled/mixins/force_control_mixin.py`                 | 末端期望力、仿真外力、挥空检测                                                          |
+| `adapters/hardware/leju_wheeled/mixins/legacy/timed_command_mixin.py`                 | TimedCmd、Ruckig 参数、离线轨迹、IK 可达性                                           |
+| `adapters/hardware/leju_wheeled/mixins/legacy/sdk_control_mixin.py`                   | SDK 直调能力，提供 `*_sdk` 方法                                                   |
+| `adapters/hardware/leju_wheeled/mixins/legacy/mode_service_mixin.py`                  | MPC、快速模式、手臂控制模式服务                                                        |
+| `adapters/hardware/leju_wheeled/mixins/legacy/state_feedback_mixin.py`                | 状态反馈读取                                                                   |
+| `adapters/hardware/leju_wheeled/mixins/legacy/end_effector_mixin.py`                  | 末端执行器控制                                                                  |
+| `adapters/hardware/leju_wheeled/mixins/legacy/force_control_mixin.py`                 | 末端期望力、仿真外力、挥空检测                                                          |
 | `adapters/hardware/leju_wheeled/mixins/jibot/chassis_mixin.py`                 | JiBot 底盘导航服务适配                                                           |
 | `adapters/hardware/leju_bipedal/hardware.py`                                   | 足式机器人适配器入口，目前能力较少                                                        |
 | `adapters/hardware/leju_wheeled/services/state_manager.py`                     | 机器人状态管理和缓存                                                               |
@@ -441,7 +449,7 @@ LeTools
 |   🗣️ **头部控制**  | yaw/pitch 控制、头部居中、左右上下扫描                          | `apps/test_kuavo_5w_sdk_adapter/sdk/01_head/`                   |
 |   📷 **相机/视觉**  | Orbbec/RealSense 启动、RGB/深度/点云、AprilTag、YOLO、二维码读取 | `apps/test_camera_adapter/`                                     |
 |   ✋ **末端执行器**   | 夹爪/灵巧手控制、抓取、放置、双臂手部姿态                             | `drivers/leju/end_effector.py`                                 |
-|    💪 **力控**    | 末端期望力、外力仿真、挥空检测、接触力参数                             | `adapters/hardware/leju_wheeled/mixins/force_control_mixin.py` |
+|    💪 **力控**    | 末端期望力、外力仿真、挥空检测、接触力参数                             | `adapters/hardware/leju_wheeled/mixins/legacy/force_control_mixin.py` |
 |   🔄 **模式切换**   | MPC 模式、ArmOnly/FullBody、快速模式、手臂控制模式               | `apps/test_kuavo_5w_sdk_adapter/sdk/05_mode/`                   |
 |   📊 **状态反馈**   | 关节状态、末端位姿、MPC 状态、力矩、到达时间、调试订阅                     | `apps/test_kuavo_5w_sdk_adapter/sdk/06_feedback/`               |
 |   🌳 **行为树任务**  | 从 JSON 加载动作流程，支持顺序、并行、等待、黑板参数、子树复用                | `apps/test_upper_init/run_behavior_tree_json.py`               |
@@ -451,11 +459,11 @@ LeTools
 
 | 层级 | 文件/目录                                                                  | 作用                                                                      |
 | -- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 接口 | `core/interfaces/i_hardware.py`                                        | 定义 `send_base_velocity`, `send_base_pose`, `send_timed_base_pose` 等底盘接口 |
+| 接口 | `core/interfaces/legacy/hardware.py`                                        | 定义 `send_base_velocity`, `send_base_pose`, `send_timed_base_pose` 等底盘接口 |
 | 数据 | `core/domain/pose.py`, `core/domain/chassis_options.py`                | 位姿、JiBot 移动参数                                                           |
-| 适配 | `adapters/hardware/leju_wheeled/mixins/base_control_mixin.py`          | 标准底盘速度/位置控制                                                             |
-| 适配 | `adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py`           | SDK 直调底盘速度、世界/局部位置                                                      |
-| 适配 | `adapters/hardware/leju_wheeled/mixins/timed_command_mixin.py`         | 带时间底盘控制、Ruckig、多指令                                                      |
+| 适配 | `adapters/hardware/leju_wheeled/mixins/legacy/base_control_mixin.py`          | 标准底盘速度/位置控制                                                             |
+| 适配 | `adapters/hardware/leju_wheeled/mixins/legacy/sdk_control_mixin.py`           | SDK 直调底盘速度、世界/局部位置                                                      |
+| 适配 | `adapters/hardware/leju_wheeled/mixins/legacy/timed_command_mixin.py`         | 带时间底盘控制、Ruckig、多指令                                                      |
 | 适配 | `adapters/hardware/leju_wheeled/mixins/jibot/chassis_mixin.py`         | JiBot 底盘服务：相对移动、目标点移动、到达检查                                              |
 | 技能 | `skills/motion/base_pose_local.py`                      | 底盘本体系相对位姿原子技能                                                           |
 | 节点 | `orchestration/nodes/base_pose_local_move.py`, `chassis_short_move.py` | 行为树底盘节点                                                                 |
@@ -466,12 +474,12 @@ LeTools
 
 | 层级     | 文件/目录                                                                      | 作用                                                   |
 | ------ | -------------------------------------------------------------------------- | ---------------------------------------------------- |
-| 接口     | `core/interfaces/i_hardware.py`                                            | 定义末端位姿、双臂位姿、关节轨迹、IK 等接口                              |
+| 接口     | `core/interfaces/legacy/hardware.py`                                            | 定义末端位姿、双臂位姿、关节轨迹、IK 等接口                              |
 | 数据     | `core/domain/joint_state.py`, `trajectory.py`, `pose.py`                   | 关节状态、轨迹点、位姿                                          |
 | SDK 管理 | `adapters/hardware/leju_wheeled/services/sdk_manager/arm_sdk_manager.py`   | 手臂 SDK 调用封装                                          |
 | SDK 管理 | `adapters/hardware/leju_wheeled/services/sdk_manager/timed_cmd_manager.py` | TimedCmd 手臂/躯干/底盘规划服务封装                              |
-| 适配     | `adapters/hardware/leju_wheeled/mixins/arm_control_mixin.py`               | 标准手臂末端/关节控制                                          |
-| 适配     | `adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py`               | `send_arm_joint_traj_sdk`, `arm_reset`, 头部/下肢 SDK 路径 |
+| 适配     | `adapters/hardware/leju_wheeled/mixins/legacy/arm_control_mixin.py`               | 标准手臂末端/关节控制                                          |
+| 适配     | `adapters/hardware/leju_wheeled/mixins/legacy/sdk_control_mixin.py`               | `send_arm_joint_traj_sdk`, `arm_reset`, 头部/下肢 SDK 路径 |
 | 技能     | `skills/manipulation/arm_joint_traj_sdk.py`                       | 14 关节手臂轨迹技能                                          |
 | 技能     | `skills/manipulation/arm_reset_sdk.py`                            | 手臂复位技能                                               |
 | 节点     | `orchestration/nodes/arm_*_sdk_move.py`                                    | 行为树手臂节点                                              |
@@ -481,10 +489,11 @@ LeTools
 
 | 层级     | 文件/目录                                                                          | 作用                                            |
 | ------ | ------------------------------------------------------------------------------ | --------------------------------------------- |
-| 接口     | `core/interfaces/i_hardware.py`                                                | 定义腿部关节、躯干位姿、Timed 下肢/躯干接口                     |
+| 接口     | `core/interfaces/legacy/hardware.py`                                                | 定义腿部关节、躯干位姿、Timed 下肢/躯干接口                     |
 | SDK 管理 | `adapters/hardware/leju_wheeled/services/sdk_manager/low_level_sdk_manager.py` | 低层 SDK 控制：头部、腿部、底盘、模式等                        |
-| 适配     | `adapters/hardware/leju_wheeled/mixins/torso_mixin.py`                 | 标准躯干位姿和复位相关能力                                 |
-| 适配     | `adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py`                   | `send_leg_joint_sdk`, `send_torso_pose_sdk` 等 |
+| 适配 | `adapters/hardware/leju_wheeled/mixins/torso_mixin.py` | 躯干关节、位姿与控制优先级 |
+| 适配 | `adapters/hardware/leju_wheeled/mixins/legacy/torso_mixin.py` | 旧版躯干位姿和复位 |
+| 适配     | `adapters/hardware/leju_wheeled/mixins/legacy/sdk_control_mixin.py`                   | `send_leg_joint_sdk`, `send_torso_pose_sdk` 等 |
 | 技能     | `skills/motion/leg_joint_sdk.py`                                | 腿部关节技能                                        |
 | 技能     | `skills/motion/reset_torso.py`                                  | 躯干复位技能                                        |
 | 节点     | `orchestration/nodes/leg_joint_sdk_move.py`                                   | 行为树腿部节点                                       |
@@ -495,8 +504,8 @@ LeTools
 
 | 层级 | 文件/目录                                                          | 作用                            |
 | -- | -------------------------------------------------------------- | ----------------------------- |
-| 接口 | `core/interfaces/i_hardware.py`                                | 定义 `control_head(yaw, pitch)` |
-| 适配 | `adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py`   | `control_head_sdk` 调用底层 SDK   |
+| 接口 | `core/interfaces/legacy/hardware.py`                                | 定义 `control_head(yaw, pitch)` |
+| 适配 | `adapters/hardware/leju_wheeled/mixins/legacy/sdk_control_mixin.py`   | `control_head_sdk` 调用底层 SDK   |
 | 技能 | `skills/motion/head_control_sdk.py`             | 头部 yaw/pitch 原子技能             |
 | 节点 | `orchestration/nodes/head_control_sdk_move.py`, `move_head.py` | 行为树头部节点                       |
 | 示例 | `apps/test_kuavo_5w_sdk_adapter/sdk/01_head/`                   | 头部控制示例                        |
@@ -521,8 +530,8 @@ LeTools
 | -- | ---------------------------------------------------------------------------- | ---------------------------- |
 | 数据 | `core/domain/end_effector.py`                                                | 夹爪/灵巧手命令和状态                  |
 | 驱动 | `drivers/leju/end_effector.py`                                               | 乐聚末端执行器底层封装                  |
-| 适配 | `adapters/hardware/leju_wheeled/mixins/end_effector_mixin.py`                | `control_end_effector` 等统一入口 |
-| 适配 | `adapters/hardware/leju_wheeled/mixins/force_control_mixin.py`               | 末端期望力、外力、挥空检测、接触力参数          |
+| 适配 | `adapters/hardware/leju_wheeled/mixins/legacy/end_effector_mixin.py`                | `control_end_effector` 等统一入口 |
+| 适配 | `adapters/hardware/leju_wheeled/mixins/legacy/force_control_mixin.py`               | 末端期望力、外力、挥空检测、接触力参数          |
 
 🔧 模式切换和状态反馈 — 代码位置
 
@@ -530,8 +539,8 @@ LeTools
 | ---- | --------------------------------------------------------------- | -------------------------------------------- |
 | 数据   | `core/domain/enums.py`                                          | `MPCControlMode`, `ArmSide`, `FrameType` 等枚举 |
 | 状态服务 | `adapters/hardware/leju_wheeled/services/state_manager.py`      | 机器人状态缓存、订阅和查询封装                              |
-| 适配   | `adapters/hardware/leju_wheeled/mixins/mode_service_mixin.py`   | MPC/快速模式/手臂模式服务调用                            |
-| 适配   | `adapters/hardware/leju_wheeled/mixins/state_feedback_mixin.py` | 到达时间、MPC 状态、末端位姿、力矩等反馈                       |
+| 适配   | `adapters/hardware/leju_wheeled/mixins/legacy/mode_service_mixin.py`   | MPC/快速模式/手臂模式服务调用                            |
+| 适配   | `adapters/hardware/leju_wheeled/mixins/legacy/state_feedback_mixin.py` | 到达时间、MPC 状态、末端位姿、力矩等反馈                       |
 | 示例   | `apps/test_kuavo_5w_sdk_adapter/sdk/05_mode/`                    | 控制模式测试                                       |
 | 示例   | `apps/test_kuavo_5w_sdk_adapter/sdk/06_feedback/`                | 状态反馈测试                                       |
 
@@ -581,7 +590,7 @@ orchestration/nodes/head_control_sdk_move.py
     ↓ 构造 HeadControlSdkParams
 skills/motion/head_control_sdk.py
     ↓ 调用 hardware.control_head_sdk()
-adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py
+adapters/hardware/leju_wheeled/mixins/legacy/sdk_control_mixin.py
     ↓ 调用 low_level_sdk_manager
 adapters/hardware/leju_wheeled/services/sdk_manager/low_level_sdk_manager.py
     ↓ Kuavo SDK

@@ -16,7 +16,7 @@ from orchestration.nodes import set_arm_joint as joints_node
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
-    "arm_sdk_mixin_under_test", ROOT / "adapters/hardware/leju_wheeled/mixins/sdk_control_mixin.py")
+    "arm_sdk_mixin_under_test", ROOT / "adapters/hardware/leju_wheeled/mixins/legacy/sdk_control_mixin.py")
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 ARM_SPEC = importlib.util.spec_from_file_location(

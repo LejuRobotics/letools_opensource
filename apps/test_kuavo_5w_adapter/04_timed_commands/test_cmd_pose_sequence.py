@@ -68,7 +68,7 @@ class TestCmdPoseSequence(unittest.TestCase):
         time.sleep(2)
 
         # 脚手架: 前置设置（躯干复位 + MPC 模式）
-        from apps.test_kuavo_5w_adapter._scaffold import adapter_setup
+        from adapters.hardware.leju_wheeled.hardware_setup import adapter_setup
         from core.domain.enums import MPCControlMode
         adapter_setup(cls.hardware, mpc_mode=MPCControlMode.BASE_ARM)
 
@@ -80,7 +80,7 @@ class TestCmdPoseSequence(unittest.TestCase):
         logger.info("🧹 清理资源...")
         if hasattr(cls, 'hardware'):
             # === 脚手架: 后置复位 ===
-            from apps.test_kuavo_5w_adapter._scaffold import adapter_teardown
+            from adapters.hardware.leju_wheeled.hardware_setup import adapter_teardown
             adapter_teardown(cls.hardware, need_arm=False, restore_mpc=True)
 
             del cls.hardware

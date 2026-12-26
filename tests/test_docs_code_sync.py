@@ -394,10 +394,8 @@ def test_doc_cross_reference_numbering():
 # 守卫 7｜契约覆盖率分母的排除范围
 # ---------------------------------------------------------------------------
 
-# 契约覆盖率分母的文件集口径：``mixins/`` 下**平铺**的 Mixin 文件（含包 ``__init__.py``），
-# 不递归子目录。``mixins/jibot/`` 与 ``mixins/jiateng/`` 的品牌底盘方法经 DOCS-34
-# 判为「内部实现 / 待收口」，不属 IHardware 契约，故不计入分母。
-# 决策依据：DOCS-24（D1 边界）+ DOCS-34（Q5 = b）。**改动本口径需重新决策。**
+# 旧接口迁入legacy后继续计入契约覆盖率。只扫描这两层的直接文件。
+# DOCS-24 / DOCS-34规定的品牌底盘排除范围保持不变。
 COVERAGE_EXCLUDED_SUBDIRS = ("jibot", "jiateng")
 
 
@@ -416,8 +414,10 @@ def _public_method_names(paths):
 
 
 def _coverage_denominator_methods():
-    """分母集合：``mixins/`` 平铺扫描（``glob``，不递归）。"""
-    return _public_method_names(sorted(MIXINS_DIR.glob("*.py")))
+    """合并轮式公共模块及迁入legacy的原有模块。"""
+    paths = list(MIXINS_DIR.glob("*.py"))
+    paths.extend((MIXINS_DIR / "legacy").glob("*.py"))
+    return _public_method_names(paths)
 
 
 def _coverage_excluded_methods():
@@ -440,6 +440,9 @@ def test_contract_coverage_denominator():
     """
     denominator = _coverage_denominator_methods()
     excluded = _coverage_excluded_methods()
+    assert {"set_arm_pose", "send_ee_pose", "reset_torso_to_initial"} <= denominator, (
+        "契约检查需同时覆盖正式接口和迁入legacy的旧接口"
+    )
 
     missing_dirs = [name for name in COVERAGE_EXCLUDED_SUBDIRS if not (MIXINS_DIR / name).is_dir()]
     assert not missing_dirs, (
@@ -461,6 +464,6 @@ def test_contract_coverage_denominator():
         f"分母集合与排除项集合有交集（分母 {len(denominator)} 个方法 / 排除项 {len(excluded)} 个方法），"
         f"期望：交集为空，实际交集 {len(overlap)} 个：\n"
         + "\n".join(f"  {name}" for name in overlap)
-        + "\n  分母由 mixins/ 平铺扫描得出；交集非空说明扫描范围被改成了递归。"
+        + "\n  请检查mixins/与mixins/legacy/的扫描范围是否包含了品牌目录。"
         "\n  分母的排除范围由 DOCS-24（D1 边界）+ DOCS-34（Q5 = b）决定，改动需重新决策。"
     )

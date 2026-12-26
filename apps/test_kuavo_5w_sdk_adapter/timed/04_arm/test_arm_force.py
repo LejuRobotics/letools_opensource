@@ -26,7 +26,7 @@ from core.common.logger import init_logging, get_logger
 init_logging()
 from adapters.hardware.factory import HardwareFactory
 
-from apps.test_kuavo_5w_sdk_adapter._scaffold import factory_setup, factory_teardown
+from adapters.hardware.leju_wheeled.hardware_setup import factory_setup, factory_teardown
 
 logger = get_logger(__name__)
 

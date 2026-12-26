@@ -87,7 +87,7 @@ class TestMultiCmdSequence(unittest.TestCase):
         if hasattr(cls, 'hardware'):
             # 注意：MPC模式和快速模式在新版本中已废弃，无需恢复
             # === 脚手架: 后置复位 ===
-            from apps.test_kuavo_5w_adapter._scaffold import adapter_teardown
+            from adapters.hardware.leju_wheeled.hardware_setup import adapter_teardown
             adapter_teardown(cls.hardware, need_arm=True, restore_mpc=True)
 
             del cls.hardware

@@ -73,7 +73,7 @@ class TestOfflineTrajectory(unittest.TestCase):
             raise RuntimeError(f"硬件初始化失败: {result.message}")
 
         # 环境检测: 检查必要的 ROS 服务是否可用
-        from apps.test_kuavo_5w_adapter._scaffold import check_services_available
+        from adapters.hardware.leju_wheeled.hardware_setup import check_services_available
         ok, missing = check_services_available([
             '/mobile_manipulator_mpc_control',
             '/wheel_arm_change_arm_ctrl_mode',
@@ -86,7 +86,7 @@ class TestOfflineTrajectory(unittest.TestCase):
         time.sleep(2)
 
         # 脚手架: 前置设置（躯干复位 + MPC 模式 + 手臂控制）
-        from apps.test_kuavo_5w_adapter._scaffold import adapter_setup
+        from adapters.hardware.leju_wheeled.hardware_setup import adapter_setup
         from core.domain.enums import MPCControlMode
         adapter_setup(cls.hardware, need_arm=True, mpc_mode=MPCControlMode.BASE_ARM)
 
@@ -104,7 +104,7 @@ class TestOfflineTrajectory(unittest.TestCase):
                 pass
 
             # === 脚手架: 后置复位 ===
-            from apps.test_kuavo_5w_adapter._scaffold import adapter_teardown
+            from adapters.hardware.leju_wheeled.hardware_setup import adapter_teardown
             adapter_teardown(cls.hardware, need_arm=True, restore_mpc=True)
 
             del cls.hardware

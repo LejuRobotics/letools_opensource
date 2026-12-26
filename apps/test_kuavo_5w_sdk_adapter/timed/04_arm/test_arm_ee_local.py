@@ -20,7 +20,7 @@ logger = get_logger(__name__)
 import time
 from core.domain.enums import MPCControlMode
 from adapters.hardware.factory import HardwareFactory
-from apps.test_kuavo_5w_sdk_adapter._scaffold import factory_setup, factory_teardown
+from adapters.hardware.leju_wheeled.hardware_setup import factory_setup, factory_teardown
 
 
 # 位姿格式: [x, y, z, yaw, pitch, roll]（位置：米，角度：度）

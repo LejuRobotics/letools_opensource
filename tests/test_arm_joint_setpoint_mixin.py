@@ -25,7 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-MIXIN_PATH = REPO_ROOT / "adapters" / "hardware" / "leju_wheeled" / "mixins" / "arm_control_mixin.py"
+MIXIN_PATH = REPO_ROOT / "adapters" / "hardware" / "leju_wheeled" / "mixins" / "legacy" / "arm_control_mixin.py"
 MODULE_NAME = "arm_control_mixin_under_test"
 
 

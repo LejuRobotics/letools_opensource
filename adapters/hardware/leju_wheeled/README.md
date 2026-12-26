@@ -68,32 +68,47 @@ flowchart TB
 
 ## 2. 目录结构
 
-```
-leju_wheeled/
-├── README.md                          # 📖 本文档
-├── hardware.py                        # 主类 LejuWheeledArmHardware（仅 ~130 行，组装所有 Mixin）
-├── camera.py                          # 相机底层封装
-├── camera_adapter.py                  # 相机适配器（封装为统一接口）
-├── perception_adapter.py              # 感知适配器（AprilTag 等）
-├── mixins/                            # 🧩 所有功能 Mixin
-│   ├── __init__.py                    # 统一导出
-│   ├── lifecycle_mixin.py             # 初始化 / 关闭
-│   ├── base_control_mixin.py          # 底盘速度/位置控制（ROS 话题）
-│   ├── torso_mixin.py         # 躯干位姿 + 焦点切换
-│   ├── arm_control_mixin.py           # 单/双臂末端、关节、腿部
-│   ├── timed_command_mixin.py         # 时序指令 send_timed_*
-│   ├── force_control_mixin.py         # 末端期望力控制（ROS 话题，对齐 LBForceController）
-│   ├── advanced_planning_mixin.py     # Ruckig / 离线轨迹 / IK 可达性
-│   ├── mode_service_mixin.py          # MPC / 快速 / 手臂控制模式
-│   ├── end_effector_mixin.py          # 末端执行器（夹爪/灵巧手）
-│   ├── state_feedback_mixin.py        # 状态查询
-│   └── sdk_control_mixin.py           # Adapter 内部 SDK 调用 + control_head/arm_reset 等
-├── hardware copy.py                   # ⚠️ 历史备份，保留参考，**勿被自动导入**
-├── hardware.py.bak                    # ⚠️ 重构前完整备份（2025 年 Mixin 拆分时生成）
-└── __pycache__/                       # Python 缓存目录（可随时删除）
+轮式硬件主要文件按功能组织。新功能优先参照与正式接口对应的模块，旧案例专用实现集中在 `mixins/legacy/`。
+
+```text
+adapters/hardware/leju_wheeled/
+├── hardware.py                 # 组合轮式硬件类
+├── camera_adapter.py
+├── camera_topics.py
+├── perception_adapter.py
+├── detect_tag.py
+├── services/                   # ROS和SDK服务管理
+├── source_sdk_compat/
+├── tests/
+└── mixins/
+    ├── __init__.py             # 导出各能力类
+    ├── lifecycle_mixin.py
+    ├── arm_mixin.py
+    ├── head_mixin.py
+    ├── torso_mixin.py
+    ├── timedcmd_mixin.py
+    ├── mpc_mixin.py
+    ├── detect_tag_mixin.py
+    ├── chassis_mixin.py
+    ├── navigation_chassis_mixin.py
+    ├── jiateng/
+    ├── jibot/
+    ├── tests/
+    └── legacy/
+        ├── arm_control_mixin.py
+        ├── base_control_mixin.py
+        ├── dhpg_mixin.py
+        ├── end_effector_mixin.py
+        ├── force_control_mixin.py
+        ├── ik_service_mixin.py
+        ├── mode_service_mixin.py
+        ├── sdk_control_mixin.py
+        ├── state_feedback_mixin.py
+        ├── timed_command_mixin.py
+        └── torso_mixin.py
 ```
 
-> **关于备份文件**：`hardware copy.py` 和 `hardware.py.bak` 仅作历史参考，**不会被 Python 导入**（包内只 export `hardware.py` 中的 `LejuWheeledArmHardware`）。在确认新结构稳定后可以删除。
+通过 `LejuWheeledArmHardware` 调用方法的代码无需改动。直接导入旧实现时，模块路径随文件一起更新，例如 `from adapters.hardware.leju_wheeled.mixins.legacy.ik_service_mixin import IkServiceMixin`。
 
 ---
 
@@ -131,7 +146,8 @@ classDiagram
     class ArmControlMixin
     class TimedCommandMixin
     class ForceControlMixin
-    class AdvancedPlanningMixin
+    class LegacyTorsoMixin
+    class LegacyHardware
     class ModeServiceMixin
     class EndEffectorMixin
     class StateFeedbackMixin
@@ -152,7 +168,8 @@ classDiagram
     LejuWheeledArmHardware --|> ArmControlMixin
     LejuWheeledArmHardware --|> TimedCommandMixin
     LejuWheeledArmHardware --|> ForceControlMixin
-    LejuWheeledArmHardware --|> AdvancedPlanningMixin
+    TorsoMixin --|> LegacyTorsoMixin
+    IHardware --|> LegacyHardware
     LejuWheeledArmHardware --|> ModeServiceMixin
     LejuWheeledArmHardware --|> EndEffectorMixin
     LejuWheeledArmHardware --|> StateFeedbackMixin
@@ -166,24 +183,36 @@ classDiagram
 
 ```python
 class LejuWheeledArmHardware(
+    DhpgMixin,
     LifecycleMixin,
     BaseControlMixin,
     TorsoMixin,
+    MpcMixin,
     ArmControlMixin,
     TimedCommandMixin,
     ForceControlMixin,
-    AdvancedPlanningMixin,
     ModeServiceMixin,
     EndEffectorMixin,
     StateFeedbackMixin,
+    IkServiceMixin,
+    DetectTagMixin,
     SDKControlMixin,
-    IHardware,  # ⬅ 必须放在最后
+    HeadMixin,
+    ArmMixin,
+    TimedCmdMixin,
+    ChassisMixin,
+    JibotChassisMixin,
+    JiatengChassisMixin,
+    NavigationChassisMixin,
+    CartonVisionMixin,
+    IHardware,
 ):
+    ...
 ```
 
 **规则**：
 1. **所有 Mixin 在前**，`IHardware` 抽象类放在**最后**，确保 Mixin 中的具体实现优先于 `IHardware` 的抽象方法
-2. **Mixin 之间互相独立**，不应有直接继承关系（避免 MRO 复杂化）
+2. 不同能力由硬件类组合。`TorsoMixin` 继承同一功能下的 `LegacyTorsoMixin`，保留旧版躯干方法。
 3. **Mixin 之间允许调用对方方法**（通过 `self.xxx()`），因为最终都聚合到同一个对象上
 
 ### 3.4 共享状态规则
@@ -205,26 +234,27 @@ flowchart LR
 **禁止**：
 - ❌ Mixin 中**不应**定义 `__init__`（避免 MRO 调用混乱）
 - ❌ Mixin 中**不应**重新初始化主类的状态字段
-- ❌ Mixin 之间**不应**直接 `import` 对方（应通过 `self.xxx()` 互相调用）
+- ❌ 不同功能的 Mixin 之间**不应**直接 `import` 对方（应通过 `self.xxx()` 互相调用）
 
 ---
 
 ## 4. Mixin 职责矩阵
 
-| Mixin | 行数 | 主要方法 | 控制方式 | 依赖资源 |
-|-------|------|---------|---------|---------|
-| **LifecycleMixin** | 185 | `initialize()`, `shutdown()`, `_initialize_sdk_managers()` | — | rospy, StateManager, SDK 管理器 |
-| **BaseControlMixin** | 229 | `send_base_velocity()`, `send_base_pose()`, `publish_cmd_vel()`, `send_base_position()`, `send_world_position()` | ROS 话题 | `/cmd_vel`, `/cmd_pose`, `/cmd_pose_world` |
-| **TorsoMixin** | 182 | `send_torso_pose()`, `reset_torso_to_initial()`, `set_focus_ee()`, `set_focus_z()`, `send_torso_pose_impl()` | ROS 话题 + 服务 | `/cmd_lb_torso_pose`, `/mobile_manipulator_reset_torso` |
-| **ArmControlMixin** | 351 | `send_ee_pose()`, `send_both_ee_poses()`, `send_arm_joint_trajectory()`, `send_leg_joint_command()`, `send_two_arm_hand_pose()` | ROS 话题 | `/kuavo_arm_traj`, `/lb_leg_traj`, `/mm/two_arm_hand_pose_cmd` |
-| **TimedCommandMixin** | 314 | `send_timed_base_pose()`, `send_timed_torso_pose()`, `send_timed_leg_joint()`, `send_timed_left_arm_joint()`, `send_timed_right_arm_joint()`, `send_timed_multi_commands()` | ROS 服务 | `/mobile_manipulator_timed_single_cmd`, `/mobile_manipulator_timed_multi_cmd` |
-| **ForceControlMixin** | 325 | `set_ee_force()`, `set_ee_force_both()`, `clear_ee_force()`, `set_external_wrench()`, `clear_external_wrench()`, `enable_force_empty_detect()`, `set_contact_force_params()` | ROS 话题 + 服务 | `/desired_ee_force/{left,right}`, `/external_wrench/{left_hand,right_hand}`, `/enable_force_empty_detact`, `/set_contact_force_params` |
-| **AdvancedPlanningMixin** | 321 | `set_ruckig_planner_params()`, `set_offline_trajectory()`, `enable_offline_trajectory()`, `check_ik_accessibility()` | ROS 服务 | `/mobile_manipulator_set_ruckig_planner_params`, `/mobile_manipulator_timed_offline_traj`, `/mobile_manipulator_ik_accessibility_check` |
-| **ModeServiceMixin** | 144 | `set_mpc_mode()`, `enable_quick_mode()`, `set_arm_quick_mode()` | ROS 服务 | `/mobile_manipulator_mpc_control`, `/enable_lb_arm_quick_mode` |
-| **ArmMixin** | — | `set_arm_control_mode()`, `get_arm_control_mode()` | ROS 服务 | `ArmRosManager` |
-| **EndEffectorMixin** | 31 | `control_end_effector()` | Driver | `drivers.leju.end_effector.LejuEndEffector` |
-| **StateFeedbackMixin** | 71 | `get_reach_time()`, `get_mpc_observation()`, `get_mpc_control_mode()`, `get_body_acceleration()`, `get_joint_torque()`, `get_ee_poses()` | StateManager 缓存 | `adapters.hardware.leju_wheeled.services.state_manager.StateManager` |
-| **SDKControlMixin** | 393 | `send_base_velocity_sdk()`, `send_arm_joint_sdk()`, `control_head_sdk()`, `send_torso_pose_sdk()`, `send_leg_joint_sdk()`, `control_head()`, `arm_reset()` | Kuavo SDK | `adapters.hardware.leju_wheeled.services.sdk_manager.{TimedCmdManager, ArmSDKManager, LowLevelSDKManager}` |
+| Mixin | 主要方法 | 控制方式 | 依赖资源 |
+|-------|---------|---------|---------|
+| **LifecycleMixin** | `initialize()`, `shutdown()`, `_initialize_sdk_managers()` | — | rospy, StateManager, SDK 管理器 |
+| **BaseControlMixin** | `send_base_velocity()`, `send_base_pose()`, `publish_cmd_vel()`, `send_base_position()`, `send_world_position()` | ROS 话题 | `/cmd_vel`, `/cmd_pose`, `/cmd_pose_world` |
+| **TorsoMixin** | `set_torso_pose()`, `get_torso_pose()`, `reset_torso()`, `set_focus_ee()`, `set_focus_z()` | ROS 话题与服务 | `/mobile_manipulator_focus_ee`, `/mobile_manipulator_focus_z` |
+| **LegacyTorsoMixin** | `send_torso_pose()`, `reset_torso_to_initial()`, `get_torso_initial_pose()`, `send_torso_pose_impl()` | ROS 话题与服务 | `/cmd_lb_torso_pose`, `/mobile_manipulator_reset_torso` |
+| **ArmControlMixin** | `send_ee_pose()`, `send_both_ee_poses()`, `send_arm_joint_trajectory()`, `send_leg_joint_command()`, `send_two_arm_hand_pose()` | ROS 话题 | `/kuavo_arm_traj`, `/lb_leg_traj`, `/mm/two_arm_hand_pose_cmd` |
+| **TimedCommandMixin** | `send_timed_base_pose()`, `send_timed_torso_pose()`, `send_timed_leg_joint()`, `send_timed_left_arm_joint()`, `send_timed_right_arm_joint()`, `send_timed_multi_commands()` | ROS 服务 | `/mobile_manipulator_timed_single_cmd`, `/mobile_manipulator_timed_multi_cmd` |
+| **ForceControlMixin** | `set_ee_force()`, `set_ee_force_both()`, `clear_ee_force()`, `set_external_wrench()`, `clear_external_wrench()`, `enable_force_empty_detect()`, `set_contact_force_params()` | ROS 话题 + 服务 | `/desired_ee_force/{left,right}`, `/external_wrench/{left_hand,right_hand}`, `/enable_force_empty_detact`, `/set_contact_force_params` |
+| **TimedCommandMixin** | `set_ruckig_planner_params()`, `set_offline_trajectory()`, `enable_offline_trajectory()`, `check_ik_accessibility()` | ROS 服务 | `/mobile_manipulator_set_ruckig_planner_params`, `/mobile_manipulator_timed_offline_traj`, `/mobile_manipulator_ik_accessibility_check` |
+| **ModeServiceMixin** | `set_mpc_mode()`, `enable_quick_mode()`, `set_arm_quick_mode()` | ROS 服务 | `/mobile_manipulator_mpc_control`, `/enable_lb_arm_quick_mode` |
+| **ArmMixin** | `set_arm_control_mode()`, `get_arm_control_mode()` | ROS 服务 | `ArmRosManager` |
+| **EndEffectorMixin** | `control_end_effector()` | Driver | `drivers.leju.end_effector.LejuEndEffector` |
+| **StateFeedbackMixin** | `get_reach_time()`, `get_mpc_observation()`, `get_mpc_control_mode()`, `get_body_acceleration()`, `get_joint_torque()`, `get_ee_poses()` | StateManager 缓存 | `adapters.hardware.leju_wheeled.services.state_manager.StateManager` |
+| **SDKControlMixin** | `send_base_velocity_sdk()`, `send_arm_joint_sdk()`, `control_head_sdk()`, `send_torso_pose_sdk()`, `send_leg_joint_sdk()`, `control_head()`, `arm_reset()` | Kuavo SDK | `adapters.hardware.leju_wheeled.services.sdk_manager.{TimedCmdManager, ArmSDKManager, LowLevelSDKManager}` |
 
 ### 4.1 Mixin 详细说明
 
@@ -502,7 +532,7 @@ hw.shutdown()
 | `/cmd_vel` | `geometry_msgs/Twist` | 底盘速度（需持续发布） | BaseControlMixin |
 | `/cmd_pose` | `geometry_msgs/Twist` | 底盘位置（本体系） | BaseControlMixin |
 | `/cmd_pose_world` | `geometry_msgs/Twist` | 底盘位置（世界系） | BaseControlMixin |
-| `/cmd_lb_torso_pose` | `geometry_msgs/Twist` | 躯干位姿 | TorsoMixin |
+| `/cmd_lb_torso_pose` | `geometry_msgs/Twist` | 躯干位姿 | LegacyTorsoMixin |
 | `/mobile_manipulator_focus_ee` | `std_msgs/Bool` | 焦点切换（末端） | TorsoMixin |
 | `/mobile_manipulator_focus_z` | `std_msgs/Bool` | 焦点切换（Z 轴） | TorsoMixin |
 | `/kuavo_arm_traj` | `sensor_msgs/JointState` | 手臂关节轨迹 | ArmControlMixin |
@@ -519,7 +549,7 @@ hw.shutdown()
 | Topic | 消息类型 | 用途 | 所属 Mixin |
 |-------|---------|------|-----------|
 | `/lb_cmd_pose_reach_time` | `std_msgs/Float32` | 底盘到达时间反馈 | BaseControlMixin |
-| `/lb_torso_pose_reach_time` | `std_msgs/Float32` | 躯干到达时间反馈 | TorsoMixin |
+| `/lb_torso_pose_reach_time` | `std_msgs/Float32` | 躯干到达时间反馈 | LegacyTorsoMixin |
 | `/lb_arm_joint_reach_time/left` | `std_msgs/Float32` | 手臂到达时间反馈 | ArmControlMixin |
 | `/lb_leg_joint_reach_time` | `std_msgs/Float32` | 腿部到达时间反馈 | ArmControlMixin |
 
@@ -527,13 +557,13 @@ hw.shutdown()
 
 | Service | 类型 | 用途 | 所属 Mixin |
 |---------|------|------|-----------|
-| `/mobile_manipulator_reset_torso` | `std_srvs/SetBool` | 躯干归位 | TorsoMixin |
+| `/mobile_manipulator_reset_torso` | `std_srvs/SetBool` | 躯干归位 | LegacyTorsoMixin |
 | `/mobile_manipulator_timed_single_cmd` | `kuavo_msgs/lbTimedPosCmd` | 单条时序指令 | TimedCommandMixin |
 | `/mobile_manipulator_timed_multi_cmd` | `kuavo_msgs/lbMultiTimedPosCmd` | 多条时序指令 | TimedCommandMixin |
-| `/mobile_manipulator_set_ruckig_planner_params` | `kuavo_msgs/setRuckigPlannerParams` | Ruckig 参数设置 | AdvancedPlanningMixin |
-| `/mobile_manipulator_timed_offline_traj` | `kuavo_msgs/lbMultiTimedOfflineTraj` | 离线轨迹 | AdvancedPlanningMixin |
-| `/mobile_manipulator_timed_offline_traj_enable` | `std_srvs/SetBool` | 启用/禁用离线轨迹 | AdvancedPlanningMixin |
-| `/mobile_manipulator_ik_accessibility_check` | `kuavo_msgs/accessIkSolve` | IK 可达性检查 | AdvancedPlanningMixin |
+| `/mobile_manipulator_set_ruckig_planner_params` | `kuavo_msgs/setRuckigPlannerParams` | Ruckig 参数设置 | TimedCommandMixin |
+| `/mobile_manipulator_timed_offline_traj` | `kuavo_msgs/lbMultiTimedOfflineTraj` | 离线轨迹 | TimedCommandMixin |
+| `/mobile_manipulator_timed_offline_traj_enable` | `std_srvs/SetBool` | 启用/禁用离线轨迹 | TimedCommandMixin |
+| `/mobile_manipulator_ik_accessibility_check` | `kuavo_msgs/accessIkSolve` | IK 可达性检查 | TimedCommandMixin |
 | `/mobile_manipulator_mpc_control` | `kuavo_msgs/changeTorsoCtrlMode` | MPC 模式切换 | ModeServiceMixin |
 | `/enable_lb_arm_quick_mode` | `kuavo_msgs/changeLbQuickModeSrv` | 快速模式切换 | ModeServiceMixin |
 | `/wheel_arm_change_arm_ctrl_mode` | `kuavo_msgs/changeArmCtrlMode` | 手臂控制模式切换 | ArmRosManager |
@@ -570,7 +600,7 @@ flowchart TD
 
 直接在对应 Mixin 文件中添加新方法即可：
 
-```python LeTools/adapters/hardware/leju_wheeled/mixins/base_control_mixin.py
+```python LeTools/adapters/hardware/leju_wheeled/mixins/legacy/base_control_mixin.py
 class BaseControlMixin:
     # ... existing methods ...
 
@@ -710,7 +740,6 @@ hw.set_mpc_mode_sdk('NoControl') # 关闭控制
 
 ### 🟢 一般注意事项
 
-- **`hardware copy.py` 和 `hardware.py.bak`** 不要被自动导入，包内只 export `hardware.py`
 - **`__pycache__/`** 出现旧版缓存导致行为异常时，删除它即可
 - **末端执行器**：`control_end_effector()` 内部根据 `cmd` 类型自动选择夹爪还是灵巧手
 
@@ -735,7 +764,7 @@ grep 'TRACE:abc12345' log/LeTools_[0-9]*.log
 
 日志格式（文件）：
 ```
-[2025-01-15 10:30:45] [TRACE:abc12345] [INFO] [adapters/hardware/leju_wheeled/mixins/base_control_mixin.py:42] 发送底盘速度指令: vx=0.2
+[2025-01-15 10:30:45] [TRACE:abc12345] [INFO] [adapters/hardware/leju_wheeled/mixins/legacy/base_control_mixin.py:42] 发送底盘速度指令: vx=0.2
 ```
 
 ### 12.2 单独测试某个 Mixin
@@ -766,7 +795,7 @@ def test_send_base_velocity(hw):
 ```python
 from unittest.mock import patch, MagicMock
 
-@patch('adapters.hardware.leju_wheeled.mixins.base_control_mixin.rospy')
+@patch('adapters.hardware.leju_wheeled.mixins.legacy.base_control_mixin.rospy')
 def test_publish_cmd_vel(mock_rospy):
     mock_rospy.Publisher.return_value = MagicMock()
     # ... 测试逻辑 ...
@@ -788,12 +817,12 @@ rostopic hz /cmd_vel
 rosservice call /mobile_manipulator_mpc_control "control_mode: 1"
 ```
 
-### 12.5 验证拆分后的等价性
+### 12.5 检查旧接口导入和继承关系
 
-如果对重构后的行为有疑虑，可以对比 `hardware.py.bak` 中的原始实现：
+在仓库根目录运行以下离线测试，核对旧模块的导入、轮式硬件类的方法绑定和接口声明。
 
 ```bash
-diff <(grep -E '^\s*def ' hardware.py.bak) <(cat mixins/*.py | grep -E '^\s*def ')
+python3 -m pytest -q tests/automated/adapters/test_legacy_mixin_imports.py
 ```
 
 ---
@@ -839,7 +868,6 @@ diff <(grep -E '^\s*def ' hardware.py.bak) <(cat mixins/*.py | grep -E '^\s*def 
 ## 14. 已知限制
 
 - **`send_base_pose` 是阻塞调用**：会等待运动完成（可能数秒）。如需非阻塞，使用 `send_timed_base_pose()`
-- **`hardware copy.py`** 保留作为历史参考，但**不会被包导入**
 - **SDK 管理器可选**：若初始化失败，所有 `_sdk` 方法将返回 `Result.fail`，但不影响 ROS 模式工作
 - **手臂归位需要空间**：`arm_reset()` 过程中手臂会自由运动，确保周围 1m 内无障碍物
 
@@ -848,7 +876,7 @@ diff <(grep -E '^\s*def ' hardware.py.bak) <(cat mixins/*.py | grep -E '^\s*def 
 ## 📮 联系与维护
 
 - 模块维护者：硬件适配团队
-- 接口定义：`core/interfaces/i_hardware.py`
+- 接口定义见 `core/interfaces/i_hardware.py`，旧接口声明见 `core/interfaces/legacy/hardware.py`。
 - 上层调用示例：`apps/test_kuavo_5w_app/`
 - 相关文档：
   - SDK 管理器：`adapters/hardware/leju_wheeled/services/sdk_manager/`

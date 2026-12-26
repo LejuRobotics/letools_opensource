@@ -23,7 +23,7 @@ logger = get_logger(__name__)
 import time
 from core.domain.enums import MPCControlMode
 from adapters.hardware.factory import HardwareFactory
-from apps.test_kuavo_5w_sdk_adapter._scaffold import factory_setup, factory_teardown
+from adapters.hardware.leju_wheeled.hardware_setup import factory_setup, factory_teardown
 
 
 # 一个十分安全的初始躯干4D位姿(x, z, yaw, pitch)，单位：m、rad

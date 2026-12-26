@@ -27,7 +27,7 @@ sys.path.insert(0, project_root)
 
 from adapters.hardware.factory import HardwareFactory
 from core.domain.enums import ArmSide, MPCControlMode
-from apps.test_kuavo_5w_adapter._scaffold import adapter_setup, adapter_teardown
+from adapters.hardware.leju_wheeled.hardware_setup import adapter_setup, adapter_teardown
 
 
 def test_left_hand_force(hardware):

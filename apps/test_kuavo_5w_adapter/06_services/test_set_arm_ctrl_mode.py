@@ -58,7 +58,7 @@ class TestSetArmCtrlMode(unittest.TestCase):
         print("✅ 硬件初始化成功")
 
         # === 脚手架: 前置设置 ===
-        from apps.test_kuavo_5w_adapter._scaffold import adapter_setup
+        from adapters.hardware.leju_wheeled.hardware_setup import adapter_setup
         adapter_setup(cls.hardware, need_arm=False, need_torso_reset=True)
 
         print("\n💡 提示: 手臂控制模式服务使用 /wheel_arm_change_arm_ctrl_mode")
@@ -76,7 +76,7 @@ class TestSetArmCtrlMode(unittest.TestCase):
 
         if hasattr(cls, 'hardware'):
             # === 脚手架: 后置复位 ===
-            from apps.test_kuavo_5w_adapter._scaffold import adapter_teardown
+            from adapters.hardware.leju_wheeled.hardware_setup import adapter_teardown
             adapter_teardown(cls.hardware, need_arm=False)
 
             result = cls.hardware.shutdown()

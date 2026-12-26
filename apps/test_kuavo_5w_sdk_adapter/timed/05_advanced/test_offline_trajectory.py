@@ -84,7 +84,7 @@ def main():
     })
     try:
         hardware.initialize()
-        from apps.test_kuavo_5w_sdk_adapter._scaffold import factory_setup, factory_teardown
+        from adapters.hardware.leju_wheeled.hardware_setup import factory_setup, factory_teardown
         factory_setup(hardware, need_arm_reset=True)
         test_set_trajectory(hardware)
         test_enable(hardware)

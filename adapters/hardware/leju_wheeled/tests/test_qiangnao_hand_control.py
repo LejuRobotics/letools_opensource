@@ -19,7 +19,7 @@ from core.domain.end_effector import (
     SG100HandCommand,
 )
 from core.domain.result import Result
-from adapters.hardware.leju_wheeled.mixins.end_effector_mixin import EndEffectorMixin
+from adapters.hardware.leju_wheeled.mixins.legacy.end_effector_mixin import EndEffectorMixin
 from drivers.leju.end_effector import LejuEndEffector
 from orchestration.nodes.qiangnao_hand_control import QiangnaoHandControl
 

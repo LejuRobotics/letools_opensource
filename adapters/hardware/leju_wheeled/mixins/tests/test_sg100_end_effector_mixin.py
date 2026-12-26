@@ -13,7 +13,7 @@ from core.domain.end_effector import (
 )
 from core.domain.enums import ArmSide
 from core.domain.result import Result
-from adapters.hardware.leju_wheeled.mixins.end_effector_mixin import EndEffectorMixin
+from adapters.hardware.leju_wheeled.mixins.legacy.end_effector_mixin import EndEffectorMixin
 
 
 @pytest.mark.unit

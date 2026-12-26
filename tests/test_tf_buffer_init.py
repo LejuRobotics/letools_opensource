@@ -9,7 +9,7 @@ from pathlib import Path
 from types import ModuleType
 
 _MODULE_PATH = (Path(__file__).resolve().parents[1] / "adapters" / "hardware" /
-                "leju_wheeled" / "mixins" / "ik_service_mixin.py")
+                "leju_wheeled" / "mixins" / "legacy" / "ik_service_mixin.py")
 _SPEC = importlib.util.spec_from_file_location("ik_service_mixin_under_test", _MODULE_PATH)
 _MODULE = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_MODULE)
