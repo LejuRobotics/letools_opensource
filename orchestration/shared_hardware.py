@@ -15,7 +15,7 @@ _config_override = None
 def set_hardware_config(config: dict):
     """在首次 get_shared_hardware() 前设置配置覆盖（如 skip 选项）。
 
-    必须在硬件初始化前调用，否则不生效。
+    必须在硬件初始化前调用。ROS 1 轮式底盘品牌以 config/ 下的配置为准。
     """
     global _config_override
     with _lock:
@@ -34,7 +34,16 @@ def get_shared_hardware():
 
             config = get_hardware_factory_config()
             if _config_override:
+                # 测试入口可能传入完整的本机配置，允许同值，禁止场景切换品牌。
+                configured = config.get("chassis_brand")
                 config.update(_config_override)
+                requested = config.get("chassis_brand")
+                if config.get("robot_type") == "leju_wheeled" and requested != configured:
+                    raise ValueError(
+                        f"硬件配置中的 chassis_brand={requested!r} 与本机配置 "
+                        f"{configured!r} 冲突。请移除硬件配置中的 chassis_brand，"
+                        "在 config/robot_config.yaml 中设置底盘品牌。"
+                    )
 
             candidate = HardwareFactory.create_hardware(config=config)
             if hasattr(candidate, "initialize"):

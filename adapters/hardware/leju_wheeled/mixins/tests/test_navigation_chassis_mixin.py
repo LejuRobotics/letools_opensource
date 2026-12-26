@@ -15,7 +15,7 @@ from adapters.hardware.leju_wheeled.mixins.navigation_chassis_mixin import (
 
 class _RoutingHardware(NavigationChassisMixin):
     def __init__(self, backend):
-        self.config = {"navigation_chassis_backend": backend}
+        self.config = {"chassis_brand": backend}
         self.base_move_relative_jiateng = MagicMock(
             return_value=Result.ok(data={"task_id": "jt-1"})
         )
@@ -25,7 +25,7 @@ class _RoutingHardware(NavigationChassisMixin):
 
 
 def test_jiateng_backend_is_selected_from_hardware_config():
-    hardware = _RoutingHardware("jiateng")
+    hardware = _RoutingHardware("jaten")
     result = hardware.move_chassis_relative(0.1, 0.0, 0.2)
     assert result.success
     assert result.data["task_id"] == "jt-1"
@@ -48,10 +48,11 @@ def test_jibot_backend_is_selected_from_hardware_config():
 
 
 def test_missing_backend_returns_clear_failure():
-    hardware = _RoutingHardware("")
+    hardware = _RoutingHardware("jibot")
+    hardware.config.clear()
     result = hardware.move_chassis_relative(0.1, 0.0, 0.0)
     assert not result.success
-    assert "navigation_chassis_backend" in result.message
+    assert "chassis_brand" in result.message
     hardware.base_move_relative_jiateng.assert_not_called()
     hardware.base_move_relative_jibot.assert_not_called()
 

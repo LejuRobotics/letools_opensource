@@ -2,7 +2,8 @@
 # 消费方：HardwareFactory、shared_hardware、编排/技能注入
 
 robot_type: leju_wheeled
-navigation_chassis_backend: jibot
+# 项目默认值。部署时只在 config/robot_config.yaml 设置本机品牌。
+chassis_brand: jibot
 
 backend:
   base_velocity: ros

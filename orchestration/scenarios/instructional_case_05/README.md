@@ -77,7 +77,7 @@ case03 与 case04 的 `motion_duration_sec`、头部同名参数彼此独立，�
 
 以下命令均在 LeTools 根目录执行。
 
-本场景沿用 case04 的 `ChassisNavigationMove`。在 `config/app_config.yaml` 或 `--hardware-config` 中设置 `navigation_chassis_backend`，嘉腾填 `jiateng`，玖物填 `jibot`。
+本场景沿用 case04 的 `ChassisNavigationMove`。在本机 `config/robot_config.yaml` 中设置 `chassis_brand`，嘉腾填 `jaten`，玖物填 `jibot`。
 
 ### 1. 离线检查（不运动）
 

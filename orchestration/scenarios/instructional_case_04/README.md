@@ -81,7 +81,7 @@ TimedMultiCommand
 
 ## 运行与验收
 
-本场景使用 `ChassisNavigationMove`。在 `config/app_config.yaml` 或 `--hardware-config` 中设置 `navigation_chassis_backend`，嘉腾填 `jiateng`，玖物填 `jibot`。
+本场景使用 `ChassisNavigationMove`。在本机 `config/robot_config.yaml` 中设置 `chassis_brand`，嘉腾填 `jaten`，玖物填 `jibot`。
 
 ```bash
 python3 apps/test_upper_init/run_behavior_tree_json.py \

@@ -24,22 +24,11 @@ def load_app_config(reload: bool = False) -> Dict[str, Any]:
 
 
 def get_chassis_brand(config: Mapping[str, Any]) -> str:
-    """获取 ROS 1 底盘品牌，兼容历史的后端配置键。"""
-    if "chassis_brand" in config:
-        brand = config["chassis_brand"]
-        if isinstance(brand, str) and brand in ("jaten", "jibot"):
-            return brand
+    """读取轮式导航和 ROS 1 底盘管理器共用的品牌配置。"""
+    brand = config.get("chassis_brand")
+    if brand not in ("jaten", "jibot"):
         raise ValueError(f"chassis_brand 仅支持 jaten 和 jibot，当前值为 {brand!r}")
-
-    backend = str(config.get("navigation_chassis_backend", "")).strip().lower()
-    if backend == "jiateng":
-        return "jaten"
-    if backend in ("jaten", "jibot"):
-        return backend
-    raise ValueError(
-        "请配置 chassis_brand 为 jaten 或 jibot，"
-        f"当前 navigation_chassis_backend 为 {backend!r}"
-    )
+    return brand
 
 
 def get_hardware_factory_config() -> Dict[str, Any]:

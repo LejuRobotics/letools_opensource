@@ -18,5 +18,5 @@
 ros_version: 1
 
 # ROS 1 底盘品牌：jaten = 嘉腾，jibot = 玖物。
-# 省略时沿用 app_config.yaml 或场景中的 navigation_chassis_backend。
+# 省略时沿用 app_config.yaml 的默认品牌。更换底盘只改本机此项，场景配置中请省略该字段。
 chassis_brand: jibot
