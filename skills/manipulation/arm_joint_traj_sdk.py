@@ -84,6 +84,8 @@ class ArmJointTrajSdkSkill(SkillBase):
                     "arm_joint_traj_sdk expects 14 joint angles per point, "
                     f"got {len(point)} at index {idx}"
                 )
+        if len(params.joint_traj) < 2:
+            return Result.fail("双臂关节轨迹至少需要两个关键点")
         self.params = params
         self._done = False
         return Result.ok()
