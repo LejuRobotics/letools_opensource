@@ -549,7 +549,6 @@ class PalletDetectionNode:
         self.pallet_record_epoch_topic = str(rospy.get_param(
             '~pallet_record_epoch_topic',
             '/pallet_servo_v2/pallet_record_epoch') or '').strip()
-        self._last_record_epoch = None
         self.pallet_record_epoch_sub = None
         if self.pallet_record_epoch_topic:
             try:
@@ -809,9 +808,7 @@ class PalletDetectionNode:
             epoch = int(msg.data)
         except (TypeError, ValueError):
             return
-        if epoch == self._last_record_epoch:
-            return
-        self._last_record_epoch = epoch
+        # 行为树重启后 epoch 会从 1 重新计数，常驻检测器每次收到通知都要重读。
         self._apply_pallet_record()
         # 记录有无只决定 D/法向从哪里来；不再有逐帧 D 校验。
         # 这里必须跟着 `_apply_pallet_record()` 的整条替换一起刷新。
