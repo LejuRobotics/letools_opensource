@@ -13,7 +13,7 @@ set_hardware_config() 在节点首次取硬件前覆盖配置（skip_*/whitelist
 使用方式::
 
     from apps.test_kuavo_5w_orchestration._scaffold import run_node
-    from orchestration.nodes.wait_seconds import WaitSeconds
+    from orchestration.nodes.control.wait_seconds import WaitSeconds
 
     node = WaitSeconds("t_wait", "等待", "ns", {"duration_sec": 0.5})
     run_node(node)  # initialise → 循环 update → SUCCESS/FAILURE

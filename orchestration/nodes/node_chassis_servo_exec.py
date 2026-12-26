@@ -97,7 +97,7 @@ from core.domain.servo_types import ServoCommand
 from orchestration.nodes.base_node import BaseAction
 from orchestration.shared_hardware import get_shared_hardware
 from orchestration.utils.manifest_decorators import define_manifest
-from skills.atomic.refactored_sdk.chassis_servo_exec import (
+from skills.legacy.motion.chassis_servo_exec import (
     ChassisServoExecParams, ChassisServoExecSkill)
 
 logger = get_logger(__name__)

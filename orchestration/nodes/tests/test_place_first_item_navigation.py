@@ -9,7 +9,7 @@ import pytest
 from py_trees.common import Access, Status
 
 from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
-from orchestration.nodes.run_check import RunCheck
+from orchestration.nodes.control.run_check import RunCheck
 
 
 SCENARIO = Path(__file__).resolve().parents[2] / "scenarios/zhaofeng_feeding_internal"

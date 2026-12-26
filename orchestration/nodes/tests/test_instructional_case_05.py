@@ -20,7 +20,7 @@ import orchestration.nodes.chassis_navigation_move as chassis
 import orchestration.nodes.set_head_pose as head
 import orchestration.nodes.timed_multi_command as multi
 import orchestration.nodes.timed_torso_pose as torso
-import orchestration.nodes.wait_seconds as wait
+import orchestration.nodes.control.wait_seconds as wait
 from skills import skill_base
 
 pytestmark = pytest.mark.unit

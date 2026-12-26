@@ -1,6 +1,6 @@
 """气泵485控制节点测试（编排层）
 
-被测对象: orchestration.nodes.vacuum_485_move.Vacuum485Move
+被测对象: orchestration.nodes.legacy.manipulation.vacuum_485_move.Vacuum485Move
 节点生命周期: initialise() → 循环 update() → SUCCESS/FAILURE
 底层路径: 节点 get_shared_hardware() → Vacuum485Skill → hardware（adapters.vacuum_485 模块函数）
          → ROS Trigger 服务（无 SDK 管理器）→ whitelist=[]
@@ -19,7 +19,7 @@ sys.path.insert(0, str(project_root))
 from core.common.logger import init_logging, get_logger
 init_logging()
 
-from orchestration.nodes.vacuum_485_move import Vacuum485Move
+from orchestration.nodes.legacy.manipulation.vacuum_485_move import Vacuum485Move
 from apps.test_kuavo_5w_orchestration._scaffold import (
     set_hardware_config, node_setup, node_teardown, run_node)
 

@@ -40,7 +40,7 @@ from core.domain.servo_types import (
     ServoCommand, is_observation_like, observation_field)
 from orchestration.nodes.base_node import BaseAction
 from orchestration.utils.manifest_decorators import define_manifest
-from skills.atomic.refactored_sdk.chassis_servo_calc import (
+from skills.legacy.motion.chassis_servo_calc import (
     ChassisServoCalcParams, ChassisServoCalcSkill)
 
 logger = get_logger(__name__)

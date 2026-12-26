@@ -1,6 +1,6 @@
 """到达检查测试（技能层）
 
-被测对象: skills.atomic.refactored_sdk.check_arrived_jibot.CheckArrivedJibotSkill
+被测对象: skills.legacy.state.check_arrived_jibot.CheckArrivedJibotSkill
 技能生命周期: initialize(CheckArrivedJibotParams) → execute() → is_finished()
 底层路径: SkillBase → on_execute → hardware.check_arrived_jibot(task_id, blocking, timeout)
          → jibot/chassis_mixin（ROS 服务 /move_base/*，无 SDK 管理器）→ whitelist=[]
@@ -19,7 +19,7 @@ sys.path.insert(0, str(project_root))
 from core.common.logger import init_logging, get_logger
 init_logging()
 
-from skills.atomic.refactored_sdk.check_arrived_jibot import (
+from skills.legacy.state.check_arrived_jibot import (
     CheckArrivedJibotParams, CheckArrivedJibotSkill)
 from apps.test_kuavo_5w_skills._scaffold import (
     build_hardware, skill_setup, skill_teardown, run_skill)

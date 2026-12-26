@@ -10,8 +10,8 @@ import pytest
 from core.domain.dhpg import DhpgClawState, DhpgGripState, DhpgState
 from core.domain.result import Result
 from core.interfaces.i_hardware import IHardware
-from skills.manipulation.get_dhpg_state import GetDhpgStateParams, GetDhpgStateSkill
-from skills.manipulation.set_dhpg_pos import SetDhpgPosParams, SetDhpgPosSkill
+from skills.legacy.manipulation.get_dhpg_state import GetDhpgStateParams, GetDhpgStateSkill
+from skills.legacy.manipulation.set_dhpg_pos import SetDhpgPosParams, SetDhpgPosSkill
 
 
 # Load the manager without importing the wheel hardware package and ROS.
@@ -124,7 +124,7 @@ def test_set_dhpg_pos_rejects_invalid_parameters_without_sending(field, value):
 def test_set_dhpg_pos_node_reads_nested_targets_and_sends_once(monkeypatch, dry_run):
     from py_trees.blackboard import Client
     from py_trees.common import Access, Status
-    from orchestration.nodes import set_dhpg_pos
+    from orchestration.nodes.legacy.manipulation import set_dhpg_pos
 
     board = Client(name="test_dhpg_node")
     key = "test_dhpg_node_positions"
@@ -153,7 +153,7 @@ def test_set_dhpg_pos_node_reads_nested_targets_and_sends_once(monkeypatch, dry_
 
 def test_set_dhpg_pos_node_reports_publish_failure(monkeypatch):
     from py_trees.common import Status
-    from orchestration.nodes import set_dhpg_pos
+    from orchestration.nodes.legacy.manipulation import set_dhpg_pos
 
     hardware = Mock(spec=IHardware)
     hardware.set_dhpg_pos.return_value = Result.fail("no subscriber")
@@ -282,7 +282,7 @@ def test_get_dhpg_state_skill_reads_once(dhpg_state):
 
 def test_get_dhpg_state_node_writes_and_clears_blackboard(monkeypatch, dhpg_state):
     from py_trees.common import Status
-    from orchestration.nodes import get_dhpg_state
+    from orchestration.nodes.legacy.manipulation import get_dhpg_state
 
     hardware = Mock(spec=IHardware)
     hardware.get_dhpg_state.side_effect = [dhpg_state, None]

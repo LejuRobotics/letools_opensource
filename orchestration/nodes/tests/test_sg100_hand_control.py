@@ -14,7 +14,7 @@ from core.domain.end_effector import (
 )
 from core.domain.enums import ArmSide
 from core.domain.result import Result
-from orchestration.nodes.sg100_hand_control import SG100HandControl
+from orchestration.nodes.legacy.manipulation.sg100_hand_control import SG100HandControl
 
 pytestmark = pytest.mark.unit
 
@@ -346,7 +346,7 @@ def test_dispatch_left_position_command():
     mock_hw = MagicMock()
     mock_hw.control_end_effector.return_value = Result.ok()
     with patch(
-        "orchestration.nodes.sg100_hand_control.get_shared_hardware",
+        "orchestration.nodes.legacy.manipulation.sg100_hand_control.get_shared_hardware",
         return_value=mock_hw,
     ):
         node = _make_node({"command": [positions, "left"]})
@@ -374,7 +374,7 @@ def test_dispatch_right_impedance_command():
         "torque_ff": [0.0] * SG100_JOINT_COUNT,
     }
     with patch(
-        "orchestration.nodes.sg100_hand_control.get_shared_hardware",
+        "orchestration.nodes.legacy.manipulation.sg100_hand_control.get_shared_hardware",
         return_value=mock_hw,
     ):
         node = _make_node({"command": command})
@@ -392,7 +392,7 @@ def test_hardware_failure_returns_failure_status():
     mock_hw = MagicMock()
     mock_hw.control_end_effector.return_value = Result.fail("timeout")
     with patch(
-        "orchestration.nodes.sg100_hand_control.get_shared_hardware",
+        "orchestration.nodes.legacy.manipulation.sg100_hand_control.get_shared_hardware",
         return_value=mock_hw,
     ):
         node = _make_node({"command": [positions, "left"]})
@@ -408,7 +408,7 @@ def test_active_arm_board_key_overrides_side():
     mock_hw.control_end_effector.return_value = Result.ok()
     import py_trees
     with patch(
-        "orchestration.nodes.sg100_hand_control.get_shared_hardware",
+        "orchestration.nodes.legacy.manipulation.sg100_hand_control.get_shared_hardware",
         return_value=mock_hw,
     ):
         node = _make_node(

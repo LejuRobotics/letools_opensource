@@ -3,7 +3,7 @@
 import py_trees
 from py_trees.common import Access, Status
 
-from orchestration.nodes.for_each import ForEach
+from orchestration.nodes.control.for_each import ForEach
 
 
 class RecordCurrent(py_trees.behaviour.Behaviour):

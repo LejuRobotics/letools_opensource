@@ -4,7 +4,7 @@ import py_trees
 from py_trees.common import Access, Status
 import pytest
 
-from orchestration.nodes.repeat_until import RepeatUntil
+from orchestration.nodes.control.repeat_until import RepeatUntil
 
 
 class _FinishOnSecondTick(py_trees.behaviour.Behaviour):

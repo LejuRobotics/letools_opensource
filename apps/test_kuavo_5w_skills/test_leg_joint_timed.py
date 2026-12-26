@@ -1,6 +1,6 @@
 """下肢关节控制测试（技能层，TimedCmd 路径）
 
-被测对象: skills.atomic.refactored_sdk.leg_joint_timed.LegJointTimedSkill
+被测对象: skills.legacy.motion.leg_joint_timed.LegJointTimedSkill
 技能生命周期: initialize(LegJointTimedParams) → execute() → is_finished()
 底层路径: SkillBase → on_execute → hardware.send_leg_joint_timed(joint_angles, desire_time)
          → TimedCmdManager（planner_index=3，服务端 Ruckig 时间同步规划）
@@ -23,7 +23,7 @@ sys.path.insert(0, str(project_root))
 from core.common.logger import init_logging, get_logger
 init_logging()
 
-from skills.atomic.refactored_sdk.leg_joint_timed import (
+from skills.legacy.motion.leg_joint_timed import (
     LegJointTimedParams,
     LegJointTimedSkill,
 )

@@ -344,13 +344,14 @@ LeTools
 
 | 路径                                                      | 作用                                                                    |
 | ------------------------------------------------------- | --------------------------------------------------------------------- |
+| `skills/legacy/` | 现有案例使用的旧技能。新技能按功能放入对应领域目录。 |
 | `skills/skill_base.py`                             | 技能基类，提供 `initialize -> execute -> is_finished -> cancel` 生命周期、超时和异常处理 |
 | `skills/state/` | 状态反馈、模式读写、IK/FK 和到达检查 |
 | `skills/utility/` | 等待等编排辅助技能 |
-| `skills/motion/base_pose_local.py`       | 底盘本体系相对位姿                                                             |
+| `skills/legacy/motion/base_pose_local.py`       | 底盘本体系相对位姿                                                             |
 | `skills/motion/head_control_sdk.py`      | 头部控制                                                                  |
 | `skills/manipulation/arm_joint_traj_sdk.py`    | 双臂 14 关节轨迹                                                            |
-| `skills/manipulation/arm_reset_sdk.py`         | 手臂复位                                                                  |
+| `skills/legacy/manipulation/arm_reset_sdk.py`         | 手臂复位                                                                  |
 | `skills/motion/leg_joint_sdk.py`         | 腿部关节控制                                                                |
 | `skills/motion/reset_torso.py`           | 躯干复位                                                                  |
 | `skills/utility/wait_seconds.py`          | 等待指定秒数                                                                |
@@ -372,8 +373,8 @@ LeTools
 | `orchestration/engine/py_trees_compat.py`                  | 兼容不同 pytrees 版本差异                                                 |
 | `orchestration/nodes/base_node.py`                         | 行为节点基类，保存 label、params、blackboard 等                               |
 | `orchestration/nodes/*_sdk_move.py`                        | 新版 SDK 原子节点，通常一个节点对应一个技能                        |
-| `orchestration/nodes/async_decorator.py`                   | 异步装饰器，让节点可在线程中执行，配合 Parallel 做真实并行                                |
-| `orchestration/nodes/wait_seconds.py`, `wait_for_enter.py` | 等待节点                                                              |
+| `orchestration/nodes/control/async_decorator.py`                   | 异步装饰器，让节点可在线程中执行，配合 Parallel 做真实并行                                |
+| `orchestration/nodes/control/wait_seconds.py`、`orchestration/nodes/control/wait_for_enter.py` | 等待节点                                                              |
 | `orchestration/scenarios/`                                 | 行为树场景目录，每个场景包含 `py_tree.json`, `py_tree_child.json`, `board.json` |
 | `orchestration/utils/blackboard_utils.py`                  | JSON 黑板参数写入 pytrees blackboard                                    |
 | `orchestration/utils/manifest_decorators.py`               | 节点元数据装饰器，给前端/节点库使用                                                |
@@ -465,7 +466,7 @@ LeTools
 | 适配 | `adapters/hardware/leju_wheeled/mixins/legacy/sdk_control_mixin.py`           | SDK 直调底盘速度、世界/局部位置                                                      |
 | 适配 | `adapters/hardware/leju_wheeled/mixins/legacy/timed_command_mixin.py`         | 带时间底盘控制、Ruckig、多指令                                                      |
 | 适配 | `adapters/hardware/leju_wheeled/mixins/jibot/chassis_mixin.py`         | JiBot 底盘服务：相对移动、目标点移动、到达检查                                              |
-| 技能 | `skills/motion/base_pose_local.py`                      | 底盘本体系相对位姿原子技能                                                           |
+| 技能 | `skills/legacy/motion/base_pose_local.py`                      | 底盘本体系相对位姿原子技能                                                           |
 | 节点 | `orchestration/nodes/base_pose_local_move.py`, `chassis_short_move.py` | 行为树底盘节点                                                                 |
 | 示例 | `apps/test_kuavo_5w_sdk_adapter/sdk/04_base/`                           | 底盘 SDK 验证脚本                                                             |
 | 示例 | `apps/jibot_adapter/`                                                          | JiBot 上位机服务迁移测试                                                         |
@@ -481,7 +482,7 @@ LeTools
 | 适配     | `adapters/hardware/leju_wheeled/mixins/legacy/arm_control_mixin.py`               | 标准手臂末端/关节控制                                          |
 | 适配     | `adapters/hardware/leju_wheeled/mixins/legacy/sdk_control_mixin.py`               | `send_arm_joint_traj_sdk`, `arm_reset`, 头部/下肢 SDK 路径 |
 | 技能     | `skills/manipulation/arm_joint_traj_sdk.py`                       | 14 关节手臂轨迹技能                                          |
-| 技能     | `skills/manipulation/arm_reset_sdk.py`                            | 手臂复位技能                                               |
+| 技能     | `skills/legacy/manipulation/arm_reset_sdk.py`                            | 手臂复位技能                                               |
 | 节点     | `orchestration/nodes/arm_*_sdk_move.py`                                    | 行为树手臂节点                                              |
 | 示例     | `apps/test_kuavo_5w_sdk_adapter/sdk/02_arm/`                                | 手臂关节/末端/复位示例                                         |
 

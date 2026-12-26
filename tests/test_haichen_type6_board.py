@@ -200,7 +200,7 @@ def test_native_prepare_rejects_sequence_above_type6_capacity(native_planner):
 
 @pytest.fixture
 def native_graph(native_planner, monkeypatch):
-    from orchestration.nodes import async_decorator
+    from orchestration.nodes.control import async_decorator
     from orchestration.nodes.haichen_internal import carton_tree_factory as factory
     from orchestration.nodes.haichen_internal.carton_select_box import CartonSelectBox
     from orchestration.nodes.haichen_internal.carton_resolve_initial_place_servo import CartonResolveInitialPlaceServo

@@ -7,7 +7,7 @@ from unittest.mock import patch, MagicMock
 from py_trees.blackboard import Blackboard
 from py_trees.common import Status
 
-from orchestration.nodes.node_percep import NodePercep
+from orchestration.nodes.legacy.perception.node_percep import NodePercep
 from core.domain.perception import TagDetection
 from core.domain.pose import Pose6D
 from core.domain.result import Result
@@ -35,7 +35,7 @@ def test_real_run_writes_blackboard_when_tag_detected():
     mock_hw.perception.start.return_value = Result.ok()
     mock_hw.perception.stop.return_value = Result.ok()
     mock_hw.perception.get_tag_detections.return_value = [fake_tag]
-    with patch("orchestration.nodes.node_percep.get_shared_hardware", return_value=mock_hw):
+    with patch("orchestration.nodes.legacy.perception.node_percep.get_shared_hardware", return_value=mock_hw):
         node = NodePercep("p", "percep", "ns", {"tag_ids": [1]})
         node.initialise()
         result = node.update()
@@ -60,7 +60,7 @@ def test_real_run_updates_each_target_once_per_tick(monkeypatch):
     hardware.perception.start.return_value = Result.ok()
     hardware.perception.get_tag_detections.return_value = [other_tag, first_tag, duplicate_tag, second_tag]
 
-    with patch("orchestration.nodes.node_percep.get_shared_hardware", return_value=hardware):
+    with patch("orchestration.nodes.legacy.perception.node_percep.get_shared_hardware", return_value=hardware):
         node = NodePercep("p", "percep", "ns", {"tag_ids": [1, 2]})
         node.initialise()
         assert node.update() == Status.RUNNING
@@ -81,7 +81,7 @@ def test_real_run_updates_each_target_once_per_tick(monkeypatch):
 def test_logs_pose_list_and_reports_new_target_before_log_interval(monkeypatch, caplog):
     monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
     monkeypatch.setattr(Blackboard, "storage", {})
-    caplog.set_level(logging.INFO, logger="orchestration.nodes.node_percep")
+    caplog.set_level(logging.INFO, logger="orchestration.nodes.legacy.perception.node_percep")
 
     first = TagDetection(1, Pose6D(z=1.1), frame_id="base_link")
     second = TagDetection(2, Pose6D(x=0.7, y=0.2, z=1.1, yaw=0.3, pitch=0.2, roll=0.1), frame_id="odom")
@@ -90,8 +90,8 @@ def test_logs_pose_list_and_reports_new_target_before_log_interval(monkeypatch, 
     hardware.perception.stop.return_value = Result.ok()
     hardware.perception.get_tag_detections.return_value = [first]
 
-    with patch("orchestration.nodes.node_percep.get_shared_hardware", return_value=hardware), \
-         patch("orchestration.nodes.node_percep.monotonic") as clock:
+    with patch("orchestration.nodes.legacy.perception.node_percep.get_shared_hardware", return_value=hardware), \
+         patch("orchestration.nodes.legacy.perception.node_percep.monotonic") as clock:
         node = NodePercep("p", "percep", "ns", {"tag_ids": [1, 2]})
         node.initialise()
         clock.return_value = 10.0
@@ -109,7 +109,7 @@ def test_logs_pose_list_and_reports_new_target_before_log_interval(monkeypatch, 
         clock.return_value = 11.4
         assert node.update() == Status.RUNNING
 
-    logs = [record for record in caplog.records if record.name == "orchestration.nodes.node_percep"]
+    logs = [record for record in caplog.records if record.name == "orchestration.nodes.legacy.perception.node_percep"]
     assert len(logs) == 4
     first_pose = {"tag_id": 1, "frame_id": "base_link", "pose": [0.0, 0.0, 1.1, 0.0, 0.0, 0.0]}
     second_pose = {"tag_id": 2, "frame_id": "odom", "pose": [0.7, 0.2, 1.1, 0.3, 0.2, 0.1]}
@@ -121,7 +121,7 @@ def test_start_failure_returns_failure_without_reading(monkeypatch):
     monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
     hardware = MagicMock()
     hardware.perception.start.return_value = Result.fail("detector unavailable")
-    with patch("orchestration.nodes.node_percep.get_shared_hardware", return_value=hardware):
+    with patch("orchestration.nodes.legacy.perception.node_percep.get_shared_hardware", return_value=hardware):
         node = NodePercep("p", "percep", "ns", {"tag_ids": [1]})
         node.initialise()
         assert node.update() == Status.FAILURE
@@ -133,7 +133,7 @@ def test_start_failure_returns_failure_without_reading(monkeypatch):
 
 def test_missing_adapter_returns_failure(monkeypatch):
     monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
-    with patch("orchestration.nodes.node_percep.get_shared_hardware", return_value=MagicMock(perception=None)):
+    with patch("orchestration.nodes.legacy.perception.node_percep.get_shared_hardware", return_value=MagicMock(perception=None)):
         node = NodePercep("p", "percep", "ns", {"tag_ids": [1]})
         node.initialise()
         assert node.update() == Status.FAILURE
@@ -142,7 +142,7 @@ def test_missing_adapter_returns_failure(monkeypatch):
 
 def test_virtual_mode_never_starts_or_stops_hardware(monkeypatch):
     monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
-    with patch("orchestration.nodes.node_percep.get_shared_hardware") as hardware:
+    with patch("orchestration.nodes.legacy.perception.node_percep.get_shared_hardware") as hardware:
         node = NodePercep("p", "percep", "ns", {"tag_ids": [1], "use_virtual_tag": True})
         node.initialise()
         assert node.update() == Status.RUNNING

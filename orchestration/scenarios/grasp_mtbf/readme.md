@@ -54,7 +54,7 @@ initial → nav_to_pick → pick_observe
 末端 Z = target.z + dz
 ```
 
-阶段偏置集中定义在 [compute_key_points.py](../../nodes/grasp_mtbf/compute_key_points.py)：
+阶段偏置集中定义在 [compute_key_points.py](../../nodes/legacy/grasp_mtbf/compute_key_points.py)：
 
 | 阶段 | dx | dy | dz | 含义 |
 | --- | ---: | ---: | ---: | --- |

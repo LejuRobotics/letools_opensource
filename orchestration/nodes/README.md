@@ -1,7 +1,6 @@
 # orchestration/nodes — 行为树叶子节点
 
-每个文件是一个 py_trees Behaviour 叶子节点，作为 JSON 行为树中的可执行动作单元。
-节点是**薄封装**——只负责参数解析和生命周期管理，实际业务逻辑委托给 `skills/` 层。
+正式节点和公共基类位于顶层，`control/`集中维护流程控制与等待节点，`legacy/`按功能归类旧案例需要的节点和辅助模块。下表路径相对于`orchestration/nodes/`。行为树工厂递归查找模块，场景JSON继续使用原节点类名。
 
 ## 文件清单
 
@@ -42,9 +41,9 @@
 
 | 文件 | 类名 | 对应 Skill | 场景使用 |
 |------|------|-----------|---------|
-| `wait_for_enter.py` | `WaitForEnter` | `wait_for_enter` | 全部场景 |
-| `wait_seconds.py` | `WaitSeconds` | `wait_seconds` | `instructional_case_01`、`02`、`03`、`05`（含手臂独立等待与案例间 2 秒等待） |
-| `async_decorator.py` | `Async` | 无（装饰器） | `haicheng_box_internal` |
+| `control/wait_for_enter.py` | `WaitForEnter` | `wait_for_enter` | 全部场景 |
+| `control/wait_seconds.py` | `WaitSeconds` | `wait_seconds` | `instructional_case_01`、`02`、`03`、`05`（含手臂独立等待与案例间 2 秒等待） |
+| `control/async_decorator.py` | `Async` | 无（装饰器） | `haicheng_box_internal` |
 
 ### 示教场景返回边界
 

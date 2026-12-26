@@ -1,6 +1,6 @@
 """下肢关节节点测试（编排层，TimedCmd 路径）
 
-被测对象: orchestration.nodes.leg_joint_timed_move.LegJointTimedMove
+被测对象: orchestration.nodes.legacy.motion.leg_joint_timed_move.LegJointTimedMove
 节点生命周期: initialise() → 循环 update() → SUCCESS/FAILURE
 底层路径: 节点内部 get_shared_hardware() → LegJointTimedSkill
          → hardware.send_leg_joint_timed()（planner_index=3，服务端 Ruckig 规划）
@@ -23,7 +23,7 @@ sys.path.insert(0, str(project_root))
 from core.common.logger import init_logging, get_logger
 init_logging()
 
-from orchestration.nodes.leg_joint_timed_move import LegJointTimedMove
+from orchestration.nodes.legacy.motion.leg_joint_timed_move import LegJointTimedMove
 from apps.test_kuavo_5w_orchestration._scaffold import (
     set_hardware_config, node_setup, node_teardown, run_node)
 

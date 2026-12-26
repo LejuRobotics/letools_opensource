@@ -59,8 +59,7 @@ class MoveHead(Behaviour):
             if _DRY_RUN:
                 return
             from orchestration.shared_hardware import get_shared_hardware
-            from skills.atomic.manipulation.head_control.params import HeadControlParams
-            from skills.atomic.manipulation.head_control.skill import HeadControlSkill
+            from skills.legacy.head_control import HeadControlParams, HeadControlSkill
 
             head_params = HeadControlParams(
                 yaw_deg=float(self.params.get("yaw_deg", 11.5)),

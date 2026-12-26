@@ -9,7 +9,7 @@ from core.domain.end_effector import DualGripperCommand
 from core.domain.enums import ArmSide
 from core.domain.result import Result
 from orchestration.engine.behavior_tree_factory import ParamsWrapper
-from orchestration.nodes.leju_claw_control import LejuClawControl
+from orchestration.nodes.legacy.manipulation.leju_claw_control import LejuClawControl
 
 
 def test_both_target_sends_same_position_to_both_grippers():
@@ -18,7 +18,7 @@ def test_both_target_sends_same_position_to_both_grippers():
     hardware = MagicMock()
     hardware.control_end_effector.return_value = Result.ok()
     with patch(
-        "orchestration.nodes.leju_claw_control.get_shared_hardware",
+        "orchestration.nodes.legacy.manipulation.leju_claw_control.get_shared_hardware",
         return_value=hardware,
     ):
         assert node.update() == Status.SUCCESS
@@ -43,7 +43,7 @@ def test_disabled_skips_invalid_command_and_hardware_access():
         },
     )
     with patch(
-        "orchestration.nodes.leju_claw_control.get_shared_hardware"
+        "orchestration.nodes.legacy.manipulation.leju_claw_control.get_shared_hardware"
     ) as get_hardware:
         assert node.update() == Status.SUCCESS
         assert "已禁用" in node.feedback_message
@@ -69,7 +69,7 @@ def test_enabled_can_be_read_from_central_command_config():
     )
 
     with patch(
-        "orchestration.nodes.leju_claw_control.get_shared_hardware"
+        "orchestration.nodes.legacy.manipulation.leju_claw_control.get_shared_hardware"
     ) as get_hardware:
         assert node.update() == Status.SUCCESS
         assert "已禁用" in node.feedback_message
@@ -100,7 +100,7 @@ def test_key_points_select_only_active_right_gripper():
     hardware.control_end_effector.return_value = Result.ok()
 
     with patch(
-        "orchestration.nodes.leju_claw_control.get_shared_hardware",
+        "orchestration.nodes.legacy.manipulation.leju_claw_control.get_shared_hardware",
         return_value=hardware,
     ):
         assert node.update() == Status.SUCCESS
@@ -154,7 +154,7 @@ def test_nested_stage_commands_are_read_back_from_board():
     hardware = MagicMock()
     hardware.control_end_effector.return_value = Result.ok()
     with patch(
-        "orchestration.nodes.leju_claw_control.get_shared_hardware",
+        "orchestration.nodes.legacy.manipulation.leju_claw_control.get_shared_hardware",
         return_value=hardware,
     ):
         assert node.update() == Status.SUCCESS
@@ -173,7 +173,7 @@ def test_hardware_failure_returns_failure():
     hardware = MagicMock()
     hardware.control_end_effector.return_value = Result.fail("service rejected")
     with patch(
-        "orchestration.nodes.leju_claw_control.get_shared_hardware",
+        "orchestration.nodes.legacy.manipulation.leju_claw_control.get_shared_hardware",
         return_value=hardware,
     ):
         assert node.update() == Status.FAILURE

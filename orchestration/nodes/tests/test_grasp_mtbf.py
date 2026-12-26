@@ -19,7 +19,7 @@ from core.domain.perception import TagDetection
 from core.domain.pose import Pose6D
 from core.domain.result import Result
 from orchestration.nodes.detect_tag import DetectTag
-from orchestration.nodes.grasp_mtbf.compute_key_points import ComputeKeyPoints
+from orchestration.nodes.legacy.grasp_mtbf.compute_key_points import ComputeKeyPoints
 from skills.perception.detect_tag import DetectTagSkill
 
 pytestmark = pytest.mark.unit

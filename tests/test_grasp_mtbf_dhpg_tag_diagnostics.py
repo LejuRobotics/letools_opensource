@@ -16,8 +16,8 @@ from core.domain.pose import Pose6D
 from core.domain.result import Result
 from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
 from orchestration.nodes.detect_tag import DetectTag
-from orchestration.nodes.node_percep import NodePercep
-from orchestration.nodes.utils import tag_diagnostics
+from orchestration.nodes.legacy.perception.node_percep import NodePercep
+from orchestration.nodes.legacy.perception import tag_diagnostics
 from orchestration.utils.blackboard_utils import apply_blackboard_data_from_json
 from skills.perception.detect_tag import DetectTagSkill
 

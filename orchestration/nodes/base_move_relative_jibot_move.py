@@ -8,7 +8,7 @@ from py_trees.common import Status
 from orchestration.nodes.base_node import BaseAction
 from orchestration.shared_hardware import get_shared_hardware
 from orchestration.utils.manifest_decorators import define_manifest
-from skills.atomic.refactored_sdk.base_move_relative_jibot import BaseMoveRelativeJibotParams, BaseMoveRelativeJibotSkill
+from skills.legacy.motion.base_move_relative_jibot import BaseMoveRelativeJibotParams, BaseMoveRelativeJibotSkill
 
 _DRY_RUN = os.environ.get("STUDIO_DRY_RUN", "").lower() in ("1", "true", "yes")
 

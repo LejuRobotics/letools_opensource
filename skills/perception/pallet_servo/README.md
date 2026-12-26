@@ -569,9 +569,8 @@ pytest orchestration/nodes/tests/test_box_obs_to_servo_e2e.py -m unit -q  # 端�
    节点在**正常路径**上持续返回 `RUNNING`（dry-run 下 `SUCCESS`；配置错误或缺台面尺寸
    时 `FAILURE`），**两个版本号都没变时不重算**（版本门禁照抄
    `NodePalletPose.update()`），并且**在同一个被拒帧上不反复刷屏**（版本门禁会记住
-   这一帧），但**每一帧被拒都会记 WARNING —— 实际是两条**，技能层一条（`skill.py:249`）
-   加节点层一条（`node_pallet_servo.py:669`），都带实际值与阈值。带 `warn` 的正常帧
-   另有 `skill.py:251` 一条 INFO。
+   这一帧）。新帧被拒时，技能层（`skills/legacy/perception/pallet_servo/skill.py`）和节点层
+   （`orchestration/nodes/node_pallet_servo.py`）分别记录拒绝原因。正常帧带有 `warn` 时，技能层也会记录告警。
 
    节点会写 `latest_servo_error` 的初值（`None` / `0`），所以消费者 `getattr` 不会
    `KeyError`；上游缺输入是**正常的"等输入"状态**，不是错误。

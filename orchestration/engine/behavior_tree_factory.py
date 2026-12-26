@@ -861,7 +861,7 @@ class BehaviorTreeFactory:
         try:
             if node_name == "Async":
                 # 自定义：异步执行装饰器（避免阻塞 tick，用于 Parallel 真并行启动）
-                from orchestration.nodes.async_decorator import Async
+                from orchestration.nodes.control.async_decorator import Async
 
                 tick_hz = 50.0
                 raw = (node_params or {}).get("tick_hz")
@@ -878,7 +878,7 @@ class BehaviorTreeFactory:
                 return Async(name=label, child=child_node, tick_hz=tick_hz)
 
             if node_name == "RepeatUntil":
-                from orchestration.nodes.repeat_until import RepeatUntil
+                from orchestration.nodes.control.repeat_until import RepeatUntil
 
                 condition_key = str(node_params.get("condition_key", "")).strip()
                 if not condition_key:
@@ -900,7 +900,7 @@ class BehaviorTreeFactory:
                 )
 
             if node_name == "ForEach":
-                from orchestration.nodes.for_each import ForEach
+                from orchestration.nodes.control.for_each import ForEach
 
                 source_key = str(node_params.get("source_key", "")).strip()
                 target_key = str(node_params.get("target_key", "")).strip()
@@ -915,7 +915,7 @@ class BehaviorTreeFactory:
                 )
 
             if node_name == "RunIfBlackboard":
-                from orchestration.nodes.run_if_blackboard import RunIfBlackboard
+                from orchestration.nodes.control.run_if_blackboard import RunIfBlackboard
 
                 return RunIfBlackboard(
                     name=label,
@@ -925,7 +925,7 @@ class BehaviorTreeFactory:
                 )
 
             if node_name == "RunCheck":
-                from orchestration.nodes.run_check import RunCheck
+                from orchestration.nodes.control.run_check import RunCheck
 
                 return RunCheck(
                     name=label,
@@ -936,7 +936,7 @@ class BehaviorTreeFactory:
 
             if node_name == "RunIfIndex":
                 # 自定义：按索引门控装饰器（仅当黑板 nav_point_index 匹配时执行子节点）
-                from orchestration.nodes.run_if_index import RunIfIndex
+                from orchestration.nodes.control.run_if_index import RunIfIndex
 
                 index = 1
                 raw_idx = (node_params or {}).get("index")

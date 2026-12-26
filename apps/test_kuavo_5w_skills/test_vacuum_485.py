@@ -1,6 +1,6 @@
 """气泵485控制测试（技能层）
 
-被测对象: skills.atomic.refactored_sdk.vacuum_485.Vacuum485Skill
+被测对象: skills.legacy.manipulation.vacuum_485.Vacuum485Skill
 技能生命周期: initialize(Vacuum485Params) → execute() → is_finished()
 底层路径: SkillBase → on_execute → adapters.vacuum_485.{blow/suck/power_off}()
          （ROS Trigger 服务，直接调模块函数，无 IHardware 方法、无 SDK 管理器）→ whitelist=[]
@@ -20,7 +20,7 @@ sys.path.insert(0, str(project_root))
 from core.common.logger import init_logging, get_logger
 init_logging()
 
-from skills.atomic.refactored_sdk.vacuum_485 import (
+from skills.legacy.manipulation.vacuum_485 import (
     Vacuum485Params, Vacuum485Skill)
 from apps.test_kuavo_5w_skills._scaffold import (
     build_hardware, skill_setup, skill_teardown, run_skill)

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """leg_joint_timed 技能单元测试（mock IHardware，无需 ROS/真机）。
 
-被测对象: skills.atomic.refactored_sdk.leg_joint_timed.LegJointTimedSkill
+被测对象: skills.legacy.motion.leg_joint_timed.LegJointTimedSkill
 底层路径: on_execute → hardware.send_leg_joint_timed(joint_angles, desire_time)
          → TimedCmdManager（planner_index=3）
 
@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from skills.atomic.refactored_sdk.leg_joint_timed import (
+from skills.legacy.motion.leg_joint_timed import (
     LegJointTimedParams,
     LegJointTimedSkill,
 )

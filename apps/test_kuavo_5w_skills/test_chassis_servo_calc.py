@@ -25,7 +25,7 @@ sys.path.insert(0, str(ROOT))
 
 from core.domain.servo_types import AlignObservation, ServoCommand  # noqa: E402
 from core.domain.result import Result                                # noqa: E402
-from skills.atomic.refactored_sdk.chassis_servo_calc import (        # noqa: E402
+from skills.legacy.motion.chassis_servo_calc import (        # noqa: E402
     NOMINAL_DT_S,
     ChassisServoCalcParams,
     ChassisServoCalcSkill,

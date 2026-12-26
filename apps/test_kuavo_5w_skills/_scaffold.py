@@ -15,7 +15,7 @@ TF 采样范围、启动前关节角读取与「只还原选中手臂」的收�
 使用方式::
 
     from apps.test_kuavo_5w_skills._scaffold import build_hardware, run_skill, skill_setup, skill_teardown
-    from skills.atomic.refactored_sdk.arm_reset_sdk import ArmResetSdkParams, ArmResetSdkSkill
+    from skills.legacy.manipulation.arm_reset_sdk import ArmResetSdkParams, ArmResetSdkSkill
 
     hardware = build_hardware(whitelist=['arm'])
     try:

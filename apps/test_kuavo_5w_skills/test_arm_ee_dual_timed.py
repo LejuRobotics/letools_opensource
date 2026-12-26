@@ -1,6 +1,6 @@
 """双臂末端单次位姿测试（技能层）
 
-被测对象: skills.atomic.refactored_sdk.arm_ee_dual_timed.ArmEEDualTimedSkill
+被测对象: skills.legacy.manipulation.arm_ee_dual_timed.ArmEEDualTimedSkill
 技能生命周期: initialize(ArmEEDualTimedParams) → execute() → is_finished()
 底层路径: SkillBase → hardware.send_arm_ee_local_timed()
          → timed_command_mixin → TimedCmdManager（需 whitelist=['timed']）
@@ -25,7 +25,7 @@ from apps.test_kuavo_5w_skills._scaffold import (
     build_hardware,
     run_skill,
 )
-from skills.atomic.refactored_sdk.arm_ee_dual_timed import (
+from skills.legacy.manipulation.arm_ee_dual_timed import (
     ArmEEDualTimedParams,
     ArmEEDualTimedSkill,
 )

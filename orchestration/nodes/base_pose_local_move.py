@@ -9,7 +9,7 @@ from core.domain.enums import FrameType
 from orchestration.nodes.base_node import BaseAction
 from orchestration.shared_hardware import get_shared_hardware
 from orchestration.utils.manifest_decorators import define_manifest
-from skills.atomic.refactored_sdk.base_pose_local import BasePoseLocalParams, BasePoseLocalSkill
+from skills.legacy.motion.base_pose_local import BasePoseLocalParams, BasePoseLocalSkill
 
 _DRY_RUN = os.environ.get("STUDIO_DRY_RUN", "").lower() in ("1", "true", "yes")
 

@@ -13,9 +13,9 @@ from py_trees.common import Access, Status
 
 from core.domain.perception import TagDetection
 from core.domain.pose import Pose6D
-from orchestration.nodes.node_percep import NodePercep
+from orchestration.nodes.legacy.perception.node_percep import NodePercep
 
-from orchestration.nodes.node_wait_for_blackboard import NodeWaitForBlackboard
+from orchestration.nodes.control.node_wait_for_blackboard import NodeWaitForBlackboard
 
 pytestmark = pytest.mark.unit
 
@@ -134,12 +134,12 @@ def test_timeout_without_fallback_does_not_inject_target(fresh, output_key):
         "require_fresh_tag": fresh, "real_tag_timeout_sec": 5.0,
         **overrides,
     })
-    with patch("orchestration.nodes.node_wait_for_blackboard.time.monotonic", return_value=100.0):
+    with patch("orchestration.nodes.control.node_wait_for_blackboard.time.monotonic", return_value=100.0):
         node.initialise()
     board = node.global_blackboard
     xyz_key = output_key or "latest_tag_1_xyz"
     board.set(xyz_key, [9.0, 9.0, 9.0])
-    with patch("orchestration.nodes.node_wait_for_blackboard.time.monotonic", return_value=105.0), \
+    with patch("orchestration.nodes.control.node_wait_for_blackboard.time.monotonic", return_value=105.0), \
          patch.object(node, "_inject_virtual_tag") as inject:
         assert node.update() == Status.FAILURE
         inject.assert_not_called()
@@ -171,13 +171,13 @@ def test_old_invalid_or_future_frame_is_rejected_even_when_version_increases(tim
     board.register_key(key="latest_tag_1_version", access=Access.WRITE)
     board.set("latest_tag_1_version", 4)
     board.set("latest_tag_1_xyz", [9.0, 9.0, 9.0])
-    with patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=100.0):
+    with patch("orchestration.nodes.control.node_wait_for_blackboard._tag_time", return_value=100.0):
         node.initialise()
     assert not board.exists("latest_tag_1_xyz")
     tag = TagDetection(1, Pose6D(x=0.7, y=0.0, z=1.1), timestamp=timestamp)
     board.set("latest_tag_1", tag)
     board.set("latest_tag_1_version", 5)
-    with patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=101.0):
+    with patch("orchestration.nodes.control.node_wait_for_blackboard._tag_time", return_value=101.0):
         assert node.update() == Status.RUNNING
     assert board.get("latest_tag_1") is tag
     assert not board.exists("latest_tag_1_xyz")
@@ -190,11 +190,11 @@ def test_fresh_tag_requires_version_update_and_is_accepted_without_clearing_dete
     board = node.global_blackboard
     board.register_key(key="latest_tag_1_version", access=Access.WRITE)
     board.set("latest_tag_1_version", 4)
-    with patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=100.0):
+    with patch("orchestration.nodes.control.node_wait_for_blackboard._tag_time", return_value=100.0):
         node.initialise()
     tag = TagDetection(1, Pose6D(x=0.7, y=0.2, z=1.1), timestamp=100.5)
     board.set("latest_tag_1", tag)
-    with patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=101.0):
+    with patch("orchestration.nodes.control.node_wait_for_blackboard._tag_time", return_value=101.0):
         assert node.update() == Status.RUNNING
         board.set("latest_tag_1_version", 5)
         assert node.update() == Status.SUCCESS
@@ -212,14 +212,14 @@ def test_reentering_wait_rejects_previously_accepted_tag(output_key):
     board = node.global_blackboard
     xyz_key = output_key or "latest_tag_1_xyz"
     board.register_key(key="latest_tag_1_version", access=Access.WRITE)
-    with patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=100.0):
+    with patch("orchestration.nodes.control.node_wait_for_blackboard._tag_time", return_value=100.0):
         node.initialise()
     board.set("latest_tag_1_version", 1)
     board.set("latest_tag_1", TagDetection(1, Pose6D(x=0.7, y=0.0, z=1.1), timestamp=100.5))
-    with patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=101.0):
+    with patch("orchestration.nodes.control.node_wait_for_blackboard._tag_time", return_value=101.0):
         assert node.update() == Status.SUCCESS
     assert board.get(xyz_key) == [0.7, 0.0, 1.1]
-    with patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=102.0):
+    with patch("orchestration.nodes.control.node_wait_for_blackboard._tag_time", return_value=102.0):
         node.initialise()
         board.set("latest_tag_1_version", 2)
         assert node.update() == Status.RUNNING
@@ -242,18 +242,18 @@ def test_parallel_wait_then_perception_accepts_new_frame_on_next_tick(detection_
         TagDetection(tag_id, Pose6D(x=0.5 + 0.1 * tag_id, y=0.0, z=1.1), timestamp=100.5)
         for tag_id in detection_ids
     ]
-    with patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=100.0), \
-         patch("orchestration.nodes.node_percep.get_shared_hardware", return_value=hardware):
+    with patch("orchestration.nodes.control.node_wait_for_blackboard._tag_time", return_value=100.0), \
+         patch("orchestration.nodes.legacy.perception.node_percep.get_shared_hardware", return_value=hardware):
         tree.tick()
         assert root.status == Status.RUNNING
-        with patch("orchestration.nodes.node_wait_for_blackboard._tag_time", return_value=101.0):
+        with patch("orchestration.nodes.control.node_wait_for_blackboard._tag_time", return_value=101.0):
             tree.tick()
     assert root.status == Status.SUCCESS
     assert wait.global_blackboard.get("latest_tag_2_xyz") == [0.7, 0.0, 1.1]
 
 
 def test_freshness_uses_ros_clock_and_timeout_uses_monotonic_clock():
-    from orchestration.nodes.node_wait_for_blackboard import _tag_time
+    from orchestration.nodes.control.node_wait_for_blackboard import _tag_time
     fake_ros = MagicMock()
     fake_ros.core.is_initialized.return_value = True
     fake_ros.get_time.return_value = 10.0
@@ -263,8 +263,8 @@ def test_freshness_uses_ros_clock_and_timeout_uses_monotonic_clock():
             "tag_id": 1, "fallback_to_virtual": False, "require_fresh_tag": True,
             "real_tag_timeout_sec": 5.0,
         })
-        with patch("orchestration.nodes.node_wait_for_blackboard.time.monotonic", return_value=100.0):
+        with patch("orchestration.nodes.control.node_wait_for_blackboard.time.monotonic", return_value=100.0):
             node.initialise()
         assert node._tag_start_time == 10.0
-        with patch("orchestration.nodes.node_wait_for_blackboard.time.monotonic", return_value=105.0):
+        with patch("orchestration.nodes.control.node_wait_for_blackboard.time.monotonic", return_value=105.0):
             assert node.update() == Status.FAILURE

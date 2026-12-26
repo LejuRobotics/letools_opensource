@@ -6,7 +6,7 @@ import pytest
 from unittest.mock import patch, MagicMock
 from py_trees.common import Status
 
-from orchestration.nodes.node_head_sequence import NodeHeadSequence
+from orchestration.nodes.legacy.motion.node_head_sequence import NodeHeadSequence
 
 pytestmark = pytest.mark.unit
 
@@ -32,7 +32,7 @@ def test_scan_loop_returns_running_when_no_timeout():
     if "STUDIO_DRY_RUN" in os.environ:
         del os.environ["STUDIO_DRY_RUN"]
     mock_hw = MagicMock()
-    with patch("orchestration.nodes.node_head_sequence.get_shared_hardware", return_value=mock_hw):
+    with patch("orchestration.nodes.legacy.motion.node_head_sequence.get_shared_hardware", return_value=mock_hw):
         node = NodeHeadSequence("h", "head", "ns", {
             "head_search_yaws": [0, 30],
             "head_search_pitchs": [0],
@@ -48,7 +48,7 @@ def test_scan_timeout_returns_failure():
     if "STUDIO_DRY_RUN" in os.environ:
         del os.environ["STUDIO_DRY_RUN"]
     mock_hw = MagicMock()
-    with patch("orchestration.nodes.node_head_sequence.get_shared_hardware", return_value=mock_hw):
+    with patch("orchestration.nodes.legacy.motion.node_head_sequence.get_shared_hardware", return_value=mock_hw):
         node = NodeHeadSequence("h", "head", "ns", {
             "head_search_yaws": [0, 30],
             "head_search_pitchs": [0],

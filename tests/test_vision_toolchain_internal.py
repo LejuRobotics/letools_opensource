@@ -864,7 +864,7 @@ def test_vision_pose6d_grasp_scenario_dry_run(tmp_path: Path, monkeypatch: pytes
         patch_board_json,
     )
     from orchestration.engine.behavior_tree_controller import BehaviorTreeController
-    from orchestration.nodes import wait_seconds as wait_seconds_mod
+    from orchestration.nodes.control import wait_seconds as wait_seconds_mod
     from orchestration.utils.blackboard_utils import apply_blackboard_data_from_json
 
     scenario_dir = (

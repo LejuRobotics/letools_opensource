@@ -53,7 +53,7 @@ from skills.atomic.perception.pallet_pose.algorithm import (  # noqa: E402
 
 from core.domain.pose import Pose6D                              # noqa: E402
 from core.common.transform import matrix_to_pose6d, pose6d_to_matrix  # noqa: E402
-from skills.atomic.perception.pallet_servo.skill import (       # noqa: E402
+from skills.legacy.perception.pallet_servo.skill import (       # noqa: E402
     PalletServoParams,
     PalletServoSkill,
 )

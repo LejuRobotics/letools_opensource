@@ -16,8 +16,8 @@ import skills
     ("skills.atomic.refactored_sdk.timed_multi_command", "skills.motion.timed_multi_command"),
     ("skills.atomic.refactored_sdk.get_arm_control_mode", "skills.state.get_arm_control_mode"),
     ("skills.atomic.refactored_sdk.wait_seconds", "skills.utility.wait_seconds"),
-    ("skills.atomic.motion.chassis_velocity.params", "skills.motion.chassis_velocity"),
-    ("skills.atomic.motion.chassis_velocity.skill", "skills.motion.chassis_velocity"),
+    ("skills.atomic.motion.chassis_velocity.params", "skills.legacy.chassis_velocity"),
+    ("skills.atomic.motion.chassis_velocity.skill", "skills.legacy.chassis_velocity"),
     ("skills.atomic.perception.pallet_frame.algorithm", "skills.perception.pallet_frame.algorithm"),
     ("skills.templates.custom_skill.custom_skill", "templates.custom_skill.custom_skill"),
 ])
@@ -34,7 +34,8 @@ def test_legacy_packages_export_the_same_classes():
     from skills.atomic.refactored_sdk import timed_arm_joint
     import skills.atomic.refactored_sdk.set_torso_joint as legacy_torso
     from skills.manipulation import timed_arm_joint as canonical_timed_arm_joint
-    from skills.motion import chassis_velocity, set_torso_joint
+    from skills.legacy import chassis_velocity
+    from skills.motion import set_torso_joint
 
     assert skill is chassis_velocity
     assert ChassisVelocityParams is chassis_velocity.ChassisVelocityParams

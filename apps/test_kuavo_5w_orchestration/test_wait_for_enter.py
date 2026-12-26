@@ -1,6 +1,6 @@
 """按Enter继续节点测试（编排层）
 
-被测对象: orchestration.nodes.wait_for_enter.WaitForEnter
+被测对象: orchestration.nodes.control.wait_for_enter.WaitForEnter
 节点生命周期: initialise() → 循环 update() → SUCCESS/FAILURE
 底层路径: 纯编排节点 → WaitForEnterSkill（无 hardware）；STUDIO_DRY_RUN=1 时
          节点在 initialise() 短路（不构造技能），update() 直接返 SUCCESS。
@@ -19,7 +19,7 @@ sys.path.insert(0, str(project_root))
 from core.common.logger import init_logging, get_logger
 init_logging()
 
-from orchestration.nodes.wait_for_enter import WaitForEnter
+from orchestration.nodes.control.wait_for_enter import WaitForEnter
 from apps.test_kuavo_5w_orchestration._scaffold import run_node
 
 logger = get_logger(__name__)

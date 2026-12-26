@@ -30,17 +30,29 @@ _FORMER_SDK_DOMAINS = {
     ).split(),
     "utility": ("wait_for_enter", "wait_seconds"),
 }
+
+# 存量SDK别名仍指向同一份实现，业务代码直接从对应领域导入。
+_LEGACY_SDK_SKILLS = {
+    "arm_ee_dual_timed", "arm_ee_local_relative_timed", "arm_reset_sdk", "vacuum_485",
+    "base_move_relative_jibot", "base_move_to_target_jibot", "base_pose_local",
+    "chassis_servo_calc", "chassis_servo_exec", "chassis_servo_judge", "leg_joint_timed",
+    "check_arrived_jibot", "check_distance_to_target", "pressure_drop_detection",
+}
 _FORMER_SDK_FILES = {
-    f"atomic.refactored_sdk.{name}": f"{domain}.{name}"
+    f"atomic.refactored_sdk.{name}": (
+        f"legacy.{domain}.{name}" if name in _LEGACY_SDK_SKILLS else f"{domain}.{name}"
+    )
     for domain, names in _FORMER_SDK_DOMAINS.items()
     for name in names
 }
 
 _LEGACY_FILES = {
-    "atomic.manipulation.head_control.params": "motion.head_control",
-    "atomic.manipulation.head_control.skill": "motion.head_control",
-    "atomic.motion.chassis_velocity.params": "motion.chassis_velocity",
-    "atomic.motion.chassis_velocity.skill": "motion.chassis_velocity",
+    "atomic.manipulation.head_control.params": "legacy.head_control",
+    "atomic.manipulation.head_control.skill": "legacy.head_control",
+    "atomic.motion.chassis_velocity.params": "legacy.chassis_velocity",
+    "atomic.motion.chassis_velocity.skill": "legacy.chassis_velocity",
+    "atomic.perception.pallet_servo.skill": "legacy.perception.pallet_servo.skill",
+    "atomic.perception.pallet_servo_v2.skill": "legacy.perception.pallet_servo_v2.skill",
     "base.skill_base": "skill_base",
 }
 
@@ -53,7 +65,7 @@ _LEGACY_PACKAGE_EXPORTS = {
 
 _LEGACY_PACKAGES = {
     "atomic", "atomic.refactored_sdk", "atomic.manipulation", "atomic.motion", "base",
-    *(name.rsplit(".", 1)[0] for name in _LEGACY_FILES if name.endswith(".skill")),
+    "atomic.manipulation.head_control", "atomic.motion.chassis_velocity",
 }
 
 

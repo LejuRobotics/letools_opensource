@@ -1,6 +1,6 @@
 """等待节点测试（编排层，纯编排，无硬件依赖）
 
-被测对象: orchestration.nodes.wait_seconds.WaitSeconds
+被测对象: orchestration.nodes.control.wait_seconds.WaitSeconds
 节点生命周期: initialise() → 循环 update() → SUCCESS/FAILURE
 底层路径: 节点内部 WaitSecondsSkill() → time.time() 计时（不调 hardware）
 
@@ -19,7 +19,7 @@ sys.path.insert(0, str(project_root))
 from core.common.logger import init_logging, get_logger
 init_logging()
 
-from orchestration.nodes.wait_seconds import WaitSeconds
+from orchestration.nodes.control.wait_seconds import WaitSeconds
 from apps.test_kuavo_5w_orchestration._scaffold import run_node
 
 logger = get_logger(__name__)

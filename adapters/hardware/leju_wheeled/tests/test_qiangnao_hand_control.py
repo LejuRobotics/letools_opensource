@@ -21,7 +21,7 @@ from core.domain.end_effector import (
 from core.domain.result import Result
 from adapters.hardware.leju_wheeled.mixins.legacy.end_effector_mixin import EndEffectorMixin
 from drivers.leju.end_effector import LejuEndEffector
-from orchestration.nodes.qiangnao_hand_control import QiangnaoHandControl
+from orchestration.nodes.legacy.manipulation.qiangnao_hand_control import QiangnaoHandControl
 
 pytestmark = pytest.mark.unit
 
@@ -293,7 +293,7 @@ class TestQiangnaoNodeUpdate:
         mock_hw = MagicMock()
         mock_hw.control_end_effector.return_value = _ok()
         with patch(
-            "orchestration.nodes.qiangnao_hand_control.get_shared_hardware",
+            "orchestration.nodes.legacy.manipulation.qiangnao_hand_control.get_shared_hardware",
             return_value=mock_hw,
         ):
             node = _make_node({"command": [_CLOSE, "left"]})
@@ -309,7 +309,7 @@ class TestQiangnaoNodeUpdate:
         mock_hw = MagicMock()
         mock_hw.control_end_effector.return_value = _ok()
         with patch(
-            "orchestration.nodes.qiangnao_hand_control.get_shared_hardware",
+            "orchestration.nodes.legacy.manipulation.qiangnao_hand_control.get_shared_hardware",
             return_value=mock_hw,
         ):
             node = _make_node({"command": [_CLOSE, "both"]})
@@ -323,7 +323,7 @@ class TestQiangnaoNodeUpdate:
         mock_hw = MagicMock()
         mock_hw.control_end_effector.return_value = _ok()
         with patch(
-            "orchestration.nodes.qiangnao_hand_control.get_shared_hardware",
+            "orchestration.nodes.legacy.manipulation.qiangnao_hand_control.get_shared_hardware",
             return_value=mock_hw,
         ):
             node = _make_node(
@@ -343,7 +343,7 @@ class TestQiangnaoNodeUpdate:
         mock_hw = MagicMock()
         mock_hw.control_end_effector.return_value = Result.fail("driver not ready")
         with patch(
-            "orchestration.nodes.qiangnao_hand_control.get_shared_hardware",
+            "orchestration.nodes.legacy.manipulation.qiangnao_hand_control.get_shared_hardware",
             return_value=mock_hw,
         ):
             node = _make_node({"command": [_CLOSE, "left"]})

@@ -232,13 +232,15 @@ _NODE_ENTRY_RE = re.compile(r"^###\s+(\d+\.\d+)\s+`([^`]+)`")
 
 
 def _manifest_registered_classes():
-    """顶层 ``orchestration/nodes/*.py`` 里挂了 ``@define_manifest`` 的类 → 文件名。
-
-    只看类级装饰器（``@define_manifest(...)`` 或裸 ``@define_manifest``），
-    不递归子目录——清单篇自己声明口径是「``orchestration/nodes/*.py``（顶层）」。
-    """
+    """节点清单覆盖顶层、功能子目录和旧版节点，排除内部、测试及搬箱专属目录。"""
     classes = {}
-    for path in sorted(NODES_DIR.glob("*.py")):
+    excluded = {"tests", "grasp_mtbf", "grasp_mtbf_dhpg"}
+    paths = (
+        path for path in NODES_DIR.rglob("*.py")
+        if not any(part in excluded or part.endswith("_internal")
+                   for part in path.relative_to(NODES_DIR).parts)
+    )
+    for path in sorted(paths):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in tree.body:
             if not isinstance(node, ast.ClassDef):
@@ -247,7 +249,7 @@ def _manifest_registered_classes():
                 target = decorator.func if isinstance(decorator, ast.Call) else decorator
                 name = getattr(target, "id", None) or getattr(target, "attr", None)
                 if name == "define_manifest":
-                    classes[node.name] = path.name
+                    classes[node.name] = path.relative_to(NODES_DIR).as_posix()
     return classes
 
 
@@ -266,8 +268,7 @@ def _node_list_entries():
 def test_nodes_manifest_sync():
     """manifest 注册类集合与节点清单条目集合必须双向相等。
 
-    数字（57 = 57）只是结论，断言的是**集合相等**：多注册一个类却没写进清单篇、
-    或清单篇留着一个已被删掉的类，两个方向都要报出来。
+    新增节点缺少文档、文档引用已经删除的节点时，都列出对应类名。
     """
     registered = _manifest_registered_classes()
     documented = _node_list_entries()
@@ -291,13 +292,14 @@ _SKILL_ROW_RE = re.compile(r"^\|\s*`([^`]+/[^`]+\.py)`\s*\|")
 
 
 def _public_skill_modules():
-    """技能总表覆盖公开领域直接定义的模块，感知算法包另设索引。"""
+    """技能总表覆盖公开领域的顶层模块和各级legacy技能，感知算法仍单独索引。"""
     return {
         path.relative_to(SKILLS).as_posix()
         for domain in SKILLS.iterdir()
         if domain.is_dir() and not domain.name.endswith("_internal") and not domain.name.startswith("_")
-        for path in domain.glob("*.py")
+        for path in (domain.rglob("*.py") if domain.name == "legacy" else domain.glob("*.py"))
         if path.name != "__init__.py"
+        and not any(p.endswith("_internal") or p == "tests" for p in path.relative_to(SKILLS).parts)
     }
 
 

@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """托盘伺服误差：由托盘位姿与箱子观测算图像空间的三个误差量。
 
-`algorithm.py` 是纯函数库（零框架依赖），`skill.py` 是接进技能层的封装。
+`algorithm.py` 是纯函数库（零框架依赖），技能封装见 `skills/legacy/perception/pallet_servo_v2/skill.py`。
 几何定义、单位约定、四个坑都写在 `algorithm.py` 顶部的模块 docstring 里。
 
-这里只转出纯算法部分：`skill.py` 会 import `orchestration.utils`，把它一起
+这里只转出纯算法部分：技能封装会 import `orchestration.utils`，把它一起
 转出会让 `import pallet_servo` 顺带拉起编排层，测试时没必要。
 """
 from .algorithm import (  # noqa: F401

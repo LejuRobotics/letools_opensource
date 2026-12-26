@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 from core.domain.result import Result                            # noqa: E402
 from core.domain.chassis_options import MoveToTargetOptions      # noqa: E402
 from core.domain.servo_types import ServoCommand                 # noqa: E402
-from skills.atomic.refactored_sdk.chassis_servo_exec import (    # noqa: E402
+from skills.legacy.motion.chassis_servo_exec import (    # noqa: E402
     ChassisServoExecParams,
     ChassisServoExecSkill,
 )

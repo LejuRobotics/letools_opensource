@@ -58,7 +58,7 @@ from skills.atomic.perception.pallet_servo.algorithm import (
     parse_pair_param,
     parse_ref_edges,
 )
-from skills.atomic.perception.pallet_servo.skill import (
+from skills.legacy.perception.pallet_servo.skill import (
     PalletServoParams,
     PalletServoSkill,
 )

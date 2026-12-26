@@ -9,8 +9,7 @@ from core.domain.enums import FrameType
 from orchestration.nodes.base_node import BaseAction
 from orchestration.shared_hardware import get_shared_hardware
 from orchestration.utils.manifest_decorators import define_manifest
-from skills.atomic.motion.chassis_velocity.params import ChassisVelocityParams
-from skills.atomic.motion.chassis_velocity.skill import ChassisVelocitySkill
+from skills.legacy.chassis_velocity import ChassisVelocityParams, ChassisVelocitySkill
 
 _DRY_RUN = os.environ.get("STUDIO_DRY_RUN", "").lower() in ("1", "true", "yes")
 

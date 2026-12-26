@@ -2,7 +2,7 @@
 """终端日志噪音回归测试（无需真机）。
 
 被测对象:
-1. skills.atomic.refactored_sdk 下三个技能的 on_execute 成功路径 —— 断言成功时
+1. 三个轮式技能的 on_execute 成功路径 —— 断言成功时
    INFO 级只剩一行 [Perf] 汇总，且原业务行的独有字段（角度 / actual_time /
    arrived 等）不因删行而丢失。
 2. adapters.hardware.leju_wheeled.mixins.legacy.arm_control_mixin —— 断言裸 print 已清空，
@@ -17,7 +17,7 @@ import pytest
 from unittest.mock import MagicMock
 
 from core.domain.result import Result
-from skills.atomic.refactored_sdk.check_arrived_jibot import (
+from skills.legacy.state.check_arrived_jibot import (
     CheckArrivedJibotParams,
     CheckArrivedJibotSkill,
 )
@@ -25,7 +25,7 @@ from skills.atomic.refactored_sdk.leg_joint_sdk import (
     LegJointSdkParams,
     LegJointSdkSkill,
 )
-from skills.atomic.refactored_sdk.leg_joint_timed import (
+from skills.legacy.motion.leg_joint_timed import (
     LegJointTimedParams,
     LegJointTimedSkill,
 )
@@ -111,7 +111,7 @@ class TestLegJointTimedLogNoise:
         with caplog.at_level(logging.INFO):
             assert skill.execute().success
 
-        lines = _info_lines(caplog, "skills.atomic.refactored_sdk.leg_joint_timed")
+        lines = _info_lines(caplog, LegJointTimedSkill.__module__)
         assert len(lines) == 1, lines
         assert "hardware_call_done" in lines[0]
         assert "2.500" in lines[0]  # actual_time 原只在业务行，现并入汇总行
@@ -130,7 +130,7 @@ class TestLegJointTimedLogNoise:
             skill.execute()
         assert not any(
             "hardware_call_start" in line
-            for line in _info_lines(caplog, "skills.atomic.refactored_sdk.leg_joint_timed")
+            for line in _info_lines(caplog, LegJointTimedSkill.__module__)
         ), caplog.text
 
 
@@ -153,7 +153,7 @@ class TestCheckArrivedJibotLogNoise:
         with caplog.at_level(logging.INFO):
             assert skill.execute().success
 
-        lines = _info_lines(caplog, "skills.atomic.refactored_sdk.check_arrived_jibot")
+        lines = _info_lines(caplog, CheckArrivedJibotSkill.__module__)
         assert len(lines) == 1, lines
         assert "hardware_call_done" in lines[0]
         assert "arrived=True" in lines[0]
@@ -175,7 +175,7 @@ class TestCheckArrivedJibotLogNoise:
         assert not any(
             "hardware_call_start" in line
             for line in _info_lines(
-                caplog, "skills.atomic.refactored_sdk.check_arrived_jibot"
+                caplog, CheckArrivedJibotSkill.__module__
             )
         ), caplog.text
 

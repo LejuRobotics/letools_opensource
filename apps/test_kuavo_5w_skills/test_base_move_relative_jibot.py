@@ -1,6 +1,6 @@
 """底盘相对移动测试（技能层）
 
-被测对象: skills.atomic.refactored_sdk.base_move_relative_jibot.BaseMoveRelativeJibotSkill
+被测对象: skills.legacy.motion.base_move_relative_jibot.BaseMoveRelativeJibotSkill
 技能生命周期: initialize(BaseMoveRelativeJibotParams) → execute() → is_finished()
 底层路径: SkillBase → on_execute → hardware.base_move_relative_jibot(x, y, theta, options)
          → jibot/chassis_mixin（ROS 服务 /move_base/*，无 SDK 管理器）→ whitelist=[]
@@ -19,7 +19,7 @@ sys.path.insert(0, str(project_root))
 from core.common.logger import init_logging, get_logger
 init_logging()
 
-from skills.atomic.refactored_sdk.base_move_relative_jibot import (
+from skills.legacy.motion.base_move_relative_jibot import (
     BaseMoveRelativeJibotParams, BaseMoveRelativeJibotSkill)
 from apps.test_kuavo_5w_skills._scaffold import (
     build_hardware, skill_setup, skill_teardown, run_skill)

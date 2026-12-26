@@ -1,6 +1,6 @@
 """底盘相对位姿测试（技能层）
 
-被测对象: skills.atomic.refactored_sdk.base_pose_local.BasePoseLocalSkill
+被测对象: skills.legacy.motion.base_pose_local.BasePoseLocalSkill
 技能生命周期: initialize(BasePoseLocalParams) → execute() → is_finished()
 底层路径: SkillBase → on_execute → hardware.send_base_pose(x, y, yaw, frame=LOCAL)
 
@@ -19,7 +19,7 @@ from core.common.logger import init_logging, get_logger
 init_logging()
 
 from core.domain.enums import FrameType
-from skills.atomic.refactored_sdk.base_pose_local import BasePoseLocalParams, BasePoseLocalSkill
+from skills.legacy.motion.base_pose_local import BasePoseLocalParams, BasePoseLocalSkill
 from apps.test_kuavo_5w_skills._scaffold import build_hardware, skill_setup, skill_teardown, run_skill
 
 logger = get_logger(__name__)
