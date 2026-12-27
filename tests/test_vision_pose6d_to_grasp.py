@@ -205,23 +205,64 @@ def test_resolve_cad_bounds_from_models_info(tmp_path: Path):
     assert [round(v, 4) for v in res["size_xyz_m"]] == [0.239, 0.5416, 0.3704]
 
 
+def _patch_board_file(base_board: Path, overrides: dict, out_path: Path) -> Path:
+    data = json.loads(base_board.read_text(encoding="utf-8"))
+    process_list = data.get("process", [])
+    existing = set()
+    for item in process_list:
+        if isinstance(item, dict) and "key" in item:
+            existing.add(item["key"])
+            if item["key"] in overrides:
+                item["value"] = overrides[item["key"]]
+    for key, val in overrides.items():
+        if key not in existing:
+            process_list.append({"key": key, "remark": "test override", "type": "json", "value": val})
+    out_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return out_path
+
+
 def test_dry_run_demo_end_to_end():
-    """run_vision_grasp_demo.py --dry-run succeeds and prints CAD + frozen-torso + joint-wp plan."""
-    script = REPO_ROOT / "apps" / "test_vision_pose6d_grasp_internal" / "run_vision_grasp_demo.py"
-    proc = subprocess.run(
-        [sys.executable, str(script), "--dry-run"],
-        cwd=str(REPO_ROOT),
-        capture_output=True,
-        text=True,
-        check=False,
+    """run_behavior_tree_json.py --scenario vision_pose6d_grasp_v1 --dry-run succeeds end-to-end."""
+    import tempfile
+
+    runner = REPO_ROOT / "apps" / "test_upper_init" / "run_behavior_tree_json.py"
+    scenario_dir = (
+        REPO_ROOT / "orchestration" / "scenarios" / "scenarios_internal" / "vision_pose6d_grasp_v1"
     )
-    assert proc.returncode == 0, f"stderr={proc.stderr}\nstdout={proc.stdout}"
-    assert "dual_top_pick" in proc.stdout
-    assert "选定手臂     : both" in proc.stdout
-    assert "CAD 箱体尺寸" in proc.stdout
-    assert "冻结不动" in proc.stdout
-    assert "到达抓取位(reach)即保持停止" in proc.stdout
-    assert "关节过渡 wp1" in proc.stdout
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        summary_file = tmp / "summary.json"
+        patched_board = _patch_board_file(
+            scenario_dir / "board.json",
+            {"summary_json_file": str(summary_file)},
+            tmp / "board.json",
+        )
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(runner),
+                "--scenario",
+                str(scenario_dir),
+                "--board",
+                str(patched_board),
+                "--dry-run",
+                "--tick-once",
+            ],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, f"stderr={proc.stderr}\nstdout={proc.stdout}"
+        assert "Status.SUCCESS" in proc.stdout
+        assert summary_file.is_file()
+        summary = json.loads(summary_file.read_text(encoding="utf-8"))
+        assert summary["grasp_style"] == "dual_top_pick"
+        assert summary["selected_arm"] == "both"
+        assert summary["freeze_torso"] is True
+        assert summary["enable_arm_joint_waypoints"] is True
+        assert summary["enable_lift_after_reach"] is False
+        assert "cad" in summary and summary["cad"]
 
 
 def test_freeze_torso_omits_planner2_and_checks_reach():
@@ -297,45 +338,41 @@ def test_execute_grasp_subtree_dry_run_full_path():
     from py_trees.blackboard import Blackboard, Client
     from py_trees.common import Status
     from apps.test_upper_init.run_behavior_tree_json import _load_board_into_blackboard
-    from apps.test_vision_pose6d_grasp_internal.run_vision_grasp_demo import (
-        SCENARIO_DIR,
-        build_board_overrides,
-        parse_args,
-        patch_board_json,
-    )
     from orchestration.engine.behavior_tree_controller import BehaviorTreeController
     from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
 
+    scenario_dir = (
+        REPO_ROOT / "orchestration" / "scenarios" / "scenarios_internal" / "vision_pose6d_grasp_v1"
+    )
     old_dry = os.environ.get("STUDIO_DRY_RUN")
     os.environ["STUDIO_DRY_RUN"] = "1"
     try:
-        for arm_cli, expected_planners in (("dual", "[4, 6, 5, 7]"), ("left", "[4, 6]")):
+        for arm_mode, expected_planners in (("dual", "[4, 6, 5, 7]"), ("left", "[4, 6]")):
             Blackboard.storage.clear()
-            args = parse_args(["--execute", "--yes", "--arm", arm_cli, "--speed-scale", "0.5", "--mode", "raw"])
             with tempfile.TemporaryDirectory() as td:
                 tmp = Path(td)
                 summary_file = tmp / "summary.json"
-                patched_board = tmp / "board.json"
-                overrides = build_board_overrides(args, summary_json_path=str(summary_file))
-                overrides["execute_arm_motion"] = True
-                assert overrides["freeze_torso"] is True
-                assert overrides["enable_arm_joint_waypoints"] is True
-                assert overrides["enable_lift_after_reach"] is False
-                assert overrides["hold_arm_after_reach"] is True
-                assert math.isclose(overrides["pre_duration_sec"], 10.0, abs_tol=1e-4)
-                assert math.isclose(overrides["wp1_duration_sec"], 7.0, abs_tol=1e-4)
-
-                patch_board_json(SCENARIO_DIR / "board.json", overrides, patched_board)
+                patched_board = _patch_board_file(
+                    scenario_dir / "board.json",
+                    {
+                        "arm_mode": arm_mode,
+                        "vision_infer_mode": "raw",
+                        "speed_scale": 0.5,
+                        "execute_arm_motion": True,
+                        "summary_json_file": str(summary_file),
+                    },
+                    tmp / "board.json",
+                )
                 bb = Client(name="test_bb", namespace="/")
                 _load_board_into_blackboard(bb, str(patched_board))
                 factory = BehaviorTreeFactory(
                     bb,
                     enable_parallel_loading=False,
-                    subtree_json_path=str(SCENARIO_DIR / "py_tree_child.json"),
+                    subtree_json_path=str(scenario_dir / "py_tree_child.json"),
                 )
                 factory.reload_subtree_config()
                 controller = BehaviorTreeController(factory)
-                tree = controller.load_tree_only(str(SCENARIO_DIR / "py_tree.json"), bb)
+                tree = controller.load_tree_only(str(scenario_dir / "py_tree.json"), bb)
                 tree.tick()
                 root = tree.root
                 assert root.status == Status.SUCCESS

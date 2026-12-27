@@ -857,12 +857,6 @@ def test_vision_pose6d_to_grasp_tf_transform_and_bounds():
 def test_vision_pose6d_grasp_scenario_dry_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     py_trees.blackboard.Blackboard.clear()
 
-    from apps.test_vision_pose6d_grasp_internal.run_vision_grasp_demo import (
-        build_board_overrides,
-        build_hardware_config,
-        parse_args,
-        patch_board_json,
-    )
     from orchestration.engine.behavior_tree_controller import BehaviorTreeController
     from orchestration.nodes.control import wait_seconds as wait_seconds_mod
     from orchestration.utils.blackboard_utils import apply_blackboard_data_from_json
@@ -876,33 +870,17 @@ def test_vision_pose6d_grasp_scenario_dry_run(tmp_path: Path, monkeypatch: pytes
     assert (scenario_dir / "hardware_config.json").is_file()
     hw_base = json.loads((scenario_dir / "hardware_config.json").read_text(encoding="utf-8"))
     assert hw_base.get("skip_camera") is True
-
-    # Verify thin launcher has zero adapters imports
-    launcher_src = (
-        REPO_ROOT / "apps" / "test_vision_pose6d_grasp_internal" / "run_vision_grasp_demo.py"
-    ).read_text(encoding="utf-8")
-    assert "from adapters" not in launcher_src
-    assert "import adapters" not in launcher_src
-
-    mock_args = parse_args(["--observe-only", "--mock-vision"])
-    mock_overrides = build_board_overrides(mock_args, summary_json_path="")
-    assert mock_overrides["vision_detect_enable"] is False
-    assert mock_overrides["pose6d_best_target"] == pytest.approx(
-        [0.72, 0.00, 0.95, 0.0, 1.5707963, 0.0]
-    )
-    patched_hw = tmp_path / "hw.json"
-    build_hardware_config(mock_args, scenario_dir / "hardware_config.json", patched_hw)
-    hw_out = json.loads(patched_hw.read_text(encoding="utf-8"))
-    assert hw_out["skip_camera"] is True
-    assert hw_out["skip_end_effector"] is True
+    assert hw_base.get("skip_state_manager") is True
+    assert hw_base.get("skip_end_effector") is True
+    assert hw_base.get("sdk_managers_whitelist") == ["low", "timed"]
 
     summary_file = tmp_path / "summary.json"
     patched_board = tmp_path / "board.json"
-    cli_args = parse_args(["--dry-run", "--head-pitch-deg", "10", "--arm", "dual"])
-    overrides = build_board_overrides(cli_args, summary_json_path=str(summary_file))
-    assert overrides["execute_arm_motion"] is False
-    assert overrides["head_observe_pitch_deg"] == pytest.approx(10.0)
-    patch_board_json(scenario_dir / "board.json", overrides, patched_board)
+    board_data = json.loads((scenario_dir / "board.json").read_text(encoding="utf-8"))
+    for entry in board_data.get("process", []):
+        if entry.get("key") == "summary_json_file":
+            entry["value"] = str(summary_file)
+    patched_board.write_text(json.dumps(board_data, ensure_ascii=False, indent=2), encoding="utf-8")
 
     monkeypatch.setenv("STUDIO_DRY_RUN", "1")
     monkeypatch.setattr(wait_seconds_mod, "_DRY_RUN", True)
@@ -946,7 +924,6 @@ def test_new_vision_toolchain_files_hygiene_no_user_paths_or_business_coupling()
         REPO_ROOT / "skills" / "vision_internal",
         REPO_ROOT / "orchestration" / "nodes" / "vision_grasp_internal",
         REPO_ROOT / "orchestration" / "scenarios" / "scenarios_internal" / "vision_pose6d_grasp_v1",
-        REPO_ROOT / "apps" / "test_vision_pose6d_grasp_internal",
         REPO_ROOT / "docs_internal" / "letools_vision_toolchain_guide.md",
     ]
     files_to_check: List[Path] = []
