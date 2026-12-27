@@ -14,7 +14,7 @@ from py_trees.common import Status
 
 from orchestration.nodes.base_node import BaseAction
 from orchestration.shared_hardware import get_shared_hardware
-from skills.atomic.refactored_sdk.place_ring import (
+from skills.legacy.manipulation.place_ring import (
     PlaceRingParams,
     PlaceRingSkill,
 )
@@ -48,7 +48,7 @@ class PlaceRingMove(BaseAction):
 
         if backend == "real_ring":
             try:
-                from orchestration.nodes.real_ring_runtime import RealStage
+                from orchestration.nodes.legacy.ring.real_ring_runtime import RealStage
                 self._real_stage = RealStage("place")
                 self._real_stage.start()
             except Exception as exc:
@@ -58,7 +58,7 @@ class PlaceRingMove(BaseAction):
 
         # A standard place following real-ring carry must release that
         # explicit session after its carry result has been verified.
-        runtime = sys.modules.get("orchestration.nodes.real_ring_runtime")
+        runtime = sys.modules.get("orchestration.nodes.legacy.ring.real_ring_runtime")
         if runtime is not None:
             try:
                 runtime.handoff_to_standard_place()
@@ -133,7 +133,7 @@ class PlaceRingMove(BaseAction):
             self._real_stage.terminate(new_status == Status.SUCCESS)
             self._real_stage = None
         elif new_status != Status.SUCCESS:
-            runtime = sys.modules.get("orchestration.nodes.real_ring_runtime")
+            runtime = sys.modules.get("orchestration.nodes.legacy.ring.real_ring_runtime")
             if runtime is not None:
                 runtime.reset_session()
         if self._skill is not None:

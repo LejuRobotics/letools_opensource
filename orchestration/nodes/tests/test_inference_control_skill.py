@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from skills.atomic.refactored_sdk.inference_control_skill import (
+from skills.legacy.manipulation.inference_control_skill import (
     _build_inference_env,
     _load_scenario_runtime_config,
     _sdk_pythonpath_entries,

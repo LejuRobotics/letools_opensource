@@ -16,7 +16,7 @@ from core.domain.skill_params import SkillParams
 from core.interfaces.i_hardware import IHardware
 from skills.skill_base import SkillBase
 
-logger = get_logger("skills.atomic.refactored_sdk.place_ring")
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -392,7 +392,7 @@ class PlaceRingSkill(SkillBase):
             return self._return_chains[side]
         description = rospy.get_param('/robot_description', None)
         if description is None:
-            model_path = (Path(__file__).resolve().parents[3] / 'kuavo-ros-opensource'
+            model_path = (Path(__file__).resolve().parents[4] / 'kuavo-ros-opensource'
                           / 'src/kuavo_assets/models/biped_s62/urdf/biped_s62.urdf')
             description = model_path.read_text()
         root = ET.fromstring(description)
@@ -585,7 +585,7 @@ class PlaceRingSkill(SkillBase):
         if chain is None:
             description = rospy.get_param('/robot_description', None)
             if description is None:
-                model_path = (Path(__file__).resolve().parents[3] / 'kuavo-ros-opensource'
+                model_path = (Path(__file__).resolve().parents[4] / 'kuavo-ros-opensource'
                               / 'src/kuavo_assets/models/biped_s62/urdf/biped_s62.urdf')
                 description = model_path.read_text()
             root = ET.fromstring(description)

@@ -100,26 +100,32 @@ def _load_board_into_blackboard(blackboard_client, board_path: str):
 
 
 def _discover_runtime_config(explicit_path, board_path):
-    """Find the scenario runtime config, defaulting to board.json when enabled."""
+    """显式指定的配置优先，否则仅使用当前场景启用的黑板。"""
     if explicit_path:
         path = os.path.abspath(os.path.expanduser(explicit_path))
         if not os.path.isfile(path):
             raise RuntimeError(f"--config 指定的配置不存在: {path}")
         return path
 
-    env_path = os.environ.get("RING_SIM_CONFIG", "").strip()
-    if env_path:
-        path = os.path.abspath(os.path.expanduser(env_path))
-        if not os.path.isfile(path):
-            raise RuntimeError(f"RING_SIM_CONFIG 指向的配置不存在: {path}")
-        return path
+    if not board_path or not os.path.isfile(board_path):
+        return ""
+    with open(board_path, "r", encoding="utf-8") as f:
+        board = json.load(f)
+    if not isinstance(board, dict) or board.get("runtime_config") is not True:
+        return ""
 
-    if board_path and os.path.isfile(board_path):
-        with open(board_path, "r", encoding="utf-8") as f:
-            board = json.load(f)
-        if isinstance(board, dict) and board.get("runtime_config") is True:
-            return os.path.abspath(board_path)
-    return ""
+    return os.path.abspath(board_path)
+
+
+def _configure_runtime_config(explicit_path, board_path):
+    """把本次选中的绝对路径传给技能和子进程，忽略外部预设值。"""
+    path = _discover_runtime_config(explicit_path, board_path)
+    if path:
+        os.environ["RING_SIM_CONFIG"] = path
+    else:
+        # 推理技能和子进程还会自行读取该变量，仅跳过路径检查不足以隔离场景。
+        os.environ.pop("RING_SIM_CONFIG", None)
+    return path
 
 
 def main():
@@ -135,7 +141,7 @@ def main():
     parser.add_argument(
         "--config",
         default="",
-        help="可选；圆环场景默认直接使用 board.json 中的运行配置",
+        help="显式指定运行配置文件。省略时，runtime_config=true 的场景使用所选 board.json",
     )
     parser.add_argument(
         "--hardware-config",
@@ -259,9 +265,7 @@ def main():
         )
     )
 
-    runtime_config_path = _discover_runtime_config(args.config, board_path)
-    if runtime_config_path:
-        os.environ["RING_SIM_CONFIG"] = runtime_config_path
+    runtime_config_path = _configure_runtime_config(args.config, board_path)
 
     print("[apps] 启动参数")
     print(f"  - workdir: {os.getcwd()}")

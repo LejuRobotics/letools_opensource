@@ -9,10 +9,11 @@ from typing import Optional, Sequence
 
 
 _FORMER_SDK_DOMAINS = {
+    "legacy.manipulation": ("inference_control_skill", "place_ring"),
     "manipulation": (
         "arm_ee_dual_timed arm_ee_local_relative_timed arm_joint_traj_sdk arm_reset_sdk grasp_ring "
-        "inference_control_skill palletizing_line_ik palletizing_line_mpc palletizing_line_mpc_restore "
-        "place_ring reset_arm "
+        "palletizing_line_ik palletizing_line_mpc palletizing_line_mpc_restore "
+        "reset_arm "
         "set_arm_joint set_arm_joint_traj set_arm_pose set_arm_pose_traj "
         "timed_arm_joint timed_arm_pose vacuum_485"
     ).split(),

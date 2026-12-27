@@ -15,7 +15,7 @@ from py_trees.common import Status
 
 from orchestration.nodes.base_node import BaseAction
 from orchestration.shared_hardware import get_shared_hardware
-from skills.atomic.refactored_sdk.inference_control_skill import (
+from skills.legacy.manipulation.inference_control_skill import (
     InferenceControlParams,
     InferenceControlSkill,
 )
@@ -74,7 +74,7 @@ class InferenceControl(BaseAction):
             return
         if backend in ("pi05", "skip") or real_act:
             try:
-                from orchestration.nodes.real_ring_runtime import RealStage
+                from orchestration.nodes.legacy.ring.real_ring_runtime import RealStage
                 if real_act:
                     self._real_stage = RealStage("grasp", backend="act")
                 else:
@@ -156,7 +156,7 @@ class InferenceControl(BaseAction):
             self._real_stage.terminate(new_status == Status.SUCCESS)
             self._real_stage = None
         elif new_status != Status.SUCCESS:
-            runtime = sys.modules.get("orchestration.nodes.real_ring_runtime")
+            runtime = sys.modules.get("orchestration.nodes.legacy.ring.real_ring_runtime")
             if runtime is not None:
                 runtime.reset_session()
         if self._skill is not None:

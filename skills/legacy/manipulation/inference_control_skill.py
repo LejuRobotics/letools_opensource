@@ -23,11 +23,11 @@ from core.domain.skill_params import SkillParams
 from core.interfaces.i_hardware import IHardware
 from skills.skill_base import SkillBase
 
-logger = get_logger("skills.atomic.refactored_sdk.inference_control_skill")
+logger = get_logger(__name__)
 
-_STUDIO_ROOT = str(Path(__file__).absolute().parents[2])
+_STUDIO_ROOT = str(Path(__file__).absolute().parents[3])
 _LETOOLS_PYTHON = os.path.expanduser("~/miniforge3/envs/letools/bin/python")
-_RUNNER_SCRIPT = os.path.join(_STUDIO_ROOT, "orchestration", "nodes", "inference_runner.py")
+_RUNNER_SCRIPT = str(Path(__file__).resolve().with_name("inference_runner.py"))
 _DEFAULT_CONFIG = os.path.join(_STUDIO_ROOT, "LeTools-Learning", "configs", "deploy", "deploy.yaml")
 
 

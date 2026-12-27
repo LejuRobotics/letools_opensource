@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""独立推理脚本（由 InferenceControl 节点以子进程方式调用）。
+"""旧版 InferenceControlSkill 启动的推理子进程。
 
 在 letools conda 环境中运行，负责：
 - 初始化 ROS 节点
@@ -25,20 +25,28 @@ import os
 import sys
 import time
 import json
+from pathlib import Path
+
 import packaging.version
 
 
 # 确保项目根目录在 PYTHONPATH 中
-_STUDIO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_STUDIO_ROOT = str(Path(__file__).resolve().parents[3])
 _LETOOLS_ROOT = os.path.join(_STUDIO_ROOT, "LeTools-Learning")
-_NODES_DIR = os.path.join(_STUDIO_ROOT, "orchestration", "nodes")
 _DEFAULT_GRASP_FEEDBACK_CONFIG = os.path.join(
     _STUDIO_ROOT,
     "orchestration", "scenarios", "grasp_ring_pick_place_sim", "board.json",
 )
-for p in [_STUDIO_ROOT, _LETOOLS_ROOT, _NODES_DIR]:
+for p in [_STUDIO_ROOT, _LETOOLS_ROOT]:
     if p not in sys.path:
         sys.path.insert(0, p)
+
+
+# 旧版Skill和Learning圆环工具各有一份反馈实现，按完整模块名区分。
+from skills.legacy.manipulation.grasp_feedback import (  # noqa: E402
+    GraspFeedbackState,
+    RosGraspFeedbackObserver,
+)
 
 
 def _emit(msg):
@@ -127,8 +135,6 @@ def _run_inference(args):
 
     # 创建机器人环境前，先校验夹爪反馈判断配置。
     feedback_config = _load_feedback_config(args.grasp_feedback_config)
-    # 直接导入同目录模块，使推理子进程独立加载反馈判断功能。
-    from grasp_feedback import GraspFeedbackState, RosGraspFeedbackObserver
     GraspFeedbackState(feedback_config)
 
     max_steps = int(inf.max_episode_steps)

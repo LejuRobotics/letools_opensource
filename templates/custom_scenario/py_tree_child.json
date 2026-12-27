@@ -1,0 +1,22 @@
+{
+  "prepare.json": {
+    "tree": {
+      "name": "Sequence",
+      "label": "prepare_steps",
+      "params": {
+        "memory": {"source": "CUSTOM", "data_type": "bool", "value": true}
+      },
+      "childs": [
+        {
+          "name": "WaitSeconds",
+          "label": "wait_before_start",
+          "params": {
+            "duration_sec": {"source": "READ_BOARD", "board_key": "prepare_wait_sec", "data_type": "float"}
+          },
+          "childs": [],
+          "childBoard": []
+        }
+      ]
+    }
+  }
+}

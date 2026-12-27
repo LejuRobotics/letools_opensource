@@ -205,7 +205,8 @@ def set_noisy_loggers_suppressed(suppressed: bool = True) -> None:
 # handler。SDK 自己挂了 RotatingFileHandler 在同一个 logger 上（见上面
 # _EXTERNAL_LOGGERS_WITH_OWN_CONSOLE 的说明），改 logger 级别会让记录在任何 handler
 # 之前就被 isEnabledFor() 拦掉，连它的文件日志一起废掉。
-_CONSOLE_ONLY_SUPPRESSED_LOGGERS = ('kuavo-humanoid-sdk',)
+# 圆环仿真每步的机器人动作明细保留在主日志，终端只显示警告和错误。
+_CONSOLE_ONLY_SUPPRESSED_LOGGERS = ('kuavo-humanoid-sdk', 'ring_sim.robot')
 
 
 class _ConsoleNoiseFilter(logging.Filter):

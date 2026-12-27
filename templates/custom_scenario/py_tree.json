@@ -1,0 +1,18 @@
+{
+  "tree": {
+    "name": "Sequence",
+    "label": "custom_scenario",
+    "params": {
+      "memory": {"source": "CUSTOM", "data_type": "bool", "value": true}
+    },
+    "childs": [
+      {
+        "name": "prepare.json",
+        "label": "prepare",
+        "params": {},
+        "childs": [],
+        "childBoard": []
+      }
+    ]
+  }
+}
