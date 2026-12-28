@@ -13,8 +13,8 @@
   /control/torso/state_leg_reach_time
 
 用法：
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_torso.py
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_torso.py --execute
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_torso.py
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_torso.py --execute
 """
 from __future__ import annotations
 

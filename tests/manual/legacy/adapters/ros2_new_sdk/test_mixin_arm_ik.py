@@ -14,9 +14,9 @@
 ik_result_arm_joints，不驱动关节；--arm-reset 才会让手臂回中。
 
 用法：
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_arm_ik.py
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_arm_ik.py --execute
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_arm_ik.py --execute --arm-reset
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_arm_ik.py
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_arm_ik.py --execute
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_arm_ik.py --execute --arm-reset
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ import math
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[5]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 

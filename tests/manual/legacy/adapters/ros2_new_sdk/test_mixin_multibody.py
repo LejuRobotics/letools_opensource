@@ -11,9 +11,9 @@ planner_index（定时多体）：2 躯干、3 下肢、4/5 双臂末端世界�
 离线轨迹的 planner_index 是另一套：2 躯干 4 维、3 左臂关节 7 维（默认按厂商用例走 3）。
 
 用法：
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_multibody.py --execute
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_multibody.py --execute --offline
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_multibody.py --execute --offline --offline-only
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_multibody.py --execute
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_multibody.py --execute --offline
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_multibody.py --execute --offline --offline-only
 
 离线轨迹的 desire_time 以“使能时刻”为 0，厂商服务端要求第一帧必须为 0、后续严格递增。
 """

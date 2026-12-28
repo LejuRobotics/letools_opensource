@@ -20,7 +20,7 @@
 前置：上位机 robot_manager 的传感器服务在发布 /sensor/head_camera/*；
   可用 `ros2 topic hz /sensor/head_camera/color_image_raw` 预先确认。
 用法：
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_camera.py
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_camera.py
 """
 from __future__ import annotations
 

@@ -12,8 +12,8 @@
 再等 3 s 看 lowstate 实测。pitch 判定按幅值（关节符号约定由实测记录）。
 
 用法：
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_head.py
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_head.py --execute
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_head.py
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_head.py --execute
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import argparse
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[5]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 

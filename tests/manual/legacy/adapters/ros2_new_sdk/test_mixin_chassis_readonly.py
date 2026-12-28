@@ -9,7 +9,7 @@
 用法：
   source /opt/ros/jazzy/setup.bash
   export ROS_DOMAIN_ID=0 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp LEJU_HW_SKIP_ROS1=1
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_chassis_readonly.py
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_chassis_readonly.py
 """
 from __future__ import annotations
 

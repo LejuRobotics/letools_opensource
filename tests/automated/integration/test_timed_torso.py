@@ -14,7 +14,7 @@ from core.domain.result import Result
 from core.domain.torso import validate_timed_torso_joint, validate_timed_torso_pose
 from core.interfaces.i_hardware import IHardware
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
     "timed_torso_mixin_test", ROOT / "adapters/hardware/leju_wheeled/mixins/timedcmd_mixin.py")
 MODULE = importlib.util.module_from_spec(SPEC)

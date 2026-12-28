@@ -18,7 +18,7 @@ from skills.atomic.refactored_sdk.set_torso_joint_traj import SetTorsoJointTrajP
 from orchestration.nodes import get_torso_joint as getter_node, set_torso_joint_traj as traj_node
 from adapters.hardware.leju_wheeled.services.sdk_manager.low_level_sdk_manager import LowLevelSDKManager
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location("torso_feedback_test", ROOT / "adapters/hardware/leju_wheeled/mixins/torso_mixin.py")
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)

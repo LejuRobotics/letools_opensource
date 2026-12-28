@@ -13,9 +13,9 @@
       wheel_mpc 底盘速度控制（enable_vel_control_jibot(false)），测完再恢复。
 
 用法：
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_chassis_cmdvel.py              # 计划+零速单帧
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_chassis_cmdvel.py --execute    # 0.10 m/s × 1 s
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_chassis_cmdvel.py --execute --velocity 0.05 --seconds 1.5
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_chassis_cmdvel.py              # 计划+零速单帧
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_chassis_cmdvel.py --execute    # 0.10 m/s × 1 s
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_chassis_cmdvel.py --execute --velocity 0.05 --seconds 1.5
 
 安全：--execute 会移动底盘（默认前进约 10 cm）；手放急停、前方留净空。
 """

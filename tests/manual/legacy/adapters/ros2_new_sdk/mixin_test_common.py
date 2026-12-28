@@ -13,7 +13,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT))
 
 # ROS 2 测试入口：导入 adapters 前跳过 ROS 1 硬件链（adapters/hardware eager import rospy）

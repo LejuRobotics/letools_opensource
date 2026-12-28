@@ -8,7 +8,7 @@
   /control/arm/interrupt_arm_traj
 
 用法：
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_misc.py --execute [--action welcome]
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_misc.py --execute [--action welcome]
 """
 from __future__ import annotations
 

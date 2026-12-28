@@ -10,7 +10,7 @@
   /control/arm/state_*_arm_pose_reach_time  观察是否出帧（无 -> 用 actual_time）
 
 用法：
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_ee.py --execute
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_ee.py --execute
 """
 from __future__ import annotations
 

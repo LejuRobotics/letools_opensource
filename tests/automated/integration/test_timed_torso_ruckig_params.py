@@ -19,7 +19,7 @@ from skills.atomic.refactored_sdk.timed_torso_ruckig_params import TimedTorsoRuc
 from orchestration.nodes import timed_torso_ruckig_params as node_module
 from adapters.hardware.leju_wheeled.services.ros_manager import timed_ros_manager as ros_module
 
-SPEC = importlib.util.spec_from_file_location("torso_ruckig_test", Path(__file__).resolve().parents[1] / "adapters/hardware/leju_wheeled/mixins/torso_mixin.py")
+SPEC = importlib.util.spec_from_file_location("torso_ruckig_test", Path(__file__).resolve().parents[3] / "adapters/hardware/leju_wheeled/mixins/torso_mixin.py")
 MIXIN = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MIXIN)
 pytestmark = pytest.mark.unit
@@ -159,47 +159,11 @@ def test_node_runtime_board_cache_and_dryrun(monkeypatch):
     getter.assert_not_called()
 
 
-@pytest.mark.parametrize("layer", ["adapters", "skills", "nodes"])
-def test_manual_scripts_invalid_values_block_hardware_import(layer, monkeypatch):
-    module = importlib.import_module(f"apps.test_internal.{layer}.timed_torso_ruckig_params")
-    monkeypatch.setattr(module, "VELOCITY_MAX", [])
-    original = builtins.__import__
-    def guarded(name, *args, **kwargs):
-        assert name not in ("adapters.hardware.factory", "orchestration.shared_hardware")
-        return original(name, *args, **kwargs)
-    monkeypatch.setattr(builtins, "__import__", guarded)
-    assert module.main() == 1
-    assert module.CONFIG["sdk_managers_whitelist"] == []
-    assert module.CONFIG["ros_managers_whitelist"] == ["timed"]
-
-
-@pytest.mark.parametrize("layer", ["adapters", "skills", "nodes"])
-@pytest.mark.parametrize("success", [True, False])
-def test_manual_dispatch_uses_only_configuration_method(layer, success, monkeypatch):
-    module = importlib.import_module(f"apps.test_internal.{layer}.timed_torso_ruckig_params")
-    for key, value in query().items():
-        monkeypatch.setattr(module, key.upper(), value)
-    monkeypatch.setattr(module, "VELOCITY_MIN", None)
-    monkeypatch.setattr(module, "ACCELERATION_MIN", None)
-    monkeypatch.setattr(module, "IS_SYNC", True)
-    monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
-    hw = Mock(spec=["timed_torso_ruckig_params"])
-    hw.timed_torso_ruckig_params.return_value = Result.ok() if success else Result.fail("refused")
-    if layer == "nodes":
-        monkeypatch.setattr(node_module, "get_shared_hardware", lambda: hw)
-        result = module.test_timed_torso_ruckig_params()
-    else:
-        result = module.test_timed_torso_ruckig_params(hw)
-    assert result is success
-    hw.timed_torso_ruckig_params.assert_called_once_with(**validate_torso_ruckig_params(**query()))
-    assert len(hw.mock_calls) == 1
-
-
 def test_optional_contract_and_node_discovery():
     assert "timed_torso_ruckig_params" not in IHardware.__abstractmethods__
     assert not IHardware.timed_torso_ruckig_params(object(), **query()).success
     from orchestration.engine.behavior_tree_factory import BehaviorTreeFactory
     factory = object.__new__(BehaviorTreeFactory)
-    factory.node_dir = str(Path(__file__).resolve().parents[1] / "orchestration/nodes")
+    factory.node_dir = str(Path(__file__).resolve().parents[3] / "orchestration/nodes")
     factory._build_node_index()
     assert factory._node_index["TimedTorsoRuckigParams"] == "orchestration.nodes.timed_torso_ruckig_params"

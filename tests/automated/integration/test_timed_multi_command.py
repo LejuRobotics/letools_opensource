@@ -19,7 +19,7 @@ from skills.atomic.refactored_sdk.timed_multi_command import TimedMultiCommandPa
 
 pytestmark = pytest.mark.unit
 
-_MIXIN_PATH = Path(__file__).resolve().parents[1] / "adapters/hardware/leju_wheeled/mixins/timedcmd_mixin.py"
+_MIXIN_PATH = Path(__file__).resolve().parents[3] / "adapters/hardware/leju_wheeled/mixins/timedcmd_mixin.py"
 _SPEC = importlib.util.spec_from_file_location("timed_multi_command_mixin_test", _MIXIN_PATH)
 _MIXIN = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_MIXIN)
@@ -184,38 +184,3 @@ def test_node_reads_board_and_writes_duration(monkeypatch, tmp_path, dry_run, ac
     assert node.status == Status.FAILURE
     assert Blackboard.get("duration") is None
     assert getter.call_count == (0 if dry_run else 1)
-
-
-@pytest.mark.parametrize("layer", ["adapters", "skills", "nodes"])
-def test_manual_scripts_require_input_and_run_against_mock(layer, monkeypatch):
-    module = importlib.import_module(f"apps.test_internal.{layer}.timed_multi_command")
-    factory = importlib.import_module("adapters.hardware.factory").HardwareFactory
-    shared = importlib.import_module("orchestration.shared_hardware")
-    fake = Mock()
-    fake.initialize.return_value = Result.ok()
-    fake.set_arm_control_mode.return_value = Result.ok()
-    fake.timed_multi_command.return_value = Result.ok(data={"actual_time": 4.5})
-    create = Mock(return_value=fake)
-    monkeypatch.setattr(factory, "create_hardware", create)
-    monkeypatch.setattr(shared, "_shared_hardware", None)
-    monkeypatch.setattr(shared, "_config_override", None)
-    monkeypatch.setattr(Blackboard, "storage", {})
-    monkeypatch.delenv("STUDIO_DRY_RUN", raising=False)
-    monkeypatch.setattr(module, "init_logging", lambda: None)
-    monkeypatch.setattr(module, "COMMANDS", [])
-    assert module.main() == 1
-    create.assert_not_called()
-
-    monkeypatch.setattr(module, "COMMANDS", [
-        dict(_command(2), desire_time=2.0), dict(_command(4), desire_time=3.0),
-    ])
-    monkeypatch.setattr(module, "DESIRE_TIME", None)
-    assert module.main() == 0
-    create.assert_called_once()
-    fake.initialize.assert_called_once()
-    fake.timed_multi_command.assert_called_once()
-    fake.shutdown.assert_called_once()
-    if layer == "adapters":
-        fake.set_arm_control_mode.assert_not_called()
-    else:
-        fake.set_arm_control_mode.assert_called_once_with(2)

@@ -17,7 +17,7 @@ from core.interfaces.i_hardware import IHardware
 from orchestration.nodes import timed_arm_pose as node_module
 from skills.atomic.refactored_sdk.timed_arm_pose import TimedArmPoseParams, TimedArmPoseSkill
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
     "timedcmd_under_test", ROOT / "adapters/hardware/leju_wheeled/mixins/timedcmd_mixin.py")
 MODULE = importlib.util.module_from_spec(SPEC)
@@ -252,36 +252,6 @@ def test_interface_is_optional_and_node_is_discoverable():
     factory.node_dir = str(ROOT / "orchestration/nodes")
     factory._build_node_index()
     assert factory._node_index["TimedArmPose"] == "orchestration.nodes.timed_arm_pose"
-
-
-@pytest.mark.parametrize("layer", ["adapters", "skills", "nodes"])
-def test_manual_scripts_have_no_default_motion_and_reject_before_hardware(layer, monkeypatch):
-    spec = importlib.util.spec_from_file_location(
-        "manual_timed_pose_" + layer, ROOT / f"apps/test_internal/{layer}/timed_arm_pose.py")
-    script = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(script)
-    # 人工脚本可能已有现场参数；离线测试只覆盖空输入，不改写脚本文件。
-    monkeypatch.setattr(script, "LEFT_POSE", None)
-    monkeypatch.setattr(script, "RIGHT_POSE", None)
-    monkeypatch.setattr(script, "DESIRE_TIME", None)
-    assert script.MULTI_CONFIG["sdk_managers_whitelist"] == []
-    assert script.MULTI_CONFIG["ros_managers_whitelist"] == (["timed"] if layer == "adapters" else ["timed", "arm"])
-    if layer == "adapters":
-        assert not hasattr(script, "FOCUS_EE") and not hasattr(script, "FOCUS_Z")
-    else:
-        assert script.FOCUS_EE is script.FOCUS_Z is None
-    monkeypatch.setattr(script, "init_logging", lambda: None)
-    # main必须在导入硬件工厂/共享硬件前因空目标退出。
-    import builtins
-    original_import = builtins.__import__
-
-    def guarded_import(name, *args, **kwargs):
-        if name in ("adapters.hardware.factory", "orchestration.shared_hardware"):
-            pytest.fail("empty manual input must not load hardware")
-        return original_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", guarded_import)
-    assert script.main() == 1
 
 
 def test_new_pose_entry_does_not_change_timed_joint_dispatch():

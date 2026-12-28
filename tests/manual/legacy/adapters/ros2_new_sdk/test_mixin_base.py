@@ -17,10 +17,10 @@
 用法：
   source /opt/ros/jazzy/setup.bash
   export ROS_DOMAIN_ID=0 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp LEJU_HW_SKIP_ROS1=1
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_base.py                # dry-run：只读+打印计划
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_base.py --execute      # 本体系用例（每条都很小）
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_base.py --execute --only vel_base
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_base.py --execute --world --odom-x 0 --odom-y 0 --odom-yaw-deg 0
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_base.py                # dry-run：只读+打印计划
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_base.py --execute      # 本体系用例（每条都很小）
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_base.py --execute --only vel_base
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_base.py --execute --world --odom-x 0 --odom-y 0 --odom-yaw-deg 0
                                                                        # 世界系用例最后跑，绝对坐标必须显式给
 
 only 取值：limits vel_base pose_base pose_timed vel_odom pose_timed_world pose_odom all

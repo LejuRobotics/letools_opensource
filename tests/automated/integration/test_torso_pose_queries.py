@@ -16,7 +16,7 @@ from core.domain.result import Result
 from core.interfaces.i_hardware import IHardware
 from adapters.hardware.leju_wheeled.services.sdk_manager.low_level_sdk_manager import LowLevelSDKManager
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location("torso_pose_query_mixin", ROOT / "adapters/hardware/leju_wheeled/mixins/torso_mixin.py")
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)

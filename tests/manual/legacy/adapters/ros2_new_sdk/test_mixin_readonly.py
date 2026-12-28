@@ -18,7 +18,7 @@
   4 × state_*_reach_time                   无发布者 -> SKIP（actual_time 平替）
 
 用法：
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_readonly.py
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_readonly.py
 """
 from __future__ import annotations
 

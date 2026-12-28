@@ -9,10 +9,10 @@
   wheel_mpc 控制权交接                 → base_move_* 自动 suspend，终态自动 restore
 
 用法：
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_chassis.py                 # 只打印计划+只读
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_chassis.py --execute       # 前进 0.10 m 并等到达
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_chassis.py --execute --distance 0.05
-  /usr/bin/python3 apps/ros2_new_sdk/test_mixin_chassis.py --execute \
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_chassis.py                 # 只打印计划+只读
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_chassis.py --execute       # 前进 0.10 m 并等到达
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_chassis.py --execute --distance 0.05
+  /usr/bin/python3 tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_chassis.py --execute \
       --target-x 7.10 --target-y 1.30 --target-yaw-deg 172    # 绝对目标（地图/定位系）
 
 安全：--execute 会移动底盘；默认前方留 30 cm 净空、手放急停。

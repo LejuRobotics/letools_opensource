@@ -14,7 +14,7 @@ from unittest.mock import Mock, call, patch
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ros2_mixin_contracts import BODY_OUTCOMES, BODY_SIGNATURES
@@ -1517,13 +1517,13 @@ def mixin_app_offline(filename, hw=None):
     common.dist = lambda a, b: math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
     common.quat_to_zyx_deg = lambda quat: [0.0, 0.0, 0.0]  # test input is identity
     with patch.dict(sys.modules, {"mixin_test_common": common, "rclpy": ros_stub}):
-        app = load("offline_app_" + Path(filename).stem, "apps/ros2_new_sdk/" + filename)
+        app = load("offline_app_" + Path(filename).stem, "tests/manual/legacy/adapters/ros2_new_sdk/" + filename)
     return app, records, common
 
 
 class Ros2MixinAppOfflineTests(unittest.TestCase):
     def test_canonical_inventory_and_apps_use_only_hardware_mixin_methods(self):
-        folder = ROOT / "apps/ros2_new_sdk"
+        folder = ROOT / "tests/manual/legacy/adapters/ros2_new_sdk"
         expected = {"mixin_test_common.py", "test_mixin_head.py"}
         expected.update("test_mixin_" + name + ".py" for name in
                         ("readonly", "joint", "ee", "misc", "torso", "multibody",
@@ -1548,7 +1548,7 @@ class Ros2MixinAppOfflineTests(unittest.TestCase):
                                                      "create_subscription", "create_client", "destroy_subscription"})
 
     def test_head_cli_motion_plan_and_execute_gate_preserve_full_coverage(self):
-        tree = ast.parse((ROOT / "apps/ros2_new_sdk/test_mixin_head.py").read_text())
+        tree = ast.parse((ROOT / "tests/manual/legacy/adapters/ros2_new_sdk/test_mixin_head.py").read_text())
         main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
         flags = {ast.literal_eval(n.args[0]): {kw.arg: _unparse(kw.value) for kw in n.keywords}
                  for n in ast.walk(main) if isinstance(n, ast.Call)

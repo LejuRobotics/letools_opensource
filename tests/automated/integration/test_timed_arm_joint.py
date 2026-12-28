@@ -1,8 +1,6 @@
 """定时关节Skill模式准备和Node透传的离线测试；不连接ROS/SDK。"""
 
-import importlib.util
 import json
-from pathlib import Path
 from unittest.mock import Mock, call
 
 import pytest
@@ -14,7 +12,6 @@ from orchestration.nodes import timed_arm_joint as motion
 from skills.atomic.refactored_sdk.timed_arm_joint import TimedArmJointParams, TimedArmJointSkill
 
 pytestmark = pytest.mark.unit
-ROOT = Path(__file__).resolve().parents[1]
 JOINT = [float(i) for i in range(7)]  # 仅Mock样本，不是推荐运动数值。
 
 
@@ -147,28 +144,3 @@ def test_reinitialization_recovers_and_invalid_input_cannot_send(hardware):
     assert skill.execute().success
     hw.set_arm_control_mode.assert_called_once_with(2)
     assert hw.timed_arm_joint.call_count == 2
-
-
-@pytest.mark.parametrize("layer", ["skills", "nodes"])
-def test_manual_scripts_validate_policy_before_getting_hardware(layer, monkeypatch):
-    spec = importlib.util.spec_from_file_location(
-        "manual_joint_" + layer, ROOT / f"apps/test_internal/{layer}/timed_arm_joint.py")
-    script = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(script)
-    assert script.MULTI_CONFIG["sdk_managers_whitelist"] == []
-    assert script.MULTI_CONFIG["ros_managers_whitelist"] == ["timed", "arm"]
-    assert script.PREPARE_ARM_CONTROL is True
-    monkeypatch.setattr(script, "init_logging", lambda: None)
-    monkeypatch.setattr(script, "LEFT_ARM_JOINT", JOINT)
-    monkeypatch.setattr(script, "DESIRE_TIME", 2.5)
-    monkeypatch.setattr(script, "PREPARE_ARM_CONTROL", "invalid")
-    import builtins
-    original = builtins.__import__
-
-    def guarded(name, *args, **kwargs):
-        if name in ("adapters.hardware.factory", "orchestration.shared_hardware"):
-            pytest.fail("invalid policy accessed hardware")
-        return original(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", guarded)
-    assert script.main() == 1

@@ -18,7 +18,7 @@ from orchestration.nodes import set_torso_pose as pose_node
 from skills.atomic.refactored_sdk.set_torso_joint import SetTorsoJointParams, SetTorsoJointSkill
 from skills.atomic.refactored_sdk.set_torso_pose import SetTorsoPoseParams, SetTorsoPoseSkill
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
     "torso_mixin_under_test",
     ROOT / "adapters/hardware/leju_wheeled/mixins/torso_mixin.py",
