@@ -37,11 +37,11 @@
 运行与测试
 ----------
     # 算法层合成测试：不需要硬件、不需要 ROS、不读图
-    python3 apps/test_kuavo_5w_skills/test_pallet_servo.py
+    python3 tests/automated/skills/standalone/test_pallet_servo.py
 
     # 编排层节点单测：CI 会跑这条
-    #   （.gitlab-ci.yml 的 verify:opensource → pytest orchestration/nodes/tests/ -m unit）
-    pytest orchestration/nodes/tests/test_node_pallet_servo.py -m unit -v
+    #   （.gitlab-ci.yml 的 verify:opensource → pytest tests/automated/nodes/standalone/ tests/automated/legacy/nodes/standalone/ -m unit）
+    pytest tests/automated/legacy/nodes/standalone/test_node_pallet_servo.py -m unit -v
 """
 from __future__ import annotations
 
@@ -361,7 +361,7 @@ def handedness_problem(T_cam_pallet,
 
     放在算法层（而不是留在点点工具里）是因为**这段判据在同一个文件上已经回归过
     两次**（容差误拒正常点击、`det≈0` 与镜面共用一句话），而它决定整条离线路径
-    的输入对不对 —— 纯函数放这儿，`apps/test_kuavo_5w_skills/test_pallet_servo.py`
+    的输入对不对 —— 纯函数放这儿，`tests/automated/skills/standalone/test_pallet_servo.py`
     的合成用例才能直接钉住它。
     """
     T = np.asarray(T_cam_pallet, np.float64)

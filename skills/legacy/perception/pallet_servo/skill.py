@@ -19,10 +19,10 @@
 运行与测试
 ----------
     # 技能层单测：不需要硬件、不需要 ROS
-    python3 apps/test_kuavo_5w_skills/test_pallet_servo.py
+    python3 tests/automated/skills/standalone/test_pallet_servo.py
 
     # 编排层节点单测：CI 会跑这条
-    pytest orchestration/nodes/tests/test_node_pallet_servo.py -m unit -v
+    pytest tests/automated/legacy/nodes/standalone/test_node_pallet_servo.py -m unit -v
 """
 import time
 from dataclasses import dataclass

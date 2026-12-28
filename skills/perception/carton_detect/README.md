@@ -43,7 +43,7 @@ ROS 壳：`infrastructure/ros_packages/src/ros_vision/carton_obb/`
 
 ```bash
 cd <仓库根>
-python3 skills/perception/carton_detect/tests/test_obb_decoder.py
+python3 tests/manual/skills/carton_detect/test_obb_decoder.py
 ```
 
 装了 `ultralytics` 的话会多跑一条**逐帧比对**（拿真模型对真图，与 ultralytics

@@ -187,7 +187,7 @@ launch 里 `<param>` / `<rosparam>` **必须写在 `<node>` 标签内部** —�
 
 ```bash
 cd <仓库根>
-python3 skills/perception/carton_detect/tests/test_obb_decoder.py   # 0 通过 / 1 失败
+python3 tests/manual/skills/carton_detect/test_obb_decoder.py   # 0 通过 / 1 失败
 ```
 
 装了 ultralytics 的话会多跑一条**逐像素比对**（跟 `ultralytics.data.augment.LetterBox`

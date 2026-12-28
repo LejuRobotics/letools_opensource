@@ -139,7 +139,7 @@ ROS 节点用 `~detector` 切换（见 `pallet_detection.launch`），模型缺�
 
 ```bash
 cd <仓库根>
-OMP_NUM_THREADS=1 python3 skills/perception/pallet_detect/tests/test_obb_detect.py
+OMP_NUM_THREADS=1 python3 tests/automated/skills/standalone/pallet_detect/test_obb_detect.py
 ```
 
 验：签名/契约（`refine` 永不返回 `None`）、**模型硬失败**（缺模型抛且报错写清路径与办法）、

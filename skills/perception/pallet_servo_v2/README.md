@@ -620,12 +620,12 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 
 ```bash
 # 脚本式（不在 CI 的收集范围内，要手动跑）
-python3 apps/test_kuavo_5w_skills/test_pallet_servo.py                  # 算法层 + 技能层
+python3 tests/automated/skills/standalone/test_pallet_servo.py                  # 算法层 + 技能层
 
-# CI 会跑（verify:opensource 跑的正是 pytest orchestration/nodes/tests/ -m unit）
-pytest orchestration/nodes/tests/test_node_pallet_servo.py -m unit -q
-pytest orchestration/nodes/tests/test_node_box_obs.py -m unit -q        # 箱子观测节点
-pytest orchestration/nodes/tests/test_box_obs_to_servo_e2e.py -m unit -q  # 端到端合成
+# CI 会跑（verify:opensource 跑的正是 pytest tests/automated/nodes/standalone/ tests/automated/legacy/nodes/standalone/ -m unit）
+pytest tests/automated/legacy/nodes/standalone/test_node_pallet_servo.py -m unit -q
+pytest tests/automated/legacy/nodes/standalone/test_node_box_obs.py -m unit -q        # 箱子观测节点
+pytest tests/automated/legacy/nodes/standalone/test_box_obs_to_servo_e2e.py -m unit -q  # 端到端合成
 ```
 
 # 3. 注意事项

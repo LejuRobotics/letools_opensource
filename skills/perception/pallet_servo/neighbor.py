@@ -171,7 +171,7 @@ onnxruntime / 模型，`Reject` 与诊断量一律作为**返回值**给出去�
         r.e_bottom_px, r.e_right_px, r.theta_rad
 
     # 自检（不需要模型、不需要 ROS）：
-    python3 -m pytest skills/perception/pallet_servo/tests/test_neighbor.py -q
+    python3 -m pytest tests/manual/skills/pallet_servo/test_neighbor.py -q
 """
 from __future__ import annotations
 

@@ -6,7 +6,7 @@
     python3 infrastructure/ros_packages/src/ros_vision/pallet_detection/tests/test_pallet_detection_node.py
 
 **不需要 ROS master、不需要相机、不需要任何数据、不需要真模型** —— 用合成场景
-（已知真值，`pallet_detect/tests/_synthetic.py`）逐条核对**契约**（不是算法）：
+（已知真值，`tests/automated/skills/standalone/pallet_detect_v2/_synthetic.py`）逐条核对**契约**（不是算法）：
 
   * `T_cam_pallet` 的行主序、平移是**米**、`det` 自己算、`corners_uv` 的顺序与投影一致
   * 拒绝路径：`valid=False`、`rejects` 带**实际值与阈值**
@@ -20,11 +20,12 @@
 （`_to_msg`）在环境缺依赖时自己 SKIP。
 
 算法本身的对错（解码 / 四边 / 求交 / D 反解）由
-`skills/perception/pallet_detect/tests/` 负责，这里不重复。
+`tests/automated/skills/standalone/pallet_detect/` 负责，这里不重复。
 """
 from __future__ import annotations
 
 import sys
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
 _HERE = Path(__file__).resolve()
@@ -56,8 +57,15 @@ from skills.atomic.perception.pallet_detect_v2.detect_pose import (  # noqa: E40
 from skills.atomic.perception.pallet_detect_v2.payload import (  # noqa: E402
     CHAIN, MM_TO_M, build_payload, format_diag, format_rejects,
 )
-from skills.atomic.perception.pallet_detect_v2.tests import _synthetic as S  # noqa: E402
 from tf_normal import normal_from_tf  # noqa: E402
+
+# 单独运行本包测试时，pytest会将本地tests目录注册为顶层包，按文件路径加载模拟数据。
+_data_path = _REPO_ROOT / "tests/automated/skills/standalone/pallet_detect_v2/_synthetic.py"
+_data_spec = spec_from_file_location("pallet_detect_v2_synthetic", _data_path)
+if _data_spec is None or _data_spec.loader is None:
+    raise ImportError(f"无法加载托盘测试数据 {_data_path}")
+S = module_from_spec(_data_spec)
+_data_spec.loader.exec_module(S)
 
 FAILS: list = []
 

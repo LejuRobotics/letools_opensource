@@ -119,7 +119,7 @@ TLS 拟合四条直线 → `solve_edges.solve_frame` 解位姿。
 
 ```bash
 cd <仓库根>
-OMP_NUM_THREADS=1 python3 -m pytest skills/perception/pallet_detect/tests -q
+OMP_NUM_THREADS=1 python3 -m pytest tests/automated/skills/standalone/pallet_detect -q
 ```
 
 验：解码/四边拟合/求交、D 反解与闸门、法向合理性、Pose 边线尺寸反算，以及

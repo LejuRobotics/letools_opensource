@@ -110,7 +110,7 @@ win.reset()      # 清空两路缓存 + 成对序列 + 归零水位线（时钟�
 
 ```bash
 cd <仓库根>
-python3 skills/perception/pallet_frame/tests/test_pairing.py   # 0 通过 / 1 失败
+python3 tests/automated/skills/standalone/pallet_frame/test_pairing.py   # 0 通过 / 1 失败
 ```
 
 **不需要 ROS、不需要相机、不需要任何数据** —— 时间戳自己造。它跑四组用例：
