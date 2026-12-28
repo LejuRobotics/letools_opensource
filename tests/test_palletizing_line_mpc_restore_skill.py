@@ -8,8 +8,8 @@ import pytest
 from core.domain.result import Result
 from core.domain.transform import Transform
 from skills.atomic.refactored_sdk import palletizing_line_mpc_restore as restore_module
-from skills.atomic.refactored_sdk.palletizing_line_mpc import PalletizingLineMpcSkill
-from skills.atomic.refactored_sdk.palletizing_line_mpc_restore import (
+from skills.legacy.manipulation.palletizing_line_mpc import PalletizingLineMpcSkill
+from skills.legacy.manipulation.palletizing_line_mpc_restore import (
     PalletizingLineMpcRestoreParams,
     PalletizingLineMpcRestoreSkill,
 )

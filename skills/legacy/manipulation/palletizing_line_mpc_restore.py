@@ -21,12 +21,12 @@ from core.domain.palletizing_path import PathSegment
 from core.domain.result import Result
 from core.interfaces.i_hardware import IHardware
 from orchestration.utils.manifest_decorators import define_manifest
-from skills.manipulation.palletizing_line_mpc import (
+from skills.legacy.manipulation.palletizing_line_mpc import (
     PalletizingLineMpcParams,
     PalletizingLineMpcSkill,
 )
 
-logger = get_logger("skills.atomic.refactored_sdk.palletizing_line_mpc_restore")
+logger = get_logger("skills.legacy.manipulation.palletizing_line_mpc_restore")
 
 _ARM_JOINT_COUNT = 14
 _LEG_JOINT_COUNT = 4

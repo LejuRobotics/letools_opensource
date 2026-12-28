@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """托盘位姿：AprilTag → 木托盘的标定与反识别。
 
-`algorithm.py` 是纯函数库（零框架依赖），`skill.py` 是接进技能层的封装。
+`algorithm.py` 是纯函数库（零框架依赖），`skills.legacy.perception.pallet_pose.skill` 是接进技能层的封装。
 方案说明、三个必须知道的坑、以及运行/测试方式都写在 `algorithm.py` 顶部的
 模块 docstring 里。
 

@@ -3,7 +3,7 @@
 """带双臂与下肢关节快照恢复的轮臂码垛直线搬运（MPC 路径）验收。
 
 被测技能:
-``skills.atomic.refactored_sdk.palletizing_line_mpc_restore.PalletizingLineMpcRestoreSkill``
+``skills.legacy.manipulation.palletizing_line_mpc_restore.PalletizingLineMpcRestoreSkill``
 
 **会动**：切换 MPC 模式并下发离线轨迹。默认执行原 10 段码垛路径，也可通过
 ``--roundtrip-axis x/y/z`` 选择单轴两段往返。技能在运动前记录双臂 14 关节和下肢
@@ -41,7 +41,7 @@ from apps.test_kuavo_5w_skills._scaffold import (
     build_hardware, run_skill, selected_arms, selected_ee_frames)
 from apps.test_kuavo_5w_skills.test_palletizing_line_mpc import (
     EE_FRAMES, SAMPLE_RATE, WORLD_FRAME, evaluate, report, switch_to_mpc_base_arm)
-from skills.atomic.refactored_sdk.palletizing_line_mpc_restore import (
+from skills.legacy.manipulation.palletizing_line_mpc_restore import (
     PalletizingLineMpcRestoreParams, PalletizingLineMpcRestoreSkill)
 
 logger = get_logger(__name__)

@@ -46,7 +46,7 @@ from core.interfaces.i_hardware import IHardware
 from orchestration.utils.manifest_decorators import define_manifest
 from skills.skill_base import SkillBase
 
-logger = get_logger("skills.atomic.refactored_sdk.palletizing_line_ik")
+logger = get_logger("skills.legacy.manipulation.palletizing_line_ik")
 
 _WORLD_Z = (0.0, 0.0, 1.0)
 _WORLD_Y = (0.0, 1.0, 0.0)

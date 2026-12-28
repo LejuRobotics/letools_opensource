@@ -3,7 +3,7 @@
 """托盘位姿技能：由 tag 位姿反推木托盘位姿。
 
 输入是若干 tag 的位姿（来自黑板 `latest_tag_<id>`，由 NodePercep 写入），
-输出是一个托盘位姿。数学全在 `.algorithm` 里，本文件只做三件事：把框架的
+输出是一个托盘位姿。数学全在 `skills.perception.pallet_pose.algorithm` 里，本文件只做三件事：把框架的
 `Pose6D` 换成 4×4 矩阵、可选地过一遍时间窗、把结果包成 `Result`。
 
 **本技能不接 `hardware` 参数**，因为它没有任何硬件调用 —— 输入是已经算好的
@@ -36,7 +36,7 @@ tag 位姿，输出是一个纯计算的结果。这样它不依赖 ROS、不依
 
     # 手工试一次（会打印算出来的托盘位姿）
     python3 -c "
-    from skills.perception.pallet_pose.skill import PalletPoseSkill, PalletPoseParams
+    from skills.legacy.perception.pallet_pose.skill import PalletPoseSkill, PalletPoseParams
     from core.domain.pose import Pose6D
     import numpy as np
     T = np.eye(4); T[0, 3] = 0.5
@@ -59,9 +59,9 @@ from core.domain.skill_params import SkillParams
 from orchestration.utils.manifest_decorators import define_manifest
 from skills.skill_base import SkillBase
 
-from .algorithm import DEFAULT_WINDOW, pallet_pose_from_tags, smooth_series
+from skills.perception.pallet_pose.algorithm import DEFAULT_WINDOW, pallet_pose_from_tags, smooth_series
 
-logger = get_logger("skills.atomic.perception.pallet_pose.skill")
+logger = get_logger(__name__)
 
 
 @dataclass

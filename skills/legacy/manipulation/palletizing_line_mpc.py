@@ -42,7 +42,7 @@ from core.interfaces.i_hardware import IHardware
 from orchestration.utils.manifest_decorators import define_manifest
 from skills.skill_base import SkillBase
 
-logger = get_logger("skills.atomic.refactored_sdk.palletizing_line_mpc")
+logger = get_logger("skills.legacy.manipulation.palletizing_line_mpc")
 
 # 世界系方向（源脚本：z_axis 固定 +Z，参考水平 Y 取世界 +Y，X = Y × Z）。
 _WORLD_Z = (0.0, 0.0, 1.0)

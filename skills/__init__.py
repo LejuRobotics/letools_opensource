@@ -34,6 +34,7 @@ _FORMER_SDK_DOMAINS = {
 
 # 存量SDK别名仍指向同一份实现，业务代码直接从对应领域导入。
 _LEGACY_SDK_SKILLS = {
+    "palletizing_line_ik", "palletizing_line_mpc", "palletizing_line_mpc_restore",
     "arm_ee_dual_timed", "arm_ee_local_relative_timed", "arm_reset_sdk", "vacuum_485",
     "base_move_relative_jibot", "base_move_to_target_jibot", "base_pose_local",
     "chassis_servo_calc", "chassis_servo_exec", "chassis_servo_judge", "leg_joint_timed",
@@ -48,6 +49,8 @@ _FORMER_SDK_FILES = {
 }
 
 _LEGACY_FILES = {
+    "atomic.perception.pallet_pose.skill": "legacy.perception.pallet_pose.skill",
+    "atomic.perception.pallet_pose_v2.skill": "legacy.perception.pallet_pose_v2.skill",
     "atomic.manipulation.head_control.params": "legacy.head_control",
     "atomic.manipulation.head_control.skill": "legacy.head_control",
     "atomic.motion.chassis_velocity.params": "legacy.chassis_velocity",

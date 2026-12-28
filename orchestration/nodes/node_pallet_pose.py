@@ -52,7 +52,7 @@ from orchestration.nodes.utils.blackboard import (
     read_blackboard,
     read_version,
 )
-from skills.atomic.perception.pallet_pose.skill import (
+from skills.legacy.perception.pallet_pose.skill import (
     PalletPoseParams,
     PalletPoseSkill,
 )

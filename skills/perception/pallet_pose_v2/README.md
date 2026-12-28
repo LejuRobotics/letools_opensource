@@ -22,7 +22,7 @@ latest_pallet + _version   供抓取类节点消费
 | 文件 | 作用 |
 |------|------|
 | `algorithm.py` | 纯函数：标定、反识别、时间窗。**零框架依赖**，可脱离环境回归 |
-| `skill.py` | `PalletPoseSkill`，接进技能层；不接 `hardware` 参数（纯计算）|
+| [`skill.py`](../../legacy/perception/pallet_pose_v2/skill.py) | `PalletPoseSkill`，接进技能层；不接 `hardware` 参数（纯计算）|
 | `orchestration/nodes/node_pallet_pose.py` | 行为树节点：读黑板 tag、写黑板托盘 |
 | `apps/test_kuavo_5w_skills/test_pallet_pose.py` | 算法层回归 + 技能层单测 |
 | `orchestration/nodes/tests/test_node_pallet_pose.py` | 节点单测（进 CI）|

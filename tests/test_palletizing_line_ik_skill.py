@@ -24,7 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import skills.atomic.refactored_sdk.palletizing_line_ik as ik_skill  # noqa: E402
+import skills.legacy.manipulation.palletizing_line_ik as ik_skill  # noqa: E402
 from core.domain.ik import IkSolution  # noqa: E402
 from core.domain.palletizing_path import (  # noqa: E402
     PalletizingPathParams,
@@ -33,7 +33,7 @@ from core.domain.palletizing_path import (  # noqa: E402
 )
 from core.domain.result import Result  # noqa: E402
 from core.domain.transform import Transform  # noqa: E402
-from skills.atomic.refactored_sdk.palletizing_line_ik import (  # noqa: E402
+from skills.legacy.manipulation.palletizing_line_ik import (  # noqa: E402
     PalletizingLineIkParams,
     PalletizingLineIkSkill,
 )

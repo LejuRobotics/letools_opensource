@@ -36,7 +36,7 @@ from skills.atomic.perception.pallet_pose.algorithm import (  # noqa: E402
     pallet_pose_from_tags,
     smooth_series,
 )
-from skills.atomic.perception.pallet_pose.skill import (  # noqa: E402
+from skills.legacy.perception.pallet_pose.skill import (  # noqa: E402
     PalletPoseParams,
     PalletPoseSkill,
 )

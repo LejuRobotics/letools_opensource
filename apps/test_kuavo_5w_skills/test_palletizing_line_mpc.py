@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """轮臂码垛直线搬运（MPC 路径）验收。
 
-被测技能: ``skills.atomic.refactored_sdk.palletizing_line_mpc.PalletizingLineMpcSkill``
+被测技能: ``skills.legacy.manipulation.palletizing_line_mpc.PalletizingLineMpcSkill``
 
 **会动**：切换 MPC 模式、下发 10 段离线轨迹（双臂或单臂真实运动），最后把
 **选中手臂**恢复到本脚本启动前的关节角，未选手臂保持当前角度不动。第一次请在
@@ -40,7 +40,7 @@ from apps.test_kuavo_5w_skills._scaffold import (
     build_hardware, capture_arm_joints, parse_arms_arg, restore_selected_arms,
     run_skill, selected_arms, selected_ee_frames, skill_setup, skill_teardown)
 from core.domain.enums import MPCControlMode
-from skills.atomic.refactored_sdk.palletizing_line_mpc import (
+from skills.legacy.manipulation.palletizing_line_mpc import (
     PalletizingLineMpcParams, PalletizingLineMpcSkill)
 
 logger = get_logger(__name__)
