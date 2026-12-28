@@ -144,7 +144,7 @@ cmd_pin() {
     info "发版前还需："
     info "  1. scripts/sdk_tools/install.sh                 # 按新版本安装并回归验证"
     info "  2. git add $PIN_FILE $SUBMODULE_PATH   # 提交锁定清单与 submodule 指针"
-    info "  3. python3 -m pytest tests/test_release_consistency.py   # 检查文档中的版本号是否同步"
+    info "  3. python3 -m pytest tests/automated/release/test_release_consistency.py   # 检查文档中的版本号是否同步"
 }
 
 load_config

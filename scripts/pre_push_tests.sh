@@ -1,19 +1,9 @@
 #!/usr/bin/env bash
-# LeTools 推送前门禁：跑本地能跑绿的那部分用例。
+# 推送前运行自动化测试。内部仓额外包含 tests_internal/，按pytest.ini只运行默认测试。
+# 保持迁移前的本地检查范围。SDK管理器测试由CI按用例筛选。
+# 部分离线测试仍需导入 ROS 模块，请先加载本机 ROS 环境。
 #
-# 为什么只跑一部分：`pytest.ini` 的 `testpaths` 里有 4 个 sdk_manager 测试文件
-# 在模块顶层 `import kuavo_humanoid_sdk`，该包由 submodule 提供。未装 SDK 时
-# 裸跑 `pytest` 会在 **collection 阶段直接 Interrupted**，所以这里只显式拾起
-# 不依赖 SDK 的三个根。装了 SDK 后想全跑，用 `pytest` 而非本脚本。
-#
-# 与 CI 的区别：CI 的 `test:unit` job 跑裸 `pytest` 并 deselect 其中 19 条
-# （那些在本机是能跑的）。本脚本是**推送前的快速自检**，不替代 CI。
-#
-# **前提：必须先 source ROS**，否则 `adapters/` 那三个根会全部 collection error
-# （`ModuleNotFoundError: rospy` / `tf` / `message_filters`），门禁必红，
-# 且报错看起来像代码问题，实际只是环境没进：
-#
-#     source /opt/ros/noetic/setup.bash   # noetic 是本机实际发行版
+#     source /opt/ros/noetic/setup.bash
 #     bash scripts/pre_push_tests.sh
 set -euo pipefail
 
@@ -28,8 +18,15 @@ fi
 # 仓库没有 pytest.ini 时静默放行（本脚本按 LeTools 布局写的，不适用于别的仓库）
 [ -f pytest.ini ] || exit 0
 
-echo "pre-push: 跑本地可跑的用例（tests / core / adapters 全绿子集）..."
-if python3 -m pytest tests core/common/tests adapters/hardware/leju_wheeled/tests -q; then
+test_dirs=(tests)
+if [[ -d tests_internal ]]; then
+  test_dirs+=(tests_internal)
+fi
+
+echo "pre-push: 运行 ${test_dirs[*]} 下的自动化测试..."
+if python3 -m pytest "${test_dirs[@]}" \
+    --ignore=tests/automated/adapters/sdk_manager \
+    -q; then
   exit 0
 fi
 

@@ -110,7 +110,7 @@ def unwrap_synchronized_frame(result) -> Tuple[Optional[CameraFrame], str]:
     放在**接口旁边**（而不是各工具里各抄一份）还有个实际理由：这段判据只有放在
     这里才**测得到**。`apps/test_camera_internal/**` 被 CI 的 rsync 排除
     （`.gitlab-ci.yml` 的 `--exclude='*_internal/'`），放工具旁边的测试永远进不了
-    CI；放这儿，`orchestration/nodes/tests/` 就能用 `-m unit` 钉住它。
+    CI；放这儿，`tests/automated/nodes/standalone/` 就能用 `-m unit` 钉住它。
 
     返回 `(None, 原因)` 时**原因一定非空**，调用方直接打日志即可 —— 别再把
     `error_code` 吞掉（适配器会给出 `RGBD_SYNC_DISABLED` / `CAMERA_NOT_INITIALIZED`

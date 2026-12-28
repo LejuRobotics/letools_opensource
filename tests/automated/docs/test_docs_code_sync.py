@@ -1,0 +1,355 @@
+# -*- coding: utf-8 -*-
+"""文档 ↔ 代码一致性守卫：把「手工核对得出的数字」变成「持续保证」。
+
+与另两个测试文件的分工：
+
+- ``test_docs_structure.py``：目录长对了没有；
+- ``test_docs_links.py``：链接点得开吗、篇目数对不对；
+- 本文件：**文档里写的数字与集合，和代码里的实际事实是否一致**。
+
+三条硬规矩（DOCS-29）：
+
+1. **读事实源，不复制事实**：节点数从 ``@define_manifest`` 装饰器数出来，技能模块从
+   ``skills/`` 的公开领域目录读取。
+2. **不读本机绝对路径**：一律从 ``Path(__file__).resolve().parents[3]`` 起算。
+3. **期望值当前就不成立时用 ``xfail`` 标注并写明阻塞项**，不放宽断言去迁就。
+
+纯 AST + 文件系统扫描：不 import 项目代码（避免拉起 ROS / SDK），秒级完成。
+"""
+
+import ast
+import re
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DOCS = REPO_ROOT / "docs"
+TECHNICAL_INDEX = Path("docs_internal") / "技术索引"
+SKILLS = REPO_ROOT / "skills"
+NODES_DIR = REPO_ROOT / "orchestration" / "nodes"
+MIXINS_DIR = REPO_ROOT / "adapters" / "hardware" / "leju_wheeled" / "mixins"
+
+# ---------------------------------------------------------------------------
+# 守卫 1｜E1 例外计数
+# ---------------------------------------------------------------------------
+
+E1_DOC = DOCS / "06-进阶开发" / "01-系统架构与分层.md"
+
+# 计数口径（DOCS-24 定案）：**只用文件数**。扫描 ``skills/**/*.py`` 里
+# ``import adapters`` / ``from adapters``（AST 判定，注释与文档字符串里的
+# 提及不算），再按文档声明的范围计数。
+_E1_HEADING_RE = re.compile(r"^###\s+E1[：:]")
+_HEADING_RE = re.compile(r"^#{2,3}\s")
+_E1_SUMMARY_ROW_RE = re.compile(r"^\|\s*E1\s*\|")
+# 声明形态按仓库现有写法认：``**实测规模：11 处 / 6 文件。**`` 与
+# 小结表里的 ``**11 处 / 6 文件**``——数字落在加粗段里，且是「N 文件」而不是「N 处」。
+# ``N`` 与「文件」之间**有「个」也算**：正文主声明写「9 个文件」、括注写「11 文件」，
+# 少认了前者就等于放着主数字不守（DOCS-30 MEDIUM 1）。
+_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
+_FILE_COUNT_RE = re.compile(r"(\d+)\s*个?\s*文件")
+# 口径声明：文档自己写清「排除 ``*_internal/``」时按公开范围计数。
+# 要求「排除」与 ``_internal`` 出现在同一句里，避免 E1 里提到别的 ``_internal`` 路径
+# （例如表格里列了 ``haichen_internal/`` 的技能文件）被误读成口径声明。
+# 2026-10-31：公开文档不再出现 ``*_internal`` 字样，改写为「按开源发布范围统计」——
+# 开源产物不含 ``*_internal/``，两种写法口径相同，均接受。
+_E1_EXCLUDE_CALIBER_RE = re.compile(r"排除[^。；\n]{0,30}_internal|开源发布范围")
+
+
+def _imports_adapters(path):
+    """该文件是否 import 了 ``adapters``（含 ``adapters.xxx``）。"""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            if any(alias.name == "adapters" or alias.name.startswith("adapters.") for alias in node.names):
+                return True
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if module == "adapters" or module.startswith("adapters."):
+                return True
+    return False
+
+
+def _adapters_importer_files(exclude_internal):
+    """``skills/`` 下 import 了 ``adapters`` 的文件清单（仓库相对路径，已排序）。
+
+    ``exclude_internal=True`` 时跳过路径中含 ``*_internal/`` 的文件——这是文档
+    声明的另一种口径，两种都得算得出来，才能和文档声明对上号。
+    """
+    found = []
+    for path in sorted(SKILLS.rglob("*.py")):
+        rel = path.relative_to(REPO_ROOT)
+        if exclude_internal and any(part.endswith("_internal") for part in rel.parts):
+            continue
+        if _imports_adapters(path):
+            found.append(rel.as_posix())
+    return found
+
+
+def _e1_declarations(text):
+    """产出 ``(行号, 声明片段)``：E1 小节正文 + 小结表里的 E1 行。
+
+    只取这两处：文档别处的「N 个文件」（例如 E2 的「45 个技能文件」）说的是别的
+    口径，混进来只会让守卫误报。
+    """
+    lines = text.splitlines()
+    out = []
+    for index, line in enumerate(lines):
+        if not _E1_HEADING_RE.match(line):
+            continue
+        for offset in range(index + 1, len(lines)):
+            if _HEADING_RE.match(lines[offset]):
+                break
+            out.append((offset + 1, lines[offset]))
+        break
+    for index, line in enumerate(lines):
+        if _E1_SUMMARY_ROW_RE.match(line):
+            out.append((index + 1, line))
+    return out
+
+
+def _declared_file_counts(snippet):
+    """从一条声明里抽出「N 文件」的 N；有加粗段就只看加粗段，没有就看整行。"""
+    bold = _BOLD_RE.findall(snippet)
+    scope = "\n".join(bold) if bold else snippet
+    return [int(number) for number in _FILE_COUNT_RE.findall(scope)]
+
+
+@pytest.mark.unit
+def test_e1_exception_count():
+    """E1 规模声明必须等于实测文件数，且用了排除口径就得声明出来。
+
+    计数口径（DOCS-24 定案，与文档声明一致）：**只用文件数**，不断言「N 处」。
+    扫描 ``skills/**/*.py`` 的 ``import adapters`` / ``from adapters``（AST 判定，
+    注释与文档字符串里的提及不算）。两种口径都算得出来：
+
+    - **全仓范围**（默认口径）
+    - **开源发布范围**（须在 E1 小节声明）
+
+    规则：写的数字必须真等于某个口径的实测值（否则是编的）；写的是排除口径的值时，
+    文档必须声明该口径。
+    """
+    all_count = len(_adapters_importer_files(exclude_internal=False))
+    excl_count = len(_adapters_importer_files(exclude_internal=True))
+    doc_path = E1_DOC.relative_to(REPO_ROOT).as_posix()
+    declarations = _e1_declarations(E1_DOC.read_text(encoding="utf-8"))
+    assert declarations, f"{doc_path}：E1 小节与小结表里都没有规模声明"
+    section_text = "\n".join(snippet for _, snippet in declarations)
+    declares_excl_caliber = bool(_E1_EXCLUDE_CALIBER_RE.search(section_text))
+    declared_any = False
+    problems = []
+    for lineno, snippet in declarations:
+        for declared in _declared_file_counts(snippet):
+            declared_any = True
+            if declared not in (all_count, excl_count):
+                problems.append(
+                    f"{doc_path}:{lineno} 声明 {declared} 文件，"
+                    f"期望 {all_count} 文件（全仓范围）或 {excl_count} 文件（开源发布范围）。"
+                    f"原文：{snippet.strip()}"
+                )
+            elif declared == excl_count and not declares_excl_caliber:
+                problems.append(
+                    f"{doc_path}:{lineno} 声明 {declared} 文件，E1 小节须声明按开源发布范围统计。"
+                    f"原文：{snippet.strip()}"
+                )
+    if not declared_any:
+        problems.append(
+            f"{doc_path}：E1 小节声明存在但未给出「N 文件」数字（全仓实测 {all_count} 文件）。"
+        )
+    assert not problems, "E1 计数与文档声明不一致：\n" + "\n".join(f"  {p}" for p in problems)
+
+
+@pytest.mark.unit
+def test_e1_file_count_guard_catches_primary_declaration_drift():
+    """注入漂移自检：把 E1 主声明的「N 个文件」改数，守卫必须能取到它。
+
+    防的是 DOCS-30 MEDIUM 1 那类缺口——正则只认「N 文件」不认「N 个文件」，
+    于是带「个」的主声明整个逃过校验，守卫常年绿灯（``test_e1_exception_count``
+    是状态断言，文档漂移时它不会红，所以缺口能活下来）。
+
+    断言的是「取得到这个数字」，不是「整条守卫会红」：后者依赖文档当前值，
+    前者只依赖取数逻辑，注入任意数字都成立。
+    """
+    healthy = "**实测规模：9 个文件（不排除 `*_internal/` 时为 11 文件）。**"
+    drifted = "**实测规模：8 个文件（不排除 `*_internal/` 时为 11 文件）。**"
+    assert 9 in _declared_file_counts(healthy), "守卫取不到主声明 9（被「个」挡住了）"
+    assert 8 in _declared_file_counts(drifted), "守卫取不到漂移后的 8"
+    # 括注里不带「个」的次要数字同样要在，两种写法都得认。
+    assert 11 in _declared_file_counts(healthy), "守卫取不到括注里的 11"
+    # 小结表这一行在加粗段里写「N 个文件」，改前正则会取到空列表、整条路径空转。
+    assert 9 in _declared_file_counts("| E1 | `skills` → `adapters` | **9 个文件** |"), (
+        "守卫取不到小结表形态的 9（加粗段里只有「9 个文件」可认）"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 守卫 2｜代码围栏外的裸 <JSON>
+# ---------------------------------------------------------------------------
+
+# 行内代码（`` `<JSON>` ``）是 DOCS-28 允许的占位写法：渲染成字面量，不会被当成
+# HTML 标签吞掉，故要先把它整段抹掉再找。
+_INLINE_CODE_RE = re.compile(r"`[^`]*`")
+
+
+def _bare_json_hits():
+    """``docs/**/*.md`` 里「围栏外且不在行内代码里」的 ``<JSON>`` 命中清单。"""
+    hits = []
+    for path in sorted(DOCS.rglob("*.md")):
+        in_fence = False
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if line.lstrip().startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            if "<JSON>" in _INLINE_CODE_RE.sub("``", line):
+                hits.append((path.relative_to(REPO_ROOT).as_posix(), lineno, line.strip()))
+    return hits
+
+
+@pytest.mark.unit
+def test_no_bare_json_placeholder():
+    """正文里不得出现裸 ``<JSON>``：Markdown 渲染器会把尖括号当 HTML 标签整段吞掉。
+
+    判定按「围栏外」定义，不按当前计数写死：```json 围栏内的 ``<JSON>`` 是示例内容，
+    不报错；行内代码 `` `<JSON>` `` 是允许的占位写法，也不算裸。
+    """
+    hits = _bare_json_hits()
+    assert not hits, "docs/ 正文里出现裸 <JSON>（应换成真实片段或行内代码）：\n" + "\n".join(
+        f"  {path}:{lineno}  {line}" for path, lineno, line in hits
+    )
+
+
+# ---------------------------------------------------------------------------
+# 守卫 6｜行内编号交叉引用
+# ---------------------------------------------------------------------------
+
+# 引用形态：`` `NN-MM-篇名` `` / `` `NN-MM` `` / `` `NN-MM-篇名.md` ``。
+# 只校验 ``NN-MM`` 编号段能在该章下解析到一个真实文件，**不**要求篇名逐字等于
+# 文件名，正文可以用不同措辞称呼被引用的文档。
+_XREF_RE = re.compile(r"`(\d{2})-(\d{2})(?:-([^`]*?))?`")
+
+
+def _chapter_article_numbers():
+    """``docs/`` 下的章节目录 → 该章顶层篇目的两位编号集合。"""
+    chapters = {}
+    for directory in DOCS.iterdir():
+        if not directory.is_dir() or not re.match(r"^\d{2}-", directory.name):
+            continue
+        chapters[directory.name[:2]] = {
+            path.name[:2] for path in directory.glob("*.md") if re.match(r"^\d{2}-", path.name)
+        }
+    return chapters
+
+
+@pytest.mark.unit
+def test_doc_cross_reference_numbering():
+    """文档行内代码里裸写的 ``NN-MM`` 引用，必须指向该章真实存在的篇目。
+
+    链接语法（``[文本](路径)``）由 ``test_docs_links`` / ``test_cross_file_anchor_targets_exist``
+    管；这类**行内代码里的编号引用**不在其覆盖面内，故单列一条。
+    """
+    chapters = _chapter_article_numbers()
+    problems = []
+    for path in sorted(DOCS.rglob("*.md")):
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        in_fence = False
+        for lineno, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if line.lstrip().startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue  # 代码示例里的编号不是交叉引用
+            for match in _XREF_RE.finditer(line):
+                chapter, article, title = match.group(1), match.group(2), match.group(3)
+                known = chapters.get(chapter)
+                if known is None:
+                    problems.append(
+                        f"{rel}:{lineno} 引用 {match.group(0)}，期望：docs/ 下存在 {chapter}-* 章节目录，实际：不存在"
+                    )
+                elif article not in known:
+                    problems.append(
+                        f"{rel}:{lineno} 引用 {match.group(0)}，期望：{chapter} 章存在 {article}-* 篇，"
+                        f"实际：该章顶层篇目编号为 {sorted(known)}"
+                    )
+    assert not problems, "行内编号引用指向不存在的篇目：\n" + "\n".join(f"  {p}" for p in problems)
+
+
+# ---------------------------------------------------------------------------
+# 守卫 7｜契约覆盖率分母的排除范围
+# ---------------------------------------------------------------------------
+
+# 旧接口迁入legacy后继续计入契约覆盖率。只扫描这两层的直接文件。
+# DOCS-24 / DOCS-34规定的品牌底盘排除范围保持不变。
+COVERAGE_EXCLUDED_SUBDIRS = ("jibot", "jiateng")
+
+
+def _public_method_names(paths):
+    """收集文件里类体的公有方法名（不统计方法内嵌套函数、不统计私有名）。"""
+    names = set()
+    for path in paths:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            for member in node.body:
+                if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)) and not member.name.startswith("_"):
+                    names.add(member.name)
+    return names
+
+
+def _coverage_denominator_methods():
+    """合并轮式公共模块及迁入legacy的原有模块。"""
+    paths = list(MIXINS_DIR.glob("*.py"))
+    paths.extend((MIXINS_DIR / "legacy").glob("*.py"))
+    return _public_method_names(paths)
+
+
+def _coverage_excluded_methods():
+    """排除项集合：``mixins/<子目录>/`` 递归收集（目录被删或改名时结果是空集）。"""
+    paths = []
+    for subdir in COVERAGE_EXCLUDED_SUBDIRS:
+        paths.extend(sorted((MIXINS_DIR / subdir).glob("**/*.py")))
+    return _public_method_names(paths)
+
+
+@pytest.mark.unit
+def test_contract_coverage_denominator():
+    """锁定契约覆盖率分母的**范围规则**，不锁数字。
+
+    要防的漂移：有人把 ``mixins/`` 扫描从「平铺」改成「递归」，分母无声地涨一截，
+    DOCS-23 记录的覆盖率跟着变，却没人知道为什么。
+
+    分母随代码浮动是应该的，所以这里**不硬编码 107**；锁死的是「哪些文件算进分母、
+    哪些不算」这条规则。排除目录被删除或改名 = 口径失效，同样报错。
+    """
+    denominator = _coverage_denominator_methods()
+    excluded = _coverage_excluded_methods()
+    assert {"set_arm_pose", "send_ee_pose", "reset_torso_to_initial"} <= denominator, (
+        "契约检查需同时覆盖正式接口和迁入legacy的旧接口"
+    )
+
+    missing_dirs = [name for name in COVERAGE_EXCLUDED_SUBDIRS if not (MIXINS_DIR / name).is_dir()]
+    assert not missing_dirs, (
+        f"排除目录缺失：{missing_dirs}（期望 {MIXINS_DIR.relative_to(REPO_ROOT).as_posix()}/ 下存在），"
+        "说明本节口径已失效，需按 DOCS-24 / DOCS-34 重新决策"
+    )
+    empty_dirs = [
+        name
+        for name in COVERAGE_EXCLUDED_SUBDIRS
+        if not _public_method_names(sorted((MIXINS_DIR / name).glob("**/*.py")))
+    ]
+    assert not empty_dirs, (
+        f"排除目录里收集不到任何公有方法：{empty_dirs}，期望：各至少 1 个，实际：0；"
+        "说明本节口径已失效，需按 DOCS-24 / DOCS-34 重新决策"
+    )
+
+    overlap = sorted(denominator & excluded)
+    assert not overlap, (
+        f"分母集合与排除项集合有交集（分母 {len(denominator)} 个方法 / 排除项 {len(excluded)} 个方法），"
+        f"期望：交集为空，实际交集 {len(overlap)} 个：\n"
+        + "\n".join(f"  {name}" for name in overlap)
+        + "\n  请检查mixins/与mixins/legacy/的扫描范围是否包含了品牌目录。"
+        "\n  分母的排除范围由 DOCS-24（D1 边界）+ DOCS-34（Q5 = b）决定，改动需重新决策。"
+    )

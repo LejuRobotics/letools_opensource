@@ -560,33 +560,33 @@ SDK 管理器提供完整的单元测试套件，无需实机或仿真环境即�
 
 ```bash
 cd ~/LeTools
-pytest adapters/hardware/leju_wheeled/services/sdk_manager/tests/ -v
+pytest tests/automated/adapters/sdk_manager/ -v
 ```
 
 #### 运行特定管理器的测试
 
 ```bash
 # BaseSDKManager 测试
-pytest adapters/hardware/leju_wheeled/services/sdk_manager/tests/test_base_sdk_manager.py -v
+pytest tests/automated/adapters/sdk_manager/test_base_sdk_manager.py -v
 
 # TimedCmdManager 测试
-pytest adapters/hardware/leju_wheeled/services/sdk_manager/tests/test_timed_cmd_manager.py -v
+pytest tests/automated/adapters/sdk_manager/test_timed_cmd_manager.py -v
 
 # ArmSDKManager 测试
-pytest adapters/hardware/leju_wheeled/services/sdk_manager/tests/test_arm_sdk_manager.py -v
+pytest tests/automated/adapters/sdk_manager/test_arm_sdk_manager.py -v
 
 # LowLevelSDKManager 测试
-pytest adapters/hardware/leju_wheeled/services/sdk_manager/tests/test_low_level_sdk_manager.py -v
+pytest tests/automated/adapters/sdk_manager/test_low_level_sdk_manager.py -v
 ```
 
 #### 运行特定测试类
 
 ```bash
 # 只运行初始化相关测试
-pytest adapters/hardware/leju_wheeled/services/sdk_manager/tests/test_base_sdk_manager.py::TestBaseSDKManagerInit -v
+pytest tests/automated/adapters/sdk_manager/test_base_sdk_manager.py::TestBaseSDKManagerInit -v
 
 # 只运行 MPC 模式管理测试
-pytest adapters/hardware/leju_wheeled/services/sdk_manager/tests/test_base_sdk_manager.py::TestBaseSDKManagerMPCMode -v
+pytest tests/automated/adapters/sdk_manager/test_base_sdk_manager.py::TestBaseSDKManagerMPCMode -v
 ```
 
 #### 生成覆盖率报告
@@ -596,7 +596,7 @@ pytest adapters/hardware/leju_wheeled/services/sdk_manager/tests/test_base_sdk_m
 pip install pytest-cov
 
 # 运行测试并生成覆盖率报告
-pytest adapters/hardware/leju_wheeled/services/sdk_manager/tests/ --cov=adapters.hardware.leju_wheeled.services.sdk_manager --cov-report=html
+pytest tests/automated/adapters/sdk_manager/ --cov=adapters.hardware.leju_wheeled.services.sdk_manager --cov-report=html
 
 # 查看报告
 firefox htmlcov/index.html
