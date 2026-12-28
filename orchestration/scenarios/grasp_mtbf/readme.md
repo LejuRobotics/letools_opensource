@@ -131,8 +131,8 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 
 ```bash
 python3 -m pytest -p no:cacheprovider \
-  orchestration/nodes/tests/test_repeat_until.py \
-  orchestration/nodes/tests/test_grasp_mtbf.py -q
+  tests/automated/nodes/standalone/test_repeat_until.py \
+  tests/automated/nodes/standalone/test_grasp_mtbf.py -q
 ```
 
 测试覆盖八组 XYZ、左右臂对称关系、Pick/Place 各自共享躯干、独立 Euler 保留、运行时 Tag 更新、非法尺寸、单轮/三轮完整动作顺序、命令读取、时间绑定、每轮拒绝旧 Tag 缓存并重新采集、停止请求的轮边界、第二轮运动失败及检测超时失败时的动作阻断。

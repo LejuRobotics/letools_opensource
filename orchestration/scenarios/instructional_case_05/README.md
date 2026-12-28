@@ -122,7 +122,7 @@ case04 的 `ChassisNavigationMove` 按需切到导航模式，按当前后端提
 ## 离线回归
 
 ```bash
-python3 -m pytest orchestration/nodes/tests/test_instructional_case_05.py -q -s
+python3 -m pytest tests/automated/nodes/standalone/test_instructional_case_05.py -q -s
 ```
 
 离线回归检查单项与子树副本一致、01→04 顺序、案例间等待、参数隔离、失败后的执行顺序，以及 case04 的控制权切换、底盘到达和正常完成后的导航模式。等待时序用模拟时钟验证，运动使用模拟硬件。

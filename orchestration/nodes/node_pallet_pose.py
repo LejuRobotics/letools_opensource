@@ -25,8 +25,8 @@
 运行与测试
 ----------
     # 单测：不需要硬件、不需要 ROS，CI 会跑这条
-    # （.gitlab-ci.yml 的 verify:opensource → pytest orchestration/nodes/tests/ -m unit）
-    pytest orchestration/nodes/tests/test_node_pallet_pose.py -m unit -v
+    # （.gitlab-ci.yml 的 verify:opensource → pytest tests/automated/nodes/standalone/ tests/automated/legacy/nodes/standalone/ -m unit）
+    pytest tests/automated/legacy/nodes/standalone/test_node_pallet_pose.py -m unit -v
 
     # 在场景里 dry-run：验证能被工厂按类名解析、黑板键注册成功
     python3 apps/test_upper_init/run_behavior_tree_json.py \

@@ -6,7 +6,7 @@
 ServoCommand，写回黑板（latest_servo_command + _version）供执行节点消费。
 
 本节点不访问硬件（控制器是纯计算），故无 get_shared_hardware() 调用，
-可脱离 ROS / 硬件单测（见 apps/test_kuavo_5w_orchestration/test_chassis_servo_calc_node.py）。
+可脱离 ROS / 硬件单测（见 tests/automated/legacy/nodes/standalone/test_chassis_servo_calc_node.py）。
 
 黑板契约
 --------
