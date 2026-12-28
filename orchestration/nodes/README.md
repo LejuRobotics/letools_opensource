@@ -35,7 +35,7 @@
 | 文件 | 类名 | 对应 Skill | 场景使用 |
 |------|------|-----------|---------|
 | `timed_torso_pose.py` | `TimedTorsoPose` | `timed_torso_pose` | `instructional_case_03`、`05` |
-| `timed_multi_command.py` | `TimedMultiCommand` | `timed_multi_command` | `instructional_case_04`、`05`、`grasp_mtbf`、`grasp_mtbf_dhpg` |
+| `timed_multi_command.py` | `TimedMultiCommand` | `timed_multi_command` | `instructional_case_04`、`05`、`grasp_mtbf`、`grasp_mtbf_dhpg`、`timed_multi_command_test` |
 
 ### 编排工具
 
