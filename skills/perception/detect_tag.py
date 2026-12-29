@@ -4,7 +4,7 @@ import math
 import threading
 import time
 from copy import deepcopy
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import lru_cache
 from numbers import Real
 from pathlib import Path
@@ -13,8 +13,8 @@ from typing import Any, Callable, Dict, List, Optional, Union
 import yaml
 
 from core.common.logger import get_logger
+from core.domain.camera import ColorFrameBuffer
 from core.domain.perception import TagDetection, TagPoseDeg, tag_sizes_for_ids, validate_tag_ids
-from core.domain.pose import Pose6D
 from core.domain.result import Result
 from core.domain.skill_params import SkillParams
 from core.domain.transform import quat_angle_deg
@@ -151,7 +151,8 @@ class DetectTagSkill(ISkill):
         self._config: Dict[str, Any] = {}
         self._params = DetectTagParams()
         self._virtual_tags: List[TagDetection[TagPoseDeg]] = []
-        self._window: List[List[TagDetection[Pose6D]]] = []
+        self._window: List[List[TagDetection[TagPoseDeg]]] = []
+        self._frame_buffer: Optional[ColorFrameBuffer] = None
         self._last_timestamp: Optional[float] = None
         self._next_bounds_warning: Dict[int, float] = {}
         self._complete_frame_deadline = 0.0
@@ -170,6 +171,7 @@ class DetectTagSkill(ISkill):
             return Result.fail("detect_tag 上一轮检测线程尚未退出")
         self._worker = None
         self._stop.clear()
+        self._frame_buffer = None
         self._window.clear()
         self._last_timestamp = None
         self._next_bounds_warning.clear()
@@ -203,7 +205,7 @@ class DetectTagSkill(ISkill):
         self._result = None
         return Result.ok(self._feedback)
 
-    def _poses_agree(self, a: Pose6D, b: Pose6D) -> bool:
+    def _poses_agree(self, a: TagPoseDeg, b: TagPoseDeg) -> bool:
         if math.dist((a.x, a.y, a.z), (b.x, b.y, b.z)) > self._params.position_tolerance_m:
             return False
         tolerance = self._params.orientation_tolerance_deg
@@ -215,7 +217,7 @@ class DetectTagSkill(ISkill):
         angle = quat_angle_deg(qa, qb)
         return angle <= tolerance or math.isclose(angle, tolerance, abs_tol=1e-12)
 
-    def _out_of_bounds_ids(self, tags: List[TagDetection[Pose6D]], received_at: float) -> List[int]:
+    def _out_of_bounds_ids(self, tags: List[TagDetection[TagPoseDeg]], received_at: float) -> List[int]:
         """逐帧过滤。每个 ID 独立限频，同一帧的告警合并输出。"""
         low, high = self._params.xyz_min_m, self._params.xyz_max_m
         rejected = []
@@ -240,7 +242,7 @@ class DetectTagSkill(ISkill):
             )
         return rejected
 
-    def _update_window(self, tags: List[TagDetection[Pose6D]]) -> int:
+    def _update_window(self, tags: List[TagDetection[TagPoseDeg]]) -> int:
         if self._window:
             current, previous = tags[0], self._window[-1][0]
             if (current.timestamp < previous.timestamp or current.camera_frame_id != previous.camera_frame_id
@@ -257,16 +259,6 @@ class DetectTagSkill(ISkill):
         self._window.append(tags)
         return len(self._window)
 
-    @staticmethod
-    def _output_tag(tag: TagDetection[Pose6D]) -> TagDetection[TagPoseDeg]:
-        # 保留判稳窗口中的原始位姿，避免对缓存结果重复转换。
-        return replace(
-            tag,
-            pose_in_world=TagPoseDeg.from_pose6d(tag.pose_in_world),
-            pose_in_camera=(TagPoseDeg.from_pose6d(tag.pose_in_camera)
-                            if tag.pose_in_camera is not None else None),
-        )
-
     def _timeout(self, last_status: str) -> Result:
         message = (f"detect_tag 超时，连续 {self._params.timeout:g} 秒未收到完整有效的标签组 "
                    f"{self._config['tag_id']}。最后状态为 {last_status}")
@@ -281,8 +273,16 @@ class DetectTagSkill(ISkill):
         config = self._config
         if not self._window and config.get("fast_detection") is True:
             config = dict(config, fast_detection=False)
+        # 先登记后续帧再解码首帧。单帧调用仍直接读最新帧。
+        options = {}
+        if (self._params.stable_frames > 1
+                and getattr(self._hardware, "supports_tag_frame_buffer", False) is True):
+            if self._frame_buffer is None:
+                self._frame_buffer = ColorFrameBuffer(self._params.stable_frames - 1)
+            options["frame_buffer"] = self._frame_buffer
         sample = self._hardware.detect_tag(
             config, after_timestamp=self._last_timestamp, deadline=self._complete_frame_deadline,
+            **options,
         )
         received_at = time.monotonic()
         # 配置、标定或算法错误即使发生在截止时刻也要直接上报。
@@ -302,6 +302,7 @@ class DetectTagSkill(ISkill):
         tags = sample.data
         if not isinstance(tags, list) or not tags or not all(isinstance(tag, TagDetection) for tag in tags):
             return Result.fail("detect_tag 未返回有效的标签列表")
+        tags = [tag.as_degrees() for tag in tags]
         by_id = {tag.tag_id: tag for tag in tags}
         if len(by_id) != len(tags) or not set(self._config["tag_id"]).issuperset(by_id):
             return Result.fail("detect_tag 返回的标签列表与请求不一致")
@@ -331,13 +332,19 @@ class DetectTagSkill(ISkill):
 
         self._complete_frame_deadline = received_at + self._params.timeout
         ordered = [by_id[tag_id] for tag_id in requested]
+        previous = self._window[-1][0].frame_sequence if self._window else None
         count = self._update_window(ordered)
         required = self._params.stable_frames
-        output = [self._output_tag(tag) for tag in ordered] if count >= required else None
-        return Result.ok(f"标签 {requested} 判稳 {count}/{required} 帧", data=output)
+        output = ordered if count >= required else None
+        message = f"标签 {requested} 判稳 {count}/{required} 帧"
+        if first.frame_sequence:
+            message += f"，RGB 帧序号 {first.frame_sequence}"
+            if previous and first.frame_sequence != previous + 1:
+                message += f"（上一帧 {previous}，序号不连续）"
+        return Result.ok(message, data=output)
 
     def start_async(self) -> Result:
-        """每次初始化后可启动一次。后台只取最新帧，不排队积压图像。"""
+        """每次初始化后可启动一次。后台从最新帧开始，按采集顺序处理判稳所需的后续帧。"""
         with self._state_lock:
             if self._worker is not None or self._result is not None:
                 return Result.fail("detect_tag 需要先初始化，且每轮只能启动一次")
@@ -356,10 +363,11 @@ class DetectTagSkill(ISkill):
                 result = self._step()
                 if not result.success or result.data is not None:
                     break
-                # 计算时间已超过轮询间隔时直接取最新帧，避免额外的固定休眠。
+                # 已超过轮询间隔时直接检查下一帧，不再额外等待。
                 wake_at = min(start + _POLL_INTERVAL_S, self._complete_frame_deadline)
                 self._stop.wait(max(0.0, wake_at - time.monotonic()))
         finally:
+            self._frame_buffer = None
             self._window.clear()
 
     def _step(self) -> Result:
@@ -369,6 +377,9 @@ class DetectTagSkill(ISkill):
         except Exception as exc:
             result = Result.fail(f"detect_tag 读取失败: {exc}")
         with self._state_lock:
+            # 失败、取消、完成或判稳中断都释放本组，下一次从最新帧重新开始。
+            if not self._window or self._result is not None or not result.success or result.data is not None:
+                self._frame_buffer = None
             if self._result is not None:
                 return self._result  # 取消时丢弃在途检测的结果。
             self._feedback = result.message
@@ -391,6 +402,7 @@ class DetectTagSkill(ISkill):
             if self._result is None:
                 self._result = Result.fail("detect_tag 已取消")
             if not self.is_running():
+                self._frame_buffer = None
                 self._window.clear()
         return Result.ok()
 

@@ -1,6 +1,7 @@
 # core/domain/camera.py
-from dataclasses import dataclass
-from typing import Optional, List, Dict, Any
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Optional, List, Dict, Any, Deque
 import numpy as np
 
 @dataclass
@@ -48,6 +49,16 @@ class CameraFrame:
     sync_delta_sec: Optional[float] = None  # 严格配对时两路时间戳的绝对差。
     sequence: int = 0  # Adapter 内同步帧序号；0 表示普通非同步缓存帧。
     color_sequence: int = 0  # RGB 帧写入该相机缓存的序号，独立于是否启用 RGBD 同步。
+
+@dataclass(eq=False)
+class ColorFrameBuffer:
+    """每个消费者独占的连续 RGB 帧缓存。读写由相机适配器在相机锁内完成。"""
+    capacity: int
+    frames: Deque[CameraFrame] = field(default_factory=deque, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if type(self.capacity) is not int or self.capacity < 1:
+            raise ValueError("连续帧缓存容量必须为正整数")
 
 @dataclass
 class PointCloudData:

@@ -15,11 +15,13 @@
 # ---------- detect_tag ----------
 # 节点必填 camera_name、非空 tag_id 列表（如 [1] 或 [2, 1]）和 target_frame。
 # 所有目标须连续 stable_frames 帧（默认 3）同时满足位置容差 position_tolerance_m（默认 0.005 米）。
+# ROS 1 轮式相机在解码和等待 TF 期间最多保留后续 stable_frames - 1 张 RGB 帧，按采集顺序判稳。
 # orientation_tolerance_deg 默认 null，跳过朝向判稳。xyz_min_m、xyz_max_m 默认均为 null，
 # 可分别设置 target_frame 下的 [x, y, z] 位置下限和上限（米，含边界）。缺失或越界会中断共同判稳。
 # 节点参数 timeout 默认为 10 秒，每张包含全部目标有效位姿的新帧都会刷新等待时间。
 tf_timeout_sec: 0.2       # 等待彩色帧拍摄时刻的 TF，0 表示立即查询
 # 可选快速复检。首帧完整检测，判稳期间先用单个阈值窗口，缺 ID 时在同帧完整复查。
+# 若完整检测仍缺目标且 OpenCV 支持 CORNER_REFINE_APRILTAG，会在同帧补检，无需开启快速复检。
 # 仅建议在 ID 唯一、现场光照和距离已验证的场景启用。
 fast_detection: false
 

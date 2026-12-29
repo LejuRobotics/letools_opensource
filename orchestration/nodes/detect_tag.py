@@ -196,7 +196,7 @@ class DetectTag(BaseAction):
             if self._require_fresh:
                 import rospy
                 frame_clock = rospy.get_time
-                self._report_at = time.monotonic() + 1.0
+            self._report_at = time.monotonic() + 1.0
             self._skill = DetectTagSkill(hardware, fresh_frame_clock=frame_clock)
             result = self._skill.initialize(params)
             if not result.success:
@@ -230,7 +230,7 @@ class DetectTag(BaseAction):
         # 仅依据本次快照判断，避免读取状态后后台线程恰好完成。
         if result.data is None:
             if self._report_at is not None and time.monotonic() >= self._report_at:
-                self._report_at = None
+                self._report_at = time.monotonic() + 5.0
                 logger.warning("detect_tag [%s] target=%s camera=%s 等待中，%s",
                                self.label, params.tag_id, params.camera_name, result.message)
             return Status.RUNNING

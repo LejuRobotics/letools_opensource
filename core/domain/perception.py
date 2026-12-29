@@ -1,7 +1,7 @@
 # kuavo_application_framework/core/domain/perception.py
 import math
-from dataclasses import dataclass
-from typing import Dict, Generic, List, NamedTuple, Optional, TypeVar
+from dataclasses import dataclass, replace
+from typing import Dict, Generic, List, NamedTuple, Optional, Tuple, TypeVar
 from .pose import Pose6D
 
 
@@ -66,13 +66,17 @@ class TagPoseDeg(NamedTuple):
         """转回项目内部使用的 m/rad 位姿。"""
         return Pose6D.from_euler(*self, degrees=True)
 
+    def to_quaternion(self) -> Tuple[float, float, float, float]:
+        """按 ZYX 顺序将角度转换为四元数 (x, y, z, w)。"""
+        return self.to_pose6d().to_quaternion()
+
 
 _TagPose = TypeVar("_TagPose", Pose6D, TagPoseDeg)
 
 
 @dataclass
 class TagDetection(Generic[_TagPose]):
-    """标签检测结果。两套位姿使用相同单位，适配器用 Pose6D，detect_tag 判稳输出用 TagPoseDeg。"""
+    """标签检测结果。detect_tag 各层均用 TagPoseDeg（m/deg），旧感知接口使用 Pose6D。"""
     tag_id: int
     pose_in_world: _TagPose          # 经过 TF 转换后的位姿 (通常是 base_link)
     pose_in_camera: Optional[_TagPose] = None  # 相机坐标系下的原始位姿
@@ -84,6 +88,18 @@ class TagDetection(Generic[_TagPose]):
     camera_frame_id: str = ""      # pose_in_camera 对应的 RGB 光学帧
     frame_sequence: int = 0        # CameraAdapter 彩色帧缓存序号；0 表示无序号
     is_virtual: bool = False       # True 表示按配置注入，无相机测量和采集时间
+
+    def as_degrees(self: "TagDetection") -> "TagDetection[TagPoseDeg]":
+        """兼容旧版适配器的 Pose6D 结果，已用度的位姿直接复用。"""
+        world, camera = self.pose_in_world, self.pose_in_camera
+        if isinstance(world, TagPoseDeg) and (camera is None or isinstance(camera, TagPoseDeg)):
+            return self
+        return replace(
+            self,
+            pose_in_world=TagPoseDeg.from_pose6d(world) if isinstance(world, Pose6D) else world,
+            pose_in_camera=TagPoseDeg.from_pose6d(camera) if isinstance(camera, Pose6D) else camera,
+        )
+
 
 @dataclass
 class PerceptionResult:

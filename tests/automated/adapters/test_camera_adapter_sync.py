@@ -2,15 +2,16 @@
 
 import threading
 import unittest
+from contextlib import ExitStack
 from unittest.mock import Mock, patch
 
 import message_filters
 import numpy as np
 import rospy
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import CameraInfo as RosCameraInfo, Image
 
 from adapters.hardware.leju_wheeled.camera_adapter import CameraAdapter
-from core.domain.camera import CameraInfo, CameraIntrinsics
+from core.domain.camera import CameraInfo, CameraIntrinsics, ColorFrameBuffer
 
 
 class _FakeBridge:
@@ -134,6 +135,38 @@ class CameraAdapterSyncTest(unittest.TestCase):
         self.adapter._color_callback(color, self.CAMERA)
         self.assertEqual(self.adapter.get_camera_frame(self.CAMERA).color_sequence, 2)
         self.assertEqual(first.color_sequence, 1)
+
+    def test_burst_readers_keep_independent_first_frames_without_depth(self) -> None:
+        self._publish_pair(*self._pair(10.0, 10.005)[:2])
+        single = ColorFrameBuffer(1)
+        pair = ColorFrameBuffer(2)
+        for buffer in (single, pair):
+            self.assertEqual(self.adapter.get_burst_frame(self.CAMERA, buffer).color_sequence, 1)
+        for stamp in (11.0, 12.0, 13.0, 14.0):
+            self._publish_pair(*self._pair(stamp, stamp + 0.005)[:2])
+        # 一个消费者读完一组会回到最新帧，不会取走另一消费者的图像。
+        self.assertEqual(self.adapter.get_burst_frame(self.CAMERA, single).color_sequence, 2)
+        self.assertEqual(self.adapter.get_burst_frame(self.CAMERA, single).color_sequence, 5)
+        frames = [self.adapter.get_burst_frame(self.CAMERA, pair) for _ in range(2)]
+        self.assertEqual([f.color_sequence for f in frames], [2, 3])
+        self.assertTrue(all(f.depth_image is None for f in frames))
+        self.assertEqual(self.adapter.get_synchronized_camera_frame(self.CAMERA).sequence, 5)
+
+    def test_unsynchronized_burst_stops_retaining_frames_after_release(self) -> None:
+        import weakref
+
+        first, _, _, _ = self._pair(10.0, 10.005)
+        self.adapter._color_callback(first, self.CAMERA)
+        buffer = ColorFrameBuffer(3)
+        self.adapter.get_burst_frame(self.CAMERA, buffer)
+        for stamp in (11.0, 12.0):
+            color, _, _, _ = self._pair(stamp, stamp + 0.005)
+            self.adapter._color_callback(color, self.CAMERA)
+        self.assertEqual(self.adapter.get_burst_frame(self.CAMERA, buffer).timestamp, 11.0)
+        pending = weakref.ref(buffer)
+        del buffer
+        self.assertIsNone(pending())
+        self.assertEqual(self.adapter.get_camera_frame(self.CAMERA).timestamp, 12.0)
 
     def test_real_approximate_synchronizer_invokes_adapter_callback(self):
         color_msg, depth_msg, _, _ = self._pair(10.0, 10.008)
@@ -524,6 +557,120 @@ class CameraAdapterSyncTest(unittest.TestCase):
         self.assertFalse(result.success)
         self.assertIn("roslaunch not found", result.message)
         self.assertIsNone(adapter._launch_stderr_file)
+
+
+class CameraAdapterSubscribeTest(unittest.TestCase):
+    NAMESPACE = "/custom/ns"
+    IMAGE = NAMESPACE + "/color/image_raw"
+    INFO = NAMESPACE + "/color/camera_info"
+
+    def setUp(self) -> None:
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        popen = stack.enter_context(patch("subprocess.Popen", side_effect=AssertionError("unexpected process")))
+        sync = stack.enter_context(patch.object(message_filters, "Subscriber"))
+        self.addCleanup(popen.assert_not_called)
+        self.addCleanup(sync.assert_not_called)
+        self.is_shutdown = stack.enter_context(patch.object(rospy, "is_shutdown", return_value=False))
+        self.subscribe = stack.enter_context(patch.object(rospy, "Subscriber", side_effect=self._subscribe))
+        self.adapter = CameraAdapter()
+        self.addCleanup(self.adapter.shutdown)
+        self.adapter._bridge = _FakeBridge()
+        image = _image_msg(10.25, "optical")
+        self.rgb = np.zeros((4, 6, 3), dtype=np.uint8)
+        self.adapter._bridge.add(image, self.rgb)
+        info = RosCameraInfo(width=6, height=4)
+        info.header.frame_id = "optical"
+        info.K = [600, 0, 3, 0, 600, 2, 0, 0, 1]
+        self.messages = {self.IMAGE: image, self.INFO: info}
+        self.subscriptions = []
+        self.config = {"subscribe_namespace": self.NAMESPACE, "camera_startup_timeout_sec": 0.01}
+
+    def _subscribe(self, name, data_class, callback, callback_args=None, **kwargs):
+        handle = Mock()
+        self.subscriptions.append(handle)
+        if name in self.messages:
+            msg = self.messages[name]
+            self.assertIsInstance(msg, data_class)
+            if callback_args is None:
+                callback(msg)
+            else:
+                callback(msg, callback_args)
+        return handle
+
+    def _assert_released(self) -> None:
+        self.assertFalse(self.adapter.is_connected())
+        self.assertIsNone(self.adapter.resolve_camera_name(self.NAMESPACE))
+        for handle in self.subscriptions:
+            handle.unregister.assert_called_once_with()
+
+    def test_subscribe_uses_only_color_and_its_intrinsics(self) -> None:
+        result = self.adapter.initialize(dict(
+            self.config, camera_startup_timeout_sec=3.0, head_rgbd_sync=True,
+            rviz=True, head_enable_colored_point_cloud=True,
+        ))
+        self.assertTrue(result.success, result.message)
+        self.assertCountEqual([call.args[0] for call in self.subscribe.call_args_list], [self.IMAGE, self.INFO])
+        self.assertTrue(self.adapter.is_connected())
+        name = self.adapter.resolve_camera_name(self.NAMESPACE)
+        self.assertIsNotNone(name)
+        self.assertIsNone(self.adapter.resolve_camera_name("/camera"))
+        frame = self.adapter.get_camera_frame(name)
+        self.assertIs(frame.color_image, self.rgb)
+        self.assertEqual((frame.timestamp, frame.color_sequence), (10.25, 1))
+        self.assertIsNone(frame.depth_image)
+        info = self.adapter.get_camera_info(name)
+        self.assertEqual((info.frame_id, info.resolution, info.intrinsics.fx), ("optical", (6, 4), 600))
+        self.adapter.shutdown()
+        self._assert_released()
+        self.assertIsNone(self.adapter.get_camera_frame(name))
+        self.assertIsNone(self.adapter.get_camera_info(name))
+
+    def test_timeout_identifies_missing_topics_and_releases_subscriptions(self) -> None:
+        available = self.messages
+        for missing in ((self.IMAGE,), (self.INFO,), (self.IMAGE, self.INFO)):
+            with self.subTest(missing=missing):
+                self.messages = {name: msg for name, msg in available.items() if name not in missing}
+                self.subscriptions.clear()
+                result = self.adapter.initialize(self.config)
+                self.assertFalse(result.success)
+                self.assertEqual(len(self.subscriptions), 2)
+                for topic in missing:
+                    self.assertIn(topic, result.message)
+                for topic in self.messages:
+                    self.assertNotIn(topic, result.message)
+                self._assert_released()
+                self.adapter.shutdown()
+                self._assert_released()
+
+    def test_second_subscription_failure_releases_first(self) -> None:
+        first = Mock()
+        self.subscribe.side_effect = [first, RuntimeError("cannot subscribe")]
+        result = self.adapter.initialize(self.config)
+        self.assertFalse(result.success)
+        self.assertIn("cannot subscribe", result.message)
+        first.unregister.assert_called_once_with()
+        self.assertIsNone(self.adapter.resolve_camera_name(self.NAMESPACE))
+
+    def test_shutdown_while_waiting_releases_both_subscriptions(self) -> None:
+        self.messages.clear()
+        self.is_shutdown.side_effect = [False, True]
+        with patch("time.sleep"):
+            result = self.adapter.initialize(dict(self.config, camera_startup_timeout_sec=3.0))
+        self.assertFalse(result.success)
+        self.assertIn("ROS", result.message)
+        self.assertEqual(len(self.subscriptions), 2)
+        self._assert_released()
+
+    def test_invalid_subscription_config_never_falls_back_to_launch(self) -> None:
+        for namespace in ("", None, "relative", "/bad/", "/bad//name", "/bad name"):
+            with self.subTest(namespace=namespace):
+                result = self.adapter.initialize(dict(self.config, subscribe_namespace=namespace))
+                self.assertFalse(result.success)
+        result = self.adapter.initialize(dict(self.config, driver_only=True))
+        self.assertFalse(result.success)
+        self.assertIn("driver_only", result.message)
+        self.subscribe.assert_not_called()
 
 
 if __name__ == "__main__":
