@@ -36,7 +36,7 @@ ServoError 对齐）；像素→米的换算系数 mm_per_px 是 calc 自己的�
 
 运行与测试
 ----------
-    python3 apps/test_kuavo_5w_skills/test_chassis_servo_calc.py
+    python3 tests/automated/legacy/skills/standalone/test_chassis_servo_calc.py
 """
 import math
 from dataclasses import dataclass

@@ -24,8 +24,8 @@ latest_pallet + _version   供抓取类节点消费
 | `algorithm.py` | 纯函数：标定、反识别、时间窗。**零框架依赖**，可脱离环境回归 |
 | [`skill.py`](../../legacy/perception/pallet_pose_v2/skill.py) | `PalletPoseSkill`，接进技能层；不接 `hardware` 参数（纯计算）|
 | `orchestration/nodes/node_pallet_pose.py` | 行为树节点：读黑板 tag、写黑板托盘 |
-| `apps/test_kuavo_5w_skills/test_pallet_pose.py` | 算法层回归 + 技能层单测 |
-| `orchestration/nodes/tests/test_node_pallet_pose.py` | 节点单测（进 CI）|
+| `tests/automated/legacy/skills/standalone/test_pallet_pose.py` | 算法层回归 + 技能层单测 |
+| `tests/automated/legacy/nodes/standalone/test_node_pallet_pose.py` | 节点单测（进 CI）|
 
 ---
 
@@ -94,10 +94,10 @@ latest_pallet + _version   供抓取类节点消费
 
 ```bash
 # 算法层回归 + 技能层单测（无需硬件/ROS）
-python3 apps/test_kuavo_5w_skills/test_pallet_pose.py
+python3 tests/automated/legacy/skills/standalone/test_pallet_pose.py
 
 # 节点单测（CI 会跑这条）
-pytest orchestration/nodes/tests/test_node_pallet_pose.py -m unit -v
+pytest tests/automated/legacy/nodes/standalone/test_node_pallet_pose.py -m unit -v
 ```
 
 算法层回归用固定的输入与期望输出（fixture）逐位比对，用于确认算法实现没有偏差。
@@ -179,7 +179,7 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
   - `feedback_message` 从"等 tag"改成点名"**id N 的 `latest_tag_<id>` 从未被写过
     （上游 tag_ids 没覆盖）**"——两者在界面上必须分得开，后者永远不会好。
 
-  回归测试在 `orchestration/nodes/tests/test_node_pallet_pose.py`：
+  回归测试在 `tests/automated/legacy/nodes/standalone/test_node_pallet_pose.py`：
   一条墓碑（断言裸 `getattr` 必然抛 `KeyError`）+ 两条行为用例。
   另外那里也把 `latest_tag_<id>_version` 的 `int()` 换成了不抛的读法
   （上游写个字符串版本号，旧代码同样抛穿 `update()`）。

@@ -50,11 +50,11 @@ skill.py 和 node 里完成。
 仓库根目录下执行：
 
     # 1. 算法层 + 技能层：不需要硬件、不需要 ROS
-    python3 apps/test_kuavo_5w_skills/test_pallet_pose.py
+    python3 tests/automated/legacy/skills/standalone/test_pallet_pose.py
 
     # 2. 编排层节点单测：CI 会跑这一条
-    #    （.gitlab-ci.yml 的 verify:opensource 里 pytest orchestration/nodes/tests/ -m unit）
-    pytest orchestration/nodes/tests/test_node_pallet_pose.py -m unit -v
+    #    （.gitlab-ci.yml 的 verify:opensource 里 pytest tests/automated/nodes/standalone/ tests/automated/legacy/nodes/standalone/ -m unit）
+    pytest tests/automated/legacy/nodes/standalone/test_node_pallet_pose.py -m unit -v
 
     # 3. 标定：要真机、要两个 tag 都在视野里；标定工具不随开源包提供
 

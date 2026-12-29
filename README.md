@@ -253,13 +253,12 @@ LeTools
 │   ├── test_demo/               # 独立演示
 │   ├── test_kuavo_5w_adapter/   # 轮式硬件批量测试入口及配置
 │   ├── test_kuavo_5w_sdk_adapter/ # 旧轮式SDK测试配置
-│   ├── test_kuavo_5w_skills/    # 技能测试及共用初始化
-│   └── test_kuavo_5w_orchestration/ # 节点测试
+│   └── test_kuavo_5w_skills/    # 技能测试共用初始化
 ├── tests/
 │   ├── automated/               # 自动化测试，standalone下的专项用例单独运行
 │   └── manual/                  # 按需启动的测试
 │       ├── skills/              # 纸箱识别、托盘伺服离线自检
-│       └── legacy/              # 旧版Adapter人工验收
+│       └── legacy/              # 旧版Adapter、Skill、Node人工验收
 ├── infrastructure/              # ROS 基础设施
 │   └── ros_packages/            # catkin 工作空间
 ├── config/                      # 配置文件
@@ -396,7 +395,7 @@ LeTools
 | `tests/manual/legacy/adapters/kuavo_5w_sdk/` | SDK控制和定时指令 |
 | `tests/manual/legacy/adapters/camera/` | 相机图像、深度、点云和标定 |
 | `tests/manual/legacy/adapters/jibot/`、`jiateng/` | 玖物和嘉腾底盘控制 |
-| `apps/test_kuavo_5w_skills/`、`apps/test_kuavo_5w_orchestration/` | 技能和节点的人工验收 |
+| `tests/manual/legacy/skills/`、`tests/manual/legacy/nodes/` | 技能和节点的人工验收 |
 
 ### `infrastructure/` ROS 基础设施
 
