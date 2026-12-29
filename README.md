@@ -150,10 +150,10 @@ python3 apps/test_upper_init/run_behavior_tree_json.py \
 source /opt/ros/noetic/setup.bash
 source infrastructure/ros_packages/devel/setup.bash
 export PYTHONPATH=$(pwd):$PYTHONPATH
-python3 apps/test_kuavo_5w_sdk_adapter/sdk/01_head/test_head_control.py
+python3 tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/01_head/test_head_control.py
 ```
 
-> 📘 示例脚本按 [SDK 测试目录](apps/test_kuavo_5w_sdk_adapter/sdk/)下的子目录分类，目录名依次为 `01_head`、`02_arm`、`03_lower_body`、`04_base`、`05_mode`、`06_feedback`。
+> 📘 示例脚本按 [SDK 测试目录](tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/)下的子目录分类，目录名依次为 `01_head`、`02_arm`、`03_lower_body`、`04_base`、`05_mode`、`06_feedback`。
 
 ***
 
@@ -164,7 +164,7 @@ python3 apps/test_kuavo_5w_sdk_adapter/sdk/01_head/test_head_control.py
 以"头部转动"为例：
 
 ```text
-apps/test_kuavo_5w_sdk_adapter/sdk/01_head/test_head_control.py
+tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/01_head/test_head_control.py
     ↓ 调用测试脚本
 adapters.hardware.factory.HardwareFactory
     ↓ 创建 leju_wheeled 硬件适配器
@@ -208,7 +208,7 @@ adapters/hardware/leju_wheeled/*.py
 > 📘 **推荐阅读顺序：** 新手建议按以下顺序阅读和运行：
 >
 > 1. [测试与调试](docs/06-进阶开发/03-测试与调试.md)
-> 2. `apps/test_kuavo_5w_sdk_adapter/sdk/01_head/`，先跑头部示例
+> 2. `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/01_head/`，先跑头部示例
 > 3. `core/interfaces/i_hardware.py`，理解硬件能力边界
 > 4. `adapters/hardware/leju_wheeled/hardware.py`，理解 mixin 组合方式
 > 5. `skills/skill_base.py` 和 `skills/`
@@ -248,13 +248,18 @@ LeTools
 │   ├── nodes/                   # 行为树节点（一个节点调用一个 Skill）
 │   ├── scenarios/               # 行为树场景 JSON
 │   └── config/                  # 行为树配置（boards/skills/trees）
-├── apps/                        # 示例和测试入口
-│   ├── test_kuavo_5w_sdk_adapter/   # 当前推荐的新接口验收测试
-│   ├── test_kuavo_5w_adapter/       # 轮式批量测试入口及配置
-│   ├── test_kuavo_5w_orchestration/ # 行为树节点测试（编排层每个节点一个脚本）
-│   ├── test_kuavo_5w_skills/        # 原子技能测试（技能层每个技能一个脚本）
-│   ├── test_camera_adapter/         # 相机适配器测试
-│   └── test_upper_init/             # JSON 行为树启动器
+├── apps/                        # 应用入口及测试配置
+│   ├── test_upper_init/         # JSON行为树公共入口
+│   ├── test_demo/               # 独立演示
+│   ├── test_kuavo_5w_adapter/   # 轮式硬件批量测试入口及配置
+│   ├── test_kuavo_5w_sdk_adapter/ # 旧轮式SDK测试配置
+│   ├── test_kuavo_5w_skills/    # 技能测试及共用初始化
+│   └── test_kuavo_5w_orchestration/ # 节点测试
+├── tests/
+│   ├── automated/               # 自动化测试，standalone下的专项用例单独运行
+│   └── manual/                  # 按需启动的测试
+│       ├── skills/              # 纸箱识别、托盘伺服离线自检
+│       └── legacy/              # 旧版Adapter人工验收
 ├── infrastructure/              # ROS 基础设施
 │   └── ros_packages/            # catkin 工作空间
 ├── config/                      # 配置文件
@@ -378,20 +383,20 @@ LeTools
 | `orchestration/utils/manifest_decorators.py`               | 节点元数据装饰器，给前端/节点库使用                                                |
 | `orchestration/web_ui/`                                    | 前端/Studio 使用的树和节点 JSON 数据                                         |
 
-### `apps/` 示例和测试入口
+### `apps/`和`tests/`的入口
 
-`apps` 是新手最适合先看的目录，它不定义框架，而是展示"怎么跑"。
+运行案例从`apps/test_upper_init/`进入。纸箱识别和托盘伺服可单独执行离线自检。旧版硬件验收脚本可能向机器人发令，请按需选择单个脚本。
 
 | 路径                                                      | 作用                                                  |
 | ------------------------------------------------------- | --------------------------------------------------- |
 | `apps/test_upper_init/run_behavior_tree_json.py`        | 行为树公共入口，用 `--scenario` 指定场景目录                                     |
-| `tests/manual/legacy/adapters/kuavo_5w/`                           | Adapter 层硬件测试，覆盖标准接口、服务、状态反馈和高级定时命令                 |
-| `apps/test_kuavo_5w_sdk_adapter/`                       | 当前推荐的新接口验收测试，按 `sdk/01_head` 到 `sdk/06_feedback` 分类 |
-| `apps/test_kuavo_5w_orchestration/`                     | 行为树节点测试，编排层每个节点一个验收脚本                              |
-| `apps/test_kuavo_5w_skills/`                            | 原子技能测试，每个技能一个独立验收脚本                                 |
-| `apps/test_camera_adapter/`                             | 相机适配器测试：初始化、图像、深度、点云、TF、RViz、感知                     |
-| `tests/manual/legacy/adapters/jibot/`                                   | JiBot 上位机迁移测试（适配器层）：底盘移动、目标点移动、到达检查、速度控制开关          |
-| `tests/manual/legacy/adapters/jiateng/`                                 | 嘉腾底盘适配器测试
+| `tests/automated/` | 默认自动化测试和需指定路径的`standalone/`专项检查 |
+| `tests/manual/skills/` | 手动启动的纸箱识别和托盘伺服离线自检 |
+| `tests/manual/legacy/adapters/kuavo_5w/` | 底盘、躯干、双臂、定时指令、力控、服务、状态反馈和SG100灵巧手 |
+| `tests/manual/legacy/adapters/kuavo_5w_sdk/` | SDK控制和定时指令 |
+| `tests/manual/legacy/adapters/camera/` | 相机图像、深度、点云和标定 |
+| `tests/manual/legacy/adapters/jibot/`、`jiateng/` | 玖物和嘉腾底盘控制 |
+| `apps/test_kuavo_5w_skills/`、`apps/test_kuavo_5w_orchestration/` | 技能和节点的人工验收 |
 
 ### `infrastructure/` ROS 基础设施
 
@@ -442,15 +447,15 @@ LeTools
 
 |        模块       | 可以做什么                                             | 常用入口                                                           |
 | :-------------: | :------------------------------------------------ | :------------------------------------------------------------- |
-|   🚗 **底盘运动**   | 底盘速度控制、相对位移、世界坐标移动、旋转、JiBot 导航服务调用                | `apps/test_kuavo_5w_sdk_adapter/sdk/04_base/`, `tests/manual/legacy/adapters/jibot/`    |
-|   🦾 **手臂控制**   | 双臂 14 关节轨迹、末端局部/世界坐标控制、手臂复位、IK 可达性检查              | `apps/test_kuavo_5w_sdk_adapter/sdk/02_arm/`                    |
-|   🦿 **腿部/躯干**  | 腿部 4 关节控制、躯干 6DoF、躯干复位、腿臂并行动作                     | `apps/test_kuavo_5w_sdk_adapter/sdk/03_lower_body/`             |
-|   🗣️ **头部控制**  | yaw/pitch 控制、头部居中、左右上下扫描                          | `apps/test_kuavo_5w_sdk_adapter/sdk/01_head/`                   |
-|   📷 **相机/视觉**  | Orbbec/RealSense 启动、RGB/深度/点云、AprilTag、YOLO、二维码读取 | `apps/test_camera_adapter/`                                     |
+|   🚗 **底盘运动**   | 底盘速度控制、相对位移、世界坐标移动、旋转、JiBot 导航服务调用                | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/04_base/`, `tests/manual/legacy/adapters/jibot/`    |
+|   🦾 **手臂控制**   | 双臂 14 关节轨迹、末端局部/世界坐标控制、手臂复位、IK 可达性检查              | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/02_arm/`                    |
+|   🦿 **腿部/躯干**  | 腿部 4 关节控制、躯干 6DoF、躯干复位、腿臂并行动作                     | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/03_lower_body/`             |
+|   🗣️ **头部控制**  | yaw/pitch 控制、头部居中、左右上下扫描                          | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/01_head/`                   |
+|   📷 **相机/视觉**  | Orbbec/RealSense 启动、RGB/深度/点云、AprilTag、YOLO、二维码读取 | `tests/manual/legacy/adapters/camera/`                                     |
 |   ✋ **末端执行器**   | 夹爪/灵巧手控制、抓取、放置、双臂手部姿态                             | `drivers/leju/end_effector.py`                                 |
 |    💪 **力控**    | 末端期望力、外力仿真、挥空检测、接触力参数                             | `adapters/hardware/leju_wheeled/mixins/legacy/force_control_mixin.py` |
-|   🔄 **模式切换**   | MPC 模式、ArmOnly/FullBody、快速模式、手臂控制模式               | `apps/test_kuavo_5w_sdk_adapter/sdk/05_mode/`                   |
-|   📊 **状态反馈**   | 关节状态、末端位姿、MPC 状态、力矩、到达时间、调试订阅                     | `apps/test_kuavo_5w_sdk_adapter/sdk/06_feedback/`               |
+|   🔄 **模式切换**   | MPC 模式、ArmOnly/FullBody、快速模式、手臂控制模式               | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/05_mode/`                   |
+|   📊 **状态反馈**   | 关节状态、末端位姿、MPC 状态、力矩、到达时间、调试订阅                     | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/06_feedback/`               |
 |   🌳 **行为树任务**  | 从 JSON 加载动作流程，支持顺序、并行、等待、黑板参数、子树复用                | `apps/test_upper_init/run_behavior_tree_json.py`               |
 | 📦 **ROS 基础设施** | 消息定义、相机驱动、TF 转发、YOLO/AprilTag、ROS 包编译             | `infrastructure/ros_packages/`                                 |
 
@@ -466,7 +471,7 @@ LeTools
 | 适配 | `adapters/hardware/leju_wheeled/mixins/jibot/chassis_mixin.py`         | JiBot 底盘服务：相对移动、目标点移动、到达检查                                              |
 | 技能 | `skills/legacy/motion/base_pose_local.py`                      | 底盘本体系相对位姿原子技能                                                           |
 | 节点 | `orchestration/nodes/base_pose_local_move.py`, `chassis_short_move.py` | 行为树底盘节点                                                                 |
-| 示例 | `apps/test_kuavo_5w_sdk_adapter/sdk/04_base/`                           | 底盘 SDK 验证脚本                                                             |
+| 示例 | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/04_base/`                           | 底盘 SDK 验证脚本                                                             |
 | 示例 | `tests/manual/legacy/adapters/jibot/`                                                          | JiBot 上位机服务迁移测试                                                         |
 
 🔧 手臂控制 — 代码位置
@@ -482,7 +487,7 @@ LeTools
 | 技能     | `skills/manipulation/arm_joint_traj_sdk.py`                       | 14 关节手臂轨迹技能                                          |
 | 技能     | `skills/legacy/manipulation/arm_reset_sdk.py`                            | 手臂复位技能                                               |
 | 节点     | `orchestration/nodes/arm_*_sdk_move.py`                                    | 行为树手臂节点                                              |
-| 示例     | `apps/test_kuavo_5w_sdk_adapter/sdk/02_arm/`                                | 手臂关节/末端/复位示例                                         |
+| 示例     | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/02_arm/`                                | 手臂关节/末端/复位示例                                         |
 
 🔧 腿部和躯干 — 代码位置
 
@@ -497,7 +502,7 @@ LeTools
 | 技能     | `skills/motion/reset_torso.py`                                  | 躯干复位技能                                        |
 | 节点     | `orchestration/nodes/leg_joint_sdk_move.py`                                   | 行为树腿部节点                                       |
 | 节点     | `orchestration/nodes/reset_torso.py`                                          | 提交躯干复位请求，到位情况通过反馈确认 |
-| 示例     | `apps/test_kuavo_5w_sdk_adapter/sdk/03_lower_body/`                             | 腿部和躯干示例                                       |
+| 示例     | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/03_lower_body/`                             | 腿部和躯干示例                                       |
 
 🔧 头部控制 — 代码位置
 
@@ -507,7 +512,7 @@ LeTools
 | 适配 | `adapters/hardware/leju_wheeled/mixins/legacy/sdk_control_mixin.py`   | `control_head_sdk` 调用底层 SDK   |
 | 技能 | `skills/motion/head_control_sdk.py`             | 头部 yaw/pitch 原子技能             |
 | 节点 | `orchestration/nodes/head_control_sdk_move.py`, `move_head.py` | 行为树头部节点                       |
-| 示例 | `apps/test_kuavo_5w_sdk_adapter/sdk/01_head/`                   | 头部控制示例                        |
+| 示例 | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/01_head/`                   | 头部控制示例                        |
 
 🔧 相机和视觉 — 代码位置
 
@@ -521,7 +526,7 @@ LeTools
 | ROS 包 | `infrastructure/ros_packages/src/OrbbecSDK_ROS1/`                       | Orbbec 相机驱动           |
 | ROS 包 | `infrastructure/ros_packages/src/ros_sensor_integration/ros_realsense/` | RealSense 相机驱动        |
 | ROS 包 | `infrastructure/ros_packages/src/ros_vision/`                           | AprilTag、YOLO、工业检测节点  |
-| 示例    | `apps/test_camera_adapter/`                                             | 相机适配层测试               |
+| 示例    | `tests/manual/legacy/adapters/camera/`                                             | 相机适配层测试               |
 
 🔧 末端执行器、抓取和力控 — 代码位置
 
@@ -540,8 +545,8 @@ LeTools
 | 状态服务 | `adapters/hardware/leju_wheeled/services/state_manager.py`      | 机器人状态缓存、订阅和查询封装                              |
 | 适配   | `adapters/hardware/leju_wheeled/mixins/legacy/mode_service_mixin.py`   | MPC/快速模式/手臂模式服务调用                            |
 | 适配   | `adapters/hardware/leju_wheeled/mixins/legacy/state_feedback_mixin.py` | 到达时间、MPC 状态、末端位姿、力矩等反馈                       |
-| 示例   | `apps/test_kuavo_5w_sdk_adapter/sdk/05_mode/`                    | 控制模式测试                                       |
-| 示例   | `apps/test_kuavo_5w_sdk_adapter/sdk/06_feedback/`                | 状态反馈测试                                       |
+| 示例   | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/05_mode/`                    | 控制模式测试                                       |
+| 示例   | `tests/manual/legacy/adapters/kuavo_5w_sdk/sdk/06_feedback/`                | 状态反馈测试                                       |
 
 ***
 

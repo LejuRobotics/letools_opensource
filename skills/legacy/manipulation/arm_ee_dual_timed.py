@@ -9,7 +9,7 @@
 - 执行完成后保持手臂当前位置，不复位手臂；
 - 不调用 reset_torso_to_initial，躯干不复位。
 
-对齐 apps/test_kuavo_5w_sdk_adapter/timed/04_arm/test_arm_ee_dual_timed.py 的双臂末端指令下发逻辑。
+对齐 tests/manual/legacy/adapters/kuavo_5w_sdk/timed/04_arm/test_arm_ee_dual_timed.py 的双臂末端指令下发逻辑。
 """
 
 from dataclasses import dataclass, field

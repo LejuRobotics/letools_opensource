@@ -5,7 +5,7 @@
 在 x/y/z 上叠加 offset，姿态使用固定欧拉角，然后通过 send_arm_ee_local_timed
 一次性下发双臂目标位姿。
 
-对齐 apps/test_kuavo_5w_sdk_adapter/timed/04_arm/test_arm_ee_local_relative_servo.py
+对齐 tests/manual/legacy/adapters/kuavo_5w_sdk/timed/04_arm/test_arm_ee_local_relative_servo.py
 
 安全/运行参数（与示例脚本一致，一般不用改）：
 - desire_time       = 0.6
