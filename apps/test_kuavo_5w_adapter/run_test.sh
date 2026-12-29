@@ -17,7 +17,7 @@ NC='\033[0m' # No Color
 
 # 获取脚本所在目录
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
+cd "$SCRIPT_DIR/../../tests/manual/legacy/adapters/kuavo_5w"
 
 echo -e "${BLUE}============================================================${NC}"
 echo -e "${BLUE}Kuavo 5-W 应用层测试 - 快速启动${NC}"

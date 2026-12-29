@@ -1,4 +1,4 @@
-# 真空控制系统 - 轻量化迁移指南
+# LeTools真空控制与气泵测试
 
 ## 📦 目录结构
 
@@ -7,35 +7,37 @@ vacuum_control/              # 真空控制系统完整模块
 ├── __init__.py             # 包入口
 ├── relay.py                # 继电器控制（气泵+破真空）
 ├── pressure_sensor.py      # 气压传感器读取
-├── test_vacuum.py          # 测试脚本
 └── requirements.txt        # Python 依赖
 ```
 
 ---
 
-## 🚀 快速迁移步骤
+## 运行人工测试
 
-### 1️⃣ 复制整个模块
-将整个 `vacuum_control` 文件夹复制到您的新项目中即可。
+从LeTools仓库根目录运行命令。根据继电器接入方式选择脚本，按终端菜单操作。
 
-### 2️⃣ 安装依赖
+### 上位机串口控制
+
+安装串口依赖，确认当前用户可以读写设备。脚本支持吸气、松开和双臂气压读取。
+
 ```bash
-cd vacuum_control
-pip install -r requirements.txt
+python3 -m pip install -r adapters/vacuum_control/requirements.txt
+python3 tests/manual/legacy/adapters/test_vacuum.py
 ```
 
-### 3️⃣ 测试运行
-```bash
-python test_vacuum.py
-```
+### 下位机ROS服务控制
 
----
+加载ROS环境，启动ROS Master和下位机继电器服务后运行
+
+```bash
+python3 tests/manual/legacy/adapters/test_relay_pump.py
+```
 
 ## 💻 使用示例
 
 ### 基础使用
 ```python
-from vacuum_control import control_vacuum_pump, control_relay, read_pressure_kpa
+from adapters.vacuum_control import control_vacuum_pump, control_relay, read_pressure_kpa
 import time
 
 # 1. 吸气
@@ -131,19 +133,20 @@ control_relay(relay_index=1, action='OFF')
 
 ## 📊 模块说明
 
-| 文件 | 功能 | 迁移必要性 |
+| 文件 | 功能 | 串口控制依赖 |
 |------|------|-----------|
 | `__init__.py` | 包入口 | ✅ 必须 |
 | `relay.py` | 继电器控制 | ✅ 必须 |
 | `pressure_sensor.py` | 气压传感器 | ✅ 必须 |
-| `test_vacuum.py` | 测试脚本 | ⚪ 可选 |
+| [test_vacuum.py](../../tests/manual/legacy/adapters/test_vacuum.py) | 串口控制测试 | ⚪ 可选 |
+| [test_relay_pump.py](../../tests/manual/legacy/adapters/test_relay_pump.py) | ROS继电器测试 | ⚪ 可选 |
 | `requirements.txt` | 依赖列表 | ✅ 必须 |
 
 ---
 
-## ✅ 迁移检查清单
+## ✅ 串口测试检查清单
 
-- [ ] `vacuum_control` 文件夹完整复制
+- [ ] 在LeTools仓库根目录运行命令
 - [ ] 安装了 3 个依赖库
 - [ ] 串口设备有读写权限
 - [ ] 运行 `test_vacuum.py` 测试通过

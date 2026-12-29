@@ -250,13 +250,11 @@ LeTools
 │   └── config/                  # 行为树配置（boards/skills/trees）
 ├── apps/                        # 示例和测试入口
 │   ├── test_kuavo_5w_sdk_adapter/   # 当前推荐的新接口验收测试
-│   ├── test_kuavo_5w_adapter/       # Adapter 层硬件测试
+│   ├── test_kuavo_5w_adapter/       # 轮式批量测试入口及配置
 │   ├── test_kuavo_5w_orchestration/ # 行为树节点测试（编排层每个节点一个脚本）
 │   ├── test_kuavo_5w_skills/        # 原子技能测试（技能层每个技能一个脚本）
 │   ├── test_camera_adapter/         # 相机适配器测试
-│   ├── test_upper_init/             # JSON 行为树启动器
-│   ├── jibot_adapter/               # JiBot 上位机迁移测试（适配器层）
-│   └── jiateng_adapter/             # 嘉腾底盘适配器测试
+│   └── test_upper_init/             # JSON 行为树启动器
 ├── infrastructure/              # ROS 基础设施
 │   └── ros_packages/            # catkin 工作空间
 ├── config/                      # 配置文件
@@ -387,13 +385,13 @@ LeTools
 | 路径                                                      | 作用                                                  |
 | ------------------------------------------------------- | --------------------------------------------------- |
 | `apps/test_upper_init/run_behavior_tree_json.py`        | 行为树公共入口，用 `--scenario` 指定场景目录                                     |
-| `apps/test_kuavo_5w_adapter/`                           | Adapter 层硬件测试，覆盖标准接口、服务、状态反馈和高级定时命令                 |
+| `tests/manual/legacy/adapters/kuavo_5w/`                           | Adapter 层硬件测试，覆盖标准接口、服务、状态反馈和高级定时命令                 |
 | `apps/test_kuavo_5w_sdk_adapter/`                       | 当前推荐的新接口验收测试，按 `sdk/01_head` 到 `sdk/06_feedback` 分类 |
 | `apps/test_kuavo_5w_orchestration/`                     | 行为树节点测试，编排层每个节点一个验收脚本                              |
 | `apps/test_kuavo_5w_skills/`                            | 原子技能测试，每个技能一个独立验收脚本                                 |
 | `apps/test_camera_adapter/`                             | 相机适配器测试：初始化、图像、深度、点云、TF、RViz、感知                     |
-| `apps/jibot_adapter/`                                   | JiBot 上位机迁移测试（适配器层）：底盘移动、目标点移动、到达检查、速度控制开关          |
-| `apps/jiateng_adapter/`                                 | 嘉腾底盘适配器测试
+| `tests/manual/legacy/adapters/jibot/`                                   | JiBot 上位机迁移测试（适配器层）：底盘移动、目标点移动、到达检查、速度控制开关          |
+| `tests/manual/legacy/adapters/jiateng/`                                 | 嘉腾底盘适配器测试
 
 ### `infrastructure/` ROS 基础设施
 
@@ -444,7 +442,7 @@ LeTools
 
 |        模块       | 可以做什么                                             | 常用入口                                                           |
 | :-------------: | :------------------------------------------------ | :------------------------------------------------------------- |
-|   🚗 **底盘运动**   | 底盘速度控制、相对位移、世界坐标移动、旋转、JiBot 导航服务调用                | `apps/test_kuavo_5w_sdk_adapter/sdk/04_base/`, `apps/jibot_adapter/`    |
+|   🚗 **底盘运动**   | 底盘速度控制、相对位移、世界坐标移动、旋转、JiBot 导航服务调用                | `apps/test_kuavo_5w_sdk_adapter/sdk/04_base/`, `tests/manual/legacy/adapters/jibot/`    |
 |   🦾 **手臂控制**   | 双臂 14 关节轨迹、末端局部/世界坐标控制、手臂复位、IK 可达性检查              | `apps/test_kuavo_5w_sdk_adapter/sdk/02_arm/`                    |
 |   🦿 **腿部/躯干**  | 腿部 4 关节控制、躯干 6DoF、躯干复位、腿臂并行动作                     | `apps/test_kuavo_5w_sdk_adapter/sdk/03_lower_body/`             |
 |   🗣️ **头部控制**  | yaw/pitch 控制、头部居中、左右上下扫描                          | `apps/test_kuavo_5w_sdk_adapter/sdk/01_head/`                   |
@@ -469,7 +467,7 @@ LeTools
 | 技能 | `skills/legacy/motion/base_pose_local.py`                      | 底盘本体系相对位姿原子技能                                                           |
 | 节点 | `orchestration/nodes/base_pose_local_move.py`, `chassis_short_move.py` | 行为树底盘节点                                                                 |
 | 示例 | `apps/test_kuavo_5w_sdk_adapter/sdk/04_base/`                           | 底盘 SDK 验证脚本                                                             |
-| 示例 | `apps/jibot_adapter/`                                                          | JiBot 上位机服务迁移测试                                                         |
+| 示例 | `tests/manual/legacy/adapters/jibot/`                                                          | JiBot 上位机服务迁移测试                                                         |
 
 🔧 手臂控制 — 代码位置
 
