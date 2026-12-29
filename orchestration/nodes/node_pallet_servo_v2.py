@@ -24,6 +24,7 @@ import os
 import re
 import threading     # 底图回调线程与 tick 线程之间的锁
 import time
+from collections import deque
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
@@ -81,6 +82,34 @@ from skills.legacy.perception.pallet_servo_v2.skill import (
 )
 
 logger = get_logger(__name__)
+
+
+def _overlay_stamp(stamp) -> Optional[float]:
+    """统一图像的 ROS Time 和黑板的秒数，缺失的采集时间不推测。"""
+    try:
+        value = float(stamp.to_sec() if hasattr(stamp, "to_sec") else stamp)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return value if math.isfinite(value) and value > 0.0 else None
+
+
+def _draw_top_debug(color: np.ndarray, info: dict) -> np.ndarray:
+    """在底图副本上先画原始 OBB 和单帧精修候选，后续粉框及伺服线优先。"""
+    import cv2
+
+    image = color.copy()
+    raw = np.asarray(info["raw_uv"], dtype=float)
+    for a, b in zip(raw, np.roll(raw, -1, axis=0)):
+        # 灰色虚线。限定每条边的线段数，避免畸形消息拖慢绘图。
+        n = min(100, max(1, round(np.linalg.norm(b - a) / 14)))
+        points = np.rint(np.linspace(a, b, 2 * n + 1)).astype(np.int32)
+        cv2.polylines(image, list(points[:-1].reshape(n, 2, 2)), False, (190, 190, 190), 1)
+    if info.get("refined_uv") is not None:
+        quad = np.rint(info["refined_uv"]).astype(np.int32)
+        cv2.polylines(image, [quad], True, (0, 140, 255), 1)
+        for corner in quad:
+            cv2.circle(image, tuple(corner), 5, (0, 140, 255), 1)
+    return image
 
 # TF 连续失败多少帧才降级到下一级。先硬编码，后续可做成参数。
 TF_FAIL_LIMIT = 5
@@ -695,6 +724,8 @@ class NodePalletServoV2(BaseAction):
                           也不订底图、不渲染、不发图（码放高频时建议关）
         overlay_period_s  发图的降频周期，默认 0.2 s。伺服 10 Hz，图 5 Hz 就够看，
                           而画图 + 编码不便宜
+        overlay_sync_tolerance_s  底图与检测源图允许的时间差，默认 8 ms，0 表示严格同帧
+        top_debug_topic   同帧原始 OBB 和精修候选诊断，默认 /box_v2/detection/top_debug，空串关闭
         image_color       底图话题，默认 /camera/color/image_raw
         servo_error_out   伺服误差发到哪个话题，默认 /pallet_servo_v2/dis；
                           **给空串 = 完全不发**（连发布器都不建）。它是
@@ -1121,11 +1152,17 @@ class NodePalletServoV2(BaseAction):
         # 负数由 `_float_or` 钳成 0 = 不降频（每帧都发，比"少发"更容易被发现）。
         self._overlay_period_s = _float_or(
             self.params.get("overlay_period_s"), 0.2, "overlay_period_s")
+        self._overlay_sync_tolerance_s = _nonnegative_float_param(
+            self.params.get("overlay_sync_tolerance_s", 0.008), 0.008,
+            "overlay_sync_tolerance_s")
         self._image_color_topic = str(self.params.get(
             "image_color", "/camera/color/image_raw"))
-        # **只为画 YOLO 框**。缺了不影响出数 —— 只是图上少一层灰框。
         self._overlay_pub = None
         self._color_sub = None
+        self._top_debug_topic = str(self.params.get(
+            "top_debug_topic", "/box_v2/detection/top_debug")).strip()
+        self._top_debug_sub = None
+        self._top_debug_cache = deque(maxlen=16)
         # ---- 检测门控（2026-10-18）------------------------------------------
         # 见 `initialise()` 里建发布器那一段。`_last_detect_mode` 用来"变了立刻发、
         # 没变每秒补一条"（补的那条防检测器重启后收不到状态）。
@@ -1136,6 +1173,9 @@ class NodePalletServoV2(BaseAction):
         self._last_detect_mode = None
         self._last_detect_mode_t = 0.0
         self._last_color = None            # 回调线程写、update() 读
+        self._last_color_stamp = None
+        # 30 Hz 时覆盖约 0.5 s，640×480 BGR 占用约 14 MiB。队列内只存引用。
+        self._color_cache = deque(maxlen=16)
         self._overlay_lock = threading.Lock()
         self._last_T_cam_pallet = None      # render 要的相机系托盘位姿
         self._last_height_info = None       # 最近一帧的箱高修正状态（HUD）
@@ -1535,6 +1575,10 @@ class NodePalletServoV2(BaseAction):
         self._stamp_warned = False
         # 可视化那条周期提醒的计时也按运行重整：重进之后不该立刻补一条提醒
         self._last_overlay_warn_tick = self._ticks
+        with self._overlay_lock:
+            self._color_cache.clear()
+            self._top_debug_cache.clear()
+            self._last_color = self._last_color_stamp = None
 
         if self._config_err:
             # 设计文档 §6.2：配置错误是 ERROR，自动进 error 日志文件。
@@ -1702,7 +1746,7 @@ class NodePalletServoV2(BaseAction):
                 param=self._T_cam_base_param)
 
         # ---- 可视化：订阅底图 + 建发布器 ------------------------------------
-        # **订阅走回调存最新帧，`update()` 里取** —— 绝不在 ROS 回调线程里画图
+        # 订阅回调缓存最近的底图，update() 按采集时间取图。绝不在 ROS 回调线程里画图
         # （画图 + 编码几十毫秒，会拖垮回调队列，进而让伺服拿到的图像变旧）。
         if (self._overlay_enabled and self._overlay_out and not is_dry_run()
                 and self._overlay_pub is None):
@@ -1728,6 +1772,15 @@ class NodePalletServoV2(BaseAction):
             logger.info(
                 "NodePalletServoV2 可视化已关闭（overlay_enabled=false，话题 %s）",
                 self._overlay_out or "（未配置）")
+
+        if self._overlay_pub is not None and self._top_debug_topic and self._top_debug_sub is None:
+            try:
+                import rospy
+                from std_msgs.msg import String
+                self._top_debug_sub = rospy.Subscriber(
+                    self._top_debug_topic, String, self._on_top_debug, queue_size=4, tcp_nodelay=True)
+            except Exception as exc:
+                logger.warning("顶面调试话题订阅失败，沿用基础叠加图（%s）", exc)
 
         # ---- 伺服误差话题：建发布器 ------------------------------------------
         # ⚠️ **整段包 try**：发布是输出设施，它不该有能力把节点弄死
@@ -2394,7 +2447,8 @@ class NodePalletServoV2(BaseAction):
             valid=True, reject="",
             e_bottom=error.e_bottom_px, e_right=error.e_right_px,
             theta=error.theta_rad, stamp=self._last_pair_stamp)
-        self._maybe_publish_overlay(error, slot, plan=plan)
+        # 与本次误差配对的箱顶四角。技能内部的箱高修正只用于计算伺服边。
+        self._maybe_publish_overlay(error, slot, box=box, plan=plan)
         self._maybe_dump(error, T_cam_base, src, pose, box, seen, slot=slot,
                          plan=plan)
         return Status.RUNNING
@@ -2519,7 +2573,7 @@ class NodePalletServoV2(BaseAction):
             valid=True, reject="",
             e_bottom=error.e_bottom_px, e_right=error.e_right_px,
             theta=error.theta_rad, stamp=None)
-        self._maybe_publish_overlay(error, slot, plan=plan)
+        self._maybe_publish_overlay(error, slot, box=box, plan=plan)
         self._maybe_dump(error, np.eye(4), "邻居路线（无托盘位姿）", pose, box,
                          (-1, -1), slot=slot,
                          neighbor_diag=getattr(res, "diag", None))
@@ -3643,7 +3697,7 @@ class NodePalletServoV2(BaseAction):
 
     # ------------------------------------------------------------------ 可视化
     def _on_color(self, msg) -> None:
-        """存最新彩色帧（**统一转成 BGR**）。**只存，不画。**
+        """按采集时间缓存彩色帧（统一转成 BGR），回调只存不画。
 
         ⚠️ **必须看 `msg.encoding`**（2026-10-26 现场）：相机发的是 **`rgb8`**，
         而这里原来把裸缓冲直接当 BGR 存，叠加图就红蓝对调 —— 与相机原图颜色
@@ -3673,12 +3727,57 @@ class NodePalletServoV2(BaseAction):
                 bgr = np.repeat(arr, 3, axis=2)          # mono -> BGR
             else:
                 bgr = arr
-            bgr = np.ascontiguousarray(bgr).copy()
+            bgr = bgr.copy(order="C")
+            stamp = getattr(getattr(msg, "header", None), "stamp", None)
+            seconds = _overlay_stamp(stamp)
         except Exception as exc:                         # noqa: BLE001
             self._warn_overlay(f"彩色帧解不开：{exc}")
             return
         with self._overlay_lock:
             self._last_color = bgr
+            self._last_color_stamp = stamp
+            if seconds is not None:
+                self._color_cache.append((seconds, stamp, bgr))
+
+    def _on_top_debug(self, msg) -> None:
+        """只缓存检测端的可选诊断。消息缺失或延迟时不等待、不影响控制数据。"""
+        try:
+            if len(msg.data) > 8192:
+                return
+            info = json.loads(msg.data)
+            stamp = _overlay_stamp(info["stamp"])
+            if stamp is None or info["mode"] not in ("full", "anchored", "partial", "recovered", "fallback"):
+                return
+            if any(not isinstance(info.get(key, ""), str) for key in ("reason", "tracking")):
+                return
+            for key in ("raw_uv", "refined_uv"):
+                if key == "refined_uv" and info.get(key) is None:
+                    continue
+                quad = np.asarray(info[key], dtype=float)
+                if quad.shape != (4, 2) or not np.isfinite(quad).all() or np.abs(quad).max() > 1e5:
+                    return
+                info[key] = quad.tolist()
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError, RecursionError):
+            return
+        with self._overlay_lock:
+            self._top_debug_cache.append((stamp, info))
+
+    def _overlay_color(self, target: Optional[float], *, live: bool):
+        """选取最接近检测时刻的底图。无检测的实时画面和退出清屏仍用最新帧。"""
+        with self._overlay_lock:
+            if live:
+                return self._last_color, self._last_color_stamp, None
+            if target is None or not self._color_cache:
+                return None, None, None
+            seconds, stamp, color = min(
+                reversed(self._color_cache), key=lambda item: abs(item[0] - target))
+        dt = seconds - target
+        return (color if abs(dt) <= self._overlay_sync_tolerance_s else None), stamp, dt
+
+    def _record_overlay_sync(self, **fields) -> None:
+        self._diag_set_last(overlay_sync=fields)
+        if not fields["matched"]:
+            self._diag_inc("overlay_sync_miss")
 
     def _publish_error(self, *, valid, reject, e_bottom=float("nan"),
                        e_right=float("nan"), theta=float("nan"),
@@ -4128,7 +4227,7 @@ class NodePalletServoV2(BaseAction):
         结果"的那些帧 —— 那时整张图都没有的话，操作员分不出是**这一路检测
         没出东西**还是**叠加图这条链坏了**。所以：
 
-          * `error` 在（这一 tick 真算出了三个数）→ 画全套，与从前一样；
+          * `error` 在 → 画伺服误差和同一帧的箱顶轮廓；
           * `error` 不在 → 用黑板上的**原始观测**画：有托盘位姿就画台面矩形 +
             参考边，有箱子四角就画箱子四条边，有外接框就画灰框。
             **哪一样没有就不画哪一样**（`render_servo_overlay` 里每一层都是
@@ -4171,33 +4270,66 @@ class NodePalletServoV2(BaseAction):
         if not force and self._overlay_period_s > 0.0 and \
                 now - self._last_overlay_t < self._overlay_period_s:
             return
-        with self._overlay_lock:
-            color = self._last_color
+        try:
+            # 观测窗的采集时刻跟随实际选中的箱帧，不能用误差计算完成时间。
+            if clean:
+                pose = box = error = None
+            has_box = box is not None or error is not None
+            live = not has_box and pose is None
+            pallet_stamp = None if live else _overlay_stamp(read_blackboard(
+                self.global_blackboard, f"{self._pallet_key}_stamp", None))
+            target = _overlay_stamp(getattr(box, "stamp", None)) if has_box else pallet_stamp
+            color, rgb_stamp, dt = self._overlay_color(target, live=live)
+            rgb_s = _overlay_stamp(rgb_stamp)
+            # 调试层来自最新的黑板。只显示同帧的关键点，已配对的伺服几何仍按快照画。
+            show_pallet_debug = (pallet_stamp is not None and rgb_s is not None and
+                                 abs(pallet_stamp - rgb_s) <= self._overlay_sync_tolerance_s)
+            top_debug = None
+            if (box is not None and target is not None and slot > 0
+                    and getattr(plan, "mode", "") != "neighbor"
+                    and getattr(error, "box_source", "") != "neighbor"):
+                # 同一条 BoxDetection 的源图戳才能比较，不能用 RGB 时间容差替代。
+                with self._overlay_lock:
+                    top_debug = next((info for t, info in reversed(self._top_debug_cache)
+                                      if t == target), None)
+            if not live:
+                self._record_overlay_sync(
+                    source="box" if has_box else "pallet", target_stamp=target,
+                    rgb_stamp=rgb_s, dt_s=dt, matched=color is not None,
+                    top_debug=top_debug,
+                    box_quad_uv=_box_quad_of(box) if top_debug is not None else None,
+                    debug_pallet_stamp=pallet_stamp, debug_pallet_matched=show_pallet_debug)
+            if color is None:
+                self._n_overlay_skip += 1
+                self._log_overlay_counts("底图还没来" if live else "未匹配到同帧 RGB")
+                return
+            if not show_pallet_debug:
+                pose = None
+        except Exception as exc:
+            self._warn_overlay(f"匹配叠加图失败：{exc}")
+            return
         # ⚠️ **灰框不再来自 `/box/yolo_box`**（那条话题 2026-10-15 删了）：它发的就是
         # 箱子四角的**轴对齐包围盒**，而这里手上这个 `box`（黑板上的 `BoxObservation`）
         # 的 `u1/v1/u2/v2` **本来就是同一个数** —— `node_box_obs` 是用
         # `min/max(corners)` 填的。所以删掉那条话题零信息损失，也**不用加订阅**。
         box_uv = None
-        if box is not None and getattr(box, "u2", None) is not None:
+        # 配对观测只保留 quad，外接框字段为默认值。灰框仅用于无误差的诊断帧。
+        if error is None and box is not None and getattr(box, "u2", None) is not None:
             u1, v1 = float(getattr(box, "u1", 0.0)), float(getattr(box, "v1", 0.0))
             u2, v2 = float(box.u2), float(box.v2)
             box_uv = (min(u1, u2), min(v1, v2), max(u1, u2), max(v1, v2))
-        if color is None:
-            self._n_overlay_skip += 1
-            self._log_overlay_counts("底图还没来")
-            return
         self._last_overlay_t = now
         try:
             # 捕获本帧输入。异步绘图时不可再读取下一帧的黑板和几何量。
-            debug = {name: None if clean else read_blackboard(self.global_blackboard, key, None)
+            debug = {name: read_blackboard(self.global_blackboard, key, None) if show_pallet_debug else None
                      for name, key in self._edge_debug_keys.items()}
             self._render_overlay(color, error, slot, plan, pose, box, box_uv, reason,
-                                 self._last_T_cam_pallet, self._size, debug)
+                                 self._last_T_cam_pallet, self._size, debug, rgb_stamp, dt, top_debug)
         except Exception as exc:
             self._warn_overlay(f"准备叠加图失败：{exc}")
 
     def _render_overlay(self, color, error, slot, plan, pose, box, box_uv, reason,
-                        last_transform, size, _dbg):
+                        last_transform, size, _dbg, rgb_stamp, rgb_dt_s, top_debug=None):
         try:
             from skills.atomic.perception.pallet_servo_v2.render import (
                 numeric_self_check, render_neighbor_overlay,
@@ -4211,6 +4343,8 @@ class NodePalletServoV2(BaseAction):
                          if (slot >= 1 and plan is not None
                              and plan.ref_edges is not None) else None)
 
+            # RGB 采集时间减检测源时间，取整到毫秒以便 640 像素宽的图像显示。
+            sync = f" dt{1000 * rgb_dt_s:+.0f}ms" if rgb_dt_s is not None else ""
             if error is not None:
                 # 相机系的托盘位姿在成功那一段里算好了（`error` 里没有它）。
                 # ★ **邻居路线的帧不走这一格**（2026-10-17）：那条路线根本没看见
@@ -4223,25 +4357,19 @@ class NodePalletServoV2(BaseAction):
                     T_cam_pallet = self._partial_T_cam_pallet(pose)
                 else:
                     T_cam_pallet = last_transform
-                # ⚠️ **这一支不传 `box_quad_uv`**：绿线画的是 `error` 里那两条
-                # **伺服真的用了的**边（底/右），再叠一整圈四角会多出两条会与
-                # 别的图层撞的线，而"整圈框歪不歪"在没有三个数的那一支已经画了
-                # —— `render` 那边本来也只在没有 `error` 时才看这个参数。
-                box_quad = None
-                # ★ 极简 HUD（2026-11-09 用户反馈）：**只留一行**。
+                # 基础 HUD 只留一行。有同戳顶面诊断时再附上精修状态。
                 #   角度用弧度（与 `/pallet_servo_v2/dis` 的 `theta_rad` 同单位）。
                 #   尺寸来源 / 版本号 / t_cam_base / box_source / warn / 选边诊断
                 #   全部只在 log 与话题里看，不再压到画面上。
-                hud = [f"slot={slot}  e_bottom={error.e_bottom_px:+.1f}px  "
-                       f"e_right={error.e_right_px:+.1f}px  "
+                hud = [f"slot={slot}{sync} e_bottom={error.e_bottom_px:+.1f}px "
+                       f"e_right={error.e_right_px:+.1f}px "
                        f"theta={error.theta_rad:+.6f}rad"]
             else:
-                # ★ 没有三个数：只留一行，reason 截断到单行。
+                # 没有三个数时，reason 截断到单行。
                 #   托盘/纸箱有没有、参考边、版本号、尺寸、高度修正、warn
                 #   全部进 log（`feedback_message` / `_diag_heartbeat`），不上图。
                 T_cam_pallet = self._partial_T_cam_pallet(pose)
-                box_quad = _box_quad_of(box)
-                hud = [f"slot={slot} 无伺服差: {_short_hud_reason(reason)}"]
+                hud = [f"slot={slot} 无伺服差: {_short_hud_reason(reason)}{sync}"]
 
             if error is not None and getattr(error, "neighbor_quads", None):
                 # ---- 邻居路线：**另一套画法**（2026-10-17）----
@@ -4255,11 +4383,15 @@ class NodePalletServoV2(BaseAction):
                 probes = []
                 problems = []
             else:
+                if top_debug is not None:
+                    color = _draw_top_debug(color, top_debug)
+                    key = "reason" if top_debug["mode"] == "fallback" else "tracking"
+                    hud.append(f"top={top_debug['mode']} {str(top_debug.get(key, ''))[:36]}")
                 canvas, probes = render_servo_overlay(
                     color, error=error, T_cam_pallet=T_cam_pallet,
                     size_mm=size, K=self._K,
                     D=self._D if self._use_distortion else None,
-                    ref_edges=ref_edges, box_aabb_uv=box_uv, box_quad_uv=box_quad,
+                    ref_edges=ref_edges, box_aabb_uv=box_uv, box_quad_uv=_box_quad_of(box),
                     hud_lines=hud, ref_edge_labels=ref_edges,
                     keypoints_uv=_dbg["keypoints_uv"],
                     keypoints_conf=_dbg["keypoints_conf"],
@@ -4286,7 +4418,7 @@ class NodePalletServoV2(BaseAction):
             import rospy
             from sensor_msgs.msg import Image as _Image
             out = _Image()
-            out.header.stamp = rospy.Time.now()
+            out.header.stamp = rgb_stamp if rgb_stamp is not None else rospy.Time.from_sec(0.0)
             out.header.frame_id = self._camera_frame
             out.height, out.width = canvas.shape[:2]
             out.encoding = "bgr8"
@@ -4520,7 +4652,7 @@ class NodePalletServoV2(BaseAction):
         self._cleanup_ros_publisher("_pallet_size_pub")
         self._cleanup_ros_publisher("_record_epoch_pub")
         self._cleanup_ros_publisher("_normal_rot_pub")
-        self._cleanup_color_subscriber()
+        self._cleanup_overlay_subscribers()
         with self._diag_lock:
             if self._diag_fh is not None:
                 try:
@@ -4565,14 +4697,14 @@ class NodePalletServoV2(BaseAction):
         except Exception:                                # noqa: BLE001
             pass
 
-    def _cleanup_color_subscriber(self) -> None:
-        subscriber, self._color_sub = self._color_sub, None
-        if subscriber is None:
-            return
-        try:
-            subscriber.unregister()
-        except Exception:                                # noqa: BLE001
-            pass
+    def _cleanup_overlay_subscribers(self) -> None:
+        for subscriber in (self._color_sub, self._top_debug_sub):
+            if subscriber is not None:
+                try:
+                    subscriber.unregister()
+                except Exception:                        # noqa: BLE001
+                    pass
+        self._color_sub = self._top_debug_sub = None
 
 
 def _int_at_least(value, minimum, default, name):
@@ -5006,7 +5138,7 @@ def _neighbor_servo_error(res, held):
                         None if res.side_quad is None
                         else np.asarray(res.side_quad, np.float64).reshape(4, 2)),
         # 出图三件套（见 `render_neighbor_overlay` 的 docstring）：
-        #   held_quad_px   手里箱四角（灰框）——「现在在哪」
+        #   held_quad_px   手里箱顶面（粉框）——「现在在哪」
         #   target_bottom  上邻居朝手里箱的那条边（黄线）——「底边该压到哪」
         #   target_center  上邻居中心（黄十字）——「中心该对齐到哪」
         # ⚠️ **一律由 `neighbor.py` 交出来，节点不自己推**：曾经在这里用

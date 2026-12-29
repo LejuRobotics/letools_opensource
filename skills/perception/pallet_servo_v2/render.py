@@ -14,7 +14,7 @@
 而且**现在就是从这里取的** —— 那边已经不再自己定义那五个颜色与三个绘制原语
 （`draw_segment` / `draw_arrow` / `round_xy`）和 CJK 字体那套，改成
 `from skills.perception.pallet_servo_v2.render import ...`。**这里现在是唯一
-出处**，改配色只改这一处。本模块另有两个特有图层（托盘台面矩形、箱子外接框）。
+出处**，改配色只改这一处。本模块还绘制托盘台面、箱顶轮廓和箱子外接框。
 
 画序的一个非显然点 —— **已被"共线合并"取代**
 ------------------------------------------------
@@ -87,9 +87,10 @@ COLOR_BOX_EDGE = (0, 255, 120)      # 绿：箱子底边/右边
 COLOR_INWARD = (255, 160, 0)        # 蓝：内法向箭头
 COLOR_FOOT = (255, 80, 200)         # 紫：垂足
 COLOR_OFFSET = (0, 0, 255)          # 红：垂距线
-# 本模块特有的两个
+# 本模块特有的图层
 COLOR_PALLET_QUAD = (255, 255, 0)   # 青：托盘台面矩形
 COLOR_BOX_AABB = (160, 160, 160)    # 灰：箱子外接框（四角的 AABB）
+COLOR_BOX_TOP = (140, 32, 255)      # 粉：手持箱顶面，箱高修正前的四角
 # 邻居路线的两个邻居框轮廓（2026-10-17）。都取**没被上面用掉的**色相：
 # 洋红贴近紫（垂足），但垂足是**空心小圆**、轮廓是**整圈细线**，形状差得远。
 COLOR_NEIGH_UP = (255, 0, 255)      # 洋红：上邻居的整圈轮廓
@@ -428,6 +429,13 @@ def _quad_edges(box_quad_uv) -> List:
     return [(q[k], q[(k + 1) % 4]) for k in range(4)]
 
 
+def _draw_box_top(canvas: np.ndarray, box_quad_uv) -> None:
+    """先画箱顶，重合处让伺服边覆盖。诊断轮廓不参与误差自检。"""
+    for a, b in _quad_edges(box_quad_uv):
+        draw_segment(canvas, a, b, COLOR_BOX_TOP, 2)
+        cv2.circle(canvas, round_xy(a), 3, COLOR_BOX_TOP, -1)
+
+
 def _mid_of(seg) -> np.ndarray:
     """一条线段的**中点**（`(2,2)` -> `(2,)`）。"""
     return np.asarray(seg, np.float64).reshape(-1, 2).mean(axis=0)
@@ -600,9 +608,9 @@ def render_neighbor_overlay(color_bgr: np.ndarray, *,
     """**邻居路线**的叠加图 —— 与托盘路线分开一套画法（2026-10-17）。
 
     托盘那张图回答"**伺服算得对不对**"（参考边、垂足、内法向、探针自检）；
-    邻居这张回答"**我到位了没有、邻居认对了没有**"，所以只要四样：
+    邻居这张回答"**我到位了没有、邻居认对了没有**"，图层如下
 
-        灰实线    手里箱四角                      —— 现在在哪
+        粉色框    手里箱顶面                      —— 现在在哪
         绿线      手里箱的**底边 / 侧边**（参与计算的那两条）—— 就是这两条在动
         黄线      这两条边**按误差平移后**该在的位置          —— 该到哪
         红线段    绿线 → 黄线                     —— 还差多少
@@ -642,6 +650,9 @@ def render_neighbor_overlay(color_bgr: np.ndarray, *,
         quad = getattr(error, "held_quad_px", None)
         quad = (np.asarray(quad, np.float64).reshape(4, 2)
                 if quad is not None and not _is_blank(quad) else None)
+        if quad is not None:
+            _draw_box_top(canvas, quad)
+            pending_labels.append((tuple(quad[0]), "手里箱", COLOR_BOX_TOP))
         u_far = getattr(error, "u_far", None)
         u_side = getattr(error, "u_side", None)
         # ★ 底边黄线沿**参考边法向**平移（`u_bottom`），不是 `u_far`：
@@ -698,13 +709,7 @@ def render_neighbor_overlay(color_bgr: np.ndarray, *,
             draw_segment(canvas, seg[0], seg[1], COLOR_BOX_EDGE, 3)
             pending_labels.append((tuple(tgt[0]), "目标侧边(中心)", COLOR_REF_EDGE))
 
-        # 4) 手里箱四角（灰，最上层）
-        if quad is not None:
-            for k in range(4):
-                draw_segment(canvas, quad[k], quad[(k + 1) % 4], COLOR_BOX_AABB, 2)
-            pending_labels.append((tuple(quad[0]), "手里箱", COLOR_BOX_AABB))
-
-        # 5) 目标线出画时**在 HUD 上说明**（2026-10-17）。
+        # 4) 目标线出画时**在 HUD 上说明**（2026-10-17）。
         #    ⚠️ **不夹取、不缩放**：夹到边界会把"还差 29px"画成"还差 3px"，
         #    图与 HUD 的数打架 —— 那是比不画更坏的结果。几何确实在画面外时
         #    图上看不全是**事实**，只能靠这行字提醒"以 HUD 的数为准"。
@@ -776,12 +781,11 @@ def render_servo_overlay(color_bgr: np.ndarray, *, error=None,
          ⚠️ 它是**箱子四角的轴对齐包围盒**（`node_box_obs` 用 `min/max(corners)`
          填的 `BoxObservation.u1/v1/u2/v2`），不是某个网络的原始输出框 ——
          从前它来自 `/box/yolo_box` 那条话题，2026-10-15 删了。
+      1.5 有 `error` 和 `box_quad_uv` 时，在伺服线下画箱顶轮廓（粉）。
       2. 托盘参考边（黄）—— 来自 `error`，或没有 `error` 时由
          `T_cam_pallet` + `size_mm` + `ref_edges` 自己投
       3. 托盘台面矩形（青）—— 伺服自己从 `T_cam_pallet` + `size_mm` 投影
-      4. 箱子边（绿）—— 有 `error` 时是**伺服用的底边/右边**；没有 `error` 时
-         是 `box_quad_uv` 的**四条边**（没有"哪两条参与伺服"的语义，要看的是
-         整圈框歪不歪）
+      4. 有 `error` 时画伺服用的底边/右边（绿），没有时画箱顶四条边（粉）。
       5. 垂距线（红）+ 垂足（紫，空心圆）—— **只有 `error` 在才有**
       6. 内法向箭头（蓝）—— 同上；**攒到实线与垂距线之后画**，见 `_ARROW_SIDE_PX`
       7. **邻居框轮廓**（`neighbor_quads` 给了才画）—— 上邻居洋红、侧邻居橙，
@@ -937,8 +941,7 @@ def render_servo_overlay(color_bgr: np.ndarray, *, error=None,
     #
     # 外接框**就是四角框的包围盒** —— 它的每条边与四角框对应那条边本来就几乎
     # 重合（差的就是"梯形 vs 矩形"那几个像素）。画序是外接框先画（1px 灰）、
-    # 四角框后画（2px 绿），**绿的一定盖住灰的**；而探针取的是"外接框那条边"的
-    # 中点，那里采到的必然是绿。
+    # 四角框后画，可能盖住灰框，外接框边中点的探针就采不到灰色。
     #
     # `_merge_collinear` 挡不住这件事：它判的是"取整后端点是否相同"，梯形边略微
     # 倾斜就与水平的外接框边差几个像素，于是两条都画、灰的被盖死。
@@ -963,6 +966,9 @@ def render_servo_overlay(color_bgr: np.ndarray, *, error=None,
     if aabb_specs:
         pending_labels.append(((aabb_specs[0][1][0][0], aabb_specs[0][1][0][1]),
                                "箱子外接框", COLOR_BOX_AABB))
+
+    if error is not None:
+        _draw_box_top(canvas, box_quad_uv)
 
     # 2) 托盘参考边
     for key, seg, tag in ref_specs:
@@ -991,21 +997,22 @@ def render_servo_overlay(color_bgr: np.ndarray, *, error=None,
             pending_labels.append((tuple(quad[0]), "托盘台面", COLOR_PALLET_QUAD))
 
     # 4) 箱子四条边（`error` 在时是底/右两条，没有 `error` 时是四角框的四条）
+    box_color = COLOR_BOX_EDGE if error is not None else COLOR_BOX_TOP
     for key, seg, tag in box_specs:
         if key not in kept:
             continue
         box = np.asarray(seg, np.float64)
-        draw_segment(canvas, box[0], box[1], COLOR_BOX_EDGE, 3)
+        draw_segment(canvas, box[0], box[1], box_color, 3)
         mid = (box[0] + box[1]) / 2.0
         # 探针名带 `箱子` 前缀（既有用例按这个名字断言）；两条边那条路的
         # `tag` 就是 "底边"/"右边"，四角那条路是 "边0".."边3"。
-        probes.append((f"箱子 {tag}", tuple(mid), COLOR_BOX_EDGE))
-        snap_specs.append((len(probes) - 1, seg, COLOR_BOX_EDGE))
+        probes.append((f"箱子 {tag}", tuple(mid), box_color))
+        snap_specs.append((len(probes) - 1, seg, box_color))
     # 四角那条路**只标一次**（标在边0 上）：四条边各来一个"箱子边k"是噪声，
     # 而这一层要看的是"整圈框对不对"。
     if error is None and box_specs and box_specs[0][0] in kept:
         pending_labels.append((tuple(np.asarray(box_specs[0][1][0], np.float64)),
-                               "箱子四角", COLOR_BOX_EDGE))
+                               "箱顶", COLOR_BOX_TOP))
 
     # 5) 垂距线 + 垂足（先画），箭头**攒到最后画**（见下面 6)）。
     #    **`error` 在才有这一层** —— 垂距/垂足/内法向都是伺服算出来的量，

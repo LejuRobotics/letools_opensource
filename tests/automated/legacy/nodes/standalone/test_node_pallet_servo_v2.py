@@ -2643,12 +2643,13 @@ def test_a_stalled_detector_is_shouted_about(tmp_path, caplog):
 # --------------------------------------------------------------------------- #
 # 可视化：回调只存帧、update() 里画、发图前先自检
 # --------------------------------------------------------------------------- #
-def _fake_color_msg(width, height, step=None, fill=7, encoding='bgr8'):
+def _fake_color_msg(width, height, step=None, fill=7, encoding='bgr8', stamp=1.0):
     """一份 `sensor_msgs/Image` 的样子（`step` 给大就能造出行末填充）。"""
     step = width * 3 if step is None else step
     data = np.full((height, step), fill, np.uint8).tobytes()
+    header = SimpleNamespace(stamp=SimpleNamespace(to_sec=lambda: stamp))
     return SimpleNamespace(height=height, width=width, step=step, data=data,
-                           encoding=encoding)
+                           encoding=encoding, header=header)
 
 
 class _FakePublisher:
@@ -2698,7 +2699,7 @@ def _fake_ros_modules(monkeypatch):
 
 
 def test_the_color_callback_only_stores_the_frame(tmp_path, caplog):
-    """★ 回调**只存最新帧，绝不画图**（画图几十毫秒，会拖垮回调队列）。
+    """★ 回调只缓存底图，绝不画图（画图几十毫秒，会拖垮回调队列）。
 
     顺带钉住行末填充的处理（`step` ≥ `width*3`）与"装不下就丢掉这一帧"。
     """
@@ -2720,7 +2721,7 @@ def test_the_color_callback_only_stores_the_frame(tmp_path, caplog):
     node._overlay_pub = _FakePublisher()
     with node._overlay_lock:
         node._last_color = None
-    node._maybe_publish_overlay(SimpleNamespace(), 1)
+    node._maybe_publish_overlay(None, 1)
     assert node._overlay_pub.n == 0
     assert node._n_overlay_skip == 1, node._n_overlay_skip
 
@@ -2764,6 +2765,179 @@ def test_color_callback_normalizes_encoding_to_bgr(tmp_path, caplog):
     assert '不支持的彩色编码' in caplog.text, caplog.text
 
 
+@pytest.mark.parametrize("pallet_stamp", [1.0, 1.025])
+def test_overlay_keeps_the_paired_box_top_before_height_correction(tmp_path, monkeypatch, pallet_stamp):
+    """完成配对后，粉框贴箱顶，绿线仍位于高度修正后的伺服边。"""
+    from skills.perception.pallet_servo_v2.render import COLOR_BOX_EDGE, COLOR_BOX_TOP
+
+    _fake_ros_modules(monkeypatch)
+    node = make_node(tmp_path, pallet_frame="camera", box_plane_height_mm=250.0,
+                     image_size=[1280, 960], overlay_period_s=0.0)
+    node._overlay_pub = _FakePublisher()
+    matched = _fake_color_msg(1280, 960, stamp=1.0)
+    node._on_color(matched)
+    node._on_color(_fake_color_msg(1280, 960, fill=66, stamp=1.25))
+    writer = make_writer("latest_pallet_v2", "latest_pallet_v2_version",
+                         "latest_pallet_v2_stamp", "latest_box_obs_v2",
+                         "latest_box_obs_v2_version")
+    transform = physical_camera(dist_m=1.6)
+    top = project_pallet_points(transform, top_face_box())
+    # 单帧精修候选恰巧与最终框重合时，仍须看得见粉框和伺服线。
+    node._on_top_debug(SimpleNamespace(data=json.dumps(dict(
+        stamp=1.0, mode="partial", tracking="accepted",
+        raw_uv=(np.asarray(top) + [20, 0]).tolist(), refined_uv=top.tolist()))))
+    write_inputs(writer, matrix_to_pose6d(transform),
+                 BoxObservation(quad=top.tolist(), stamp=1.0))
+    writer.latest_pallet_v2_stamp = pallet_stamp
+
+    assert node.update() == Status.RUNNING
+    assert node._last_height_info["applied"]
+    assert node._overlay_pub.n == 1, node._last_overlay_warn
+    assert node._overlay_pub.msg.header.stamp is matched.header.stamp
+    assert node._diag_last["overlay_sync"]["debug_pallet_matched"] == (pallet_stamp == 1.0)
+    assert node._diag_last["overlay_sync"]["top_debug"]["tracking"] == "accepted"
+    np.testing.assert_allclose(node._diag_last["overlay_sync"]["box_quad_uv"], top)
+    canvas = np.frombuffer(node._overlay_pub.msg.data, np.uint8).reshape(960, 1280, 3)
+    assert canvas[0, 0].tolist() == [7, 7, 7]
+    for mid in (top + np.roll(top, -1, axis=0)) / 2:
+        u, v = np.rint(mid).astype(int)
+        assert tuple(canvas[v, u]) == COLOR_BOX_TOP
+    err = node.global_blackboard.latest_servo_error_v2
+    for edge in (err.box_bottom_px, err.box_right_px):
+        # 边中点是红色垂距线的起点，在四分之一处检查绿线。
+        u, v = np.rint(0.75 * edge[0] + 0.25 * edge[1]).astype(int)
+        assert tuple(canvas[v, u]) == COLOR_BOX_EDGE
+
+
+@pytest.mark.parametrize("mode,tracking", [("partial", "pending"), ("recovered", "accepted")])
+def test_overlay_top_debug_requires_exact_stamp_and_captures_before_render(tmp_path, monkeypatch, mode, tracking):
+    """调试消息可缺、可迟到。灰色原框与橙色候选只能跟随该帧，不能污染缓存底图。"""
+    import skills.atomic.perception.pallet_servo_v2.render as render
+
+    _fake_ros_modules(monkeypatch)
+    node = make_node(tmp_path, overlay_period_s=0)
+    node._overlay_pub = _FakePublisher()
+    node._on_color(_fake_color_msg(128, 128, stamp=1.0))
+    raw = [[110, 110], [10, 110], [10, 60], [110, 60]]
+    refined = [[110, 110], [10, 110], [25, 66], [95, 66]]
+    info = dict(raw_uv=raw, refined_uv=refined, mode=mode, tracking=tracking)
+    for invalid in ("{", "[]", json.dumps(dict(info, stamp=1.0, raw_uv=[[0, 0]]))):
+        node._on_top_debug(SimpleNamespace(data=invalid))
+    node._on_top_debug(SimpleNamespace(data=json.dumps(dict(info, stamp=1.001))))
+    queued, labels = [], []
+    draw = node._render_overlay
+    monkeypatch.setattr(node, "_render_overlay", lambda *args: queued.append(args))
+
+    def capture(color, **kwargs):
+        labels.extend(kwargs["hud_lines"])
+        return color, []
+
+    monkeypatch.setattr(render, "render_servo_overlay", capture)
+    box = a_box(stamp=1.0)
+    node._maybe_publish_overlay(None, 1, box=box)
+    assert node._diag_last["overlay_sync"]["top_debug"] is None
+    node._on_top_debug(SimpleNamespace(data=json.dumps(dict(info, stamp=1.0))))
+    node._maybe_publish_overlay(None, 1, box=box)
+    assert node._diag_last["overlay_sync"]["top_debug"]["mode"] == mode
+    for i in range(20):
+        node._on_top_debug(SimpleNamespace(data=json.dumps(dict(info, stamp=2.0 + i))))
+    assert len(node._top_debug_cache) == 16
+    draw(*queued[0])
+    assert "top=" not in " ".join(labels)
+    draw(*queued[1])
+    assert labels[-1] == f"top={mode} {tracking}"
+    canvas = np.frombuffer(node._overlay_pub.msg.data, np.uint8).reshape(128, 128, 3)
+    assert tuple(canvas[60, 10]) == (190, 190, 190)
+    assert tuple(canvas[66, 60]) == (0, 140, 255)
+    assert np.all(node._last_color == 7)
+
+
+def test_overlay_top_debug_fallback_and_neighbor_isolation(tmp_path, monkeypatch):
+    _fake_ros_modules(monkeypatch)
+    node = make_node(tmp_path, overlay_period_s=0)
+    node._overlay_pub = _FakePublisher()
+    node._on_color(_fake_color_msg(640, 480, stamp=1.0))
+    info = dict(stamp=1.0, mode="fallback", tracking="fallback", reason="left_unsupported",
+                raw_uv=[[110, 110], [10, 110], [10, 60], [110, 60]], refined_uv=None)
+    node._on_top_debug(SimpleNamespace(data=json.dumps(info)))
+    node._maybe_publish_overlay(None, 1, box=a_box(stamp=1.0))
+    assert node._diag_last["overlay_sync"]["top_debug"] == info
+    node._maybe_publish_overlay(None, 1, box=a_box(stamp=1.0),
+                                plan=SimpleNamespace(mode="neighbor", ref_edges=None))
+    assert node._diag_last["overlay_sync"]["top_debug"] is None
+    assert node._overlay_pub.n == 2, node._last_overlay_warn
+
+
+def test_overlay_snapshots_nearest_rgb_before_async_draw(tmp_path, monkeypatch):
+    """图像回调刷新缓存及渲染排队均不应改变已经选中的底图。"""
+    import skills.atomic.perception.pallet_servo_v2.render as render
+
+    _fake_ros_modules(monkeypatch)
+    node = make_node(tmp_path, pallet_frame="camera", overlay_period_s=0)
+    node._overlay_pub = _FakePublisher()
+    writer = make_writer("latest_pallet_v2_stamp", "latest_pallet_v2_keypoints_uv")
+    writer.latest_pallet_v2_stamp = 12.2
+    writer.latest_pallet_v2_keypoints_uv = [[1, 1]]
+    seen, queue = {}, []
+    original = node._render_overlay
+    monkeypatch.setattr(node, "_render_overlay", lambda *args: queue.append(args))
+
+    def capture(color, **kwargs):
+        seen.update(kwargs)
+        return color, []
+
+    monkeypatch.setattr(render, "render_servo_overlay", capture)
+    matched = _fake_color_msg(8, 8, fill=11, stamp=12.004)
+    node._on_color(matched)
+    node._on_color(_fake_color_msg(8, 8, fill=22, stamp=12.2))
+    node._maybe_publish_overlay(None, 1, box=a_box(stamp=12.0))
+    for i in range(20):
+        node._on_color(_fake_color_msg(8, 8, fill=33, stamp=13 + i))
+    original(*queue.pop())
+    assert node._overlay_pub.msg.data == matched.data
+    assert node._overlay_pub.msg.header.stamp is matched.header.stamp
+    assert "dt+4ms" in seen["hud_lines"][0]
+    assert seen["keypoints_uv"] is None
+    node._maybe_publish_overlay(None, 1, box=a_box(stamp=12.0))
+    assert not queue and node._diag_counts["overlay_sync_miss"] == 1
+
+
+@pytest.mark.parametrize("stamp", [0.0, float("nan"), 1.010])
+def test_overlay_unmatched_rgb_skips_image_only(tmp_path, monkeypatch, stamp):
+    _fake_ros_modules(monkeypatch)
+    node = make_node(tmp_path, pallet_frame="camera")
+    node._overlay_pub = _FakePublisher()
+    node._on_color(_fake_color_msg(8, 8, stamp=stamp))
+    writer = make_writer("latest_pallet_v2", "latest_pallet_v2_version",
+                         "latest_pallet_v2_stamp", "latest_box_obs_v2",
+                         "latest_box_obs_v2_version")
+    write_inputs(writer, matrix_to_pose6d(straight_down_camera()), a_box(stamp=1.0))
+    writer.latest_pallet_v2_stamp = 1.0
+    assert node.update() == Status.RUNNING
+    assert node.global_blackboard.latest_servo_error_v2 is not None
+    assert node._overlay_pub.n == 0
+    assert node._diag_last["overlay_sync"]["matched"] is False
+    assert node._diag_counts["overlay_sync_miss"] == 1
+
+
+def test_overlay_missing_detection_timestamp_never_uses_live_rgb(tmp_path, monkeypatch):
+    _fake_ros_modules(monkeypatch)
+    node = make_node(tmp_path, pallet_frame="camera", overlay_period_s=0.0)
+    node._overlay_pub = _FakePublisher()
+    node._on_color(_fake_color_msg(32, 32))
+    writer = make_writer("latest_pallet_v2_stamp")
+    writer.latest_pallet_v2_stamp = 1.0
+    pose = matrix_to_pose6d(straight_down_camera())
+    node._maybe_publish_overlay(None, 1, pose=pose, box=a_box(stamp=0.0))
+    node._maybe_publish_overlay(SimpleNamespace(stamp=1.0), 1, pose=pose)
+    writer.latest_pallet_v2_stamp = float("nan")
+    node._maybe_publish_overlay(None, 1, pose=pose)
+    assert node._diag_counts["overlay_sync_miss"] == 3
+    assert node._overlay_pub.n == 0
+    node._activate_slot(-1)
+    assert node._overlay_pub.n == 1
+
+
 def test_the_overlay_publishes_a_well_formed_image(tmp_path, monkeypatch, caplog):
     """★ 叠加图那条路走得通：**真 render + 真数值自检 + 消息包装**（Step 11-14）。
 
@@ -2789,9 +2963,8 @@ def test_the_overlay_publishes_a_well_formed_image(tmp_path, monkeypatch, caplog
             (size[0], size[1], 0.0), (0.0, size[1], 0.0)], K), np.float64)
     # 台面四角顺序是 [左下,右下,右上,左上]，箱子契约顺序是 [右下,左下,左上,右上]
     box_quad = [quad[1], quad[0], quad[3], quad[2]]
-    err = servo_error(T, size, ("y=0", "x=W"),
-                      BoxObservation(quad=[list(p) for p in box_quad]), K,
-                      image_size=(canvas_w, canvas_h))
+    box = BoxObservation(quad=[list(p) for p in box_quad], stamp=1.0)
+    err = servo_error(T, size, ("y=0", "x=W"), box, K, image_size=(canvas_w, canvas_h))
     assert isinstance(err, ServoError), err
     assert abs(err.e_bottom_px) < 1e-6 and abs(err.e_right_px) < 1e-6, err
 
@@ -2805,7 +2978,7 @@ def test_the_overlay_publishes_a_well_formed_image(tmp_path, monkeypatch, caplog
     node._on_color(_fake_color_msg(canvas_w, canvas_h))
 
     with caplog.at_level(logging.WARNING):
-        node._maybe_publish_overlay(err, 1)
+        node._maybe_publish_overlay(err, 1, box=box)
     assert pub.n == 1, f"没发图：{node._last_overlay_warn}"
     msg = pub.msg
     assert (msg.height, msg.width) == (canvas_h, canvas_w), (msg.height, msg.width)
@@ -2815,7 +2988,7 @@ def test_the_overlay_publishes_a_well_formed_image(tmp_path, monkeypatch, caplog
     assert "没通过数值自检" not in caplog.text, caplog.text
 
     # 降频：紧接着再来一次不发第二张（伺服 10Hz、图 5Hz 就够看）
-    node._maybe_publish_overlay(err, 1)
+    node._maybe_publish_overlay(err, 1, box=box)
     assert pub.n == 1, "没按 overlay_period_s 降频"
     print(f"    叠加图发得出去：{msg.width}x{msg.height} {msg.encoding} "
           f"{len(msg.data)} 字节")
@@ -2928,6 +3101,7 @@ def test_the_overlay_draws_when_only_one_detector_has_a_result(
     monkeypatch.setattr(render, "render_servo_overlay", _capture)
 
     # ---- ① 只有托盘：位姿有、箱子没有 ----
+    node._on_color(_fake_color_msg(canvas_w, canvas_h, stamp=1.2))
     setattr(writer, "latest_pallet_v2", matrix_to_pose6d(T))
     setattr(writer, "latest_pallet_v2_version", 1)
     setattr(writer, "latest_pallet_v2_stamp", 1.0)
@@ -2935,6 +3109,7 @@ def test_the_overlay_draws_when_only_one_detector_has_a_result(
     setattr(writer, "latest_box_obs_v2_version", 0)
     assert node.update() == Status.RUNNING
     assert pub.n == 1, f"只有托盘时没出图：{node._last_overlay_warn}"
+    assert pub.msg.header.stamp.to_sec() == 1.0
     assert any("托盘台面" in n for n in seen["probes"]), seen["probes"]
     assert not any(n.startswith("箱子") for n in seen["probes"]), seen["probes"]
     # ★ 极简 HUD：没有 error 时**只有一行** `slot=N 无伺服差: reason`。
@@ -2944,6 +3119,7 @@ def test_the_overlay_draws_when_only_one_detector_has_a_result(
         seen["hud"]
 
     # ---- ② 只有纸箱：箱子有、托盘没有 ----
+    node._on_color(_fake_color_msg(canvas_w, canvas_h, stamp=2.0))
     setattr(writer, "latest_pallet_v2", None)
     setattr(writer, "latest_pallet_v2_version", 2)
     setattr(writer, "latest_box_obs_v2",
@@ -3077,7 +3253,7 @@ def test_the_overlay_self_check_warning_is_deduped_by_probe_not_by_pixels(
 
     with caplog.at_level(logging.WARNING):
         for _ in range(5):
-            node._maybe_publish_overlay(err, 1)
+            node._maybe_publish_overlay(err, 1, box=a_box(stamp=1.0))
     n = caplog.text.count("没通过数值自检")
     assert n == 1, (
         f"坐标每帧漂就让去重失效了：5 次发图喊了 {n} 条（键里带着逐帧在变的"
@@ -3089,7 +3265,7 @@ def test_the_overlay_self_check_warning_is_deduped_by_probe_not_by_pixels(
     # 换了**另一条**探针坏 → 是新事实，要重新喊（键不能粗到把不同的探针并掉）
     problems = iter(["箱子 底边: (7, 8) 附近没有目标颜色 (0, 255, 0)"])
     with caplog.at_level(logging.WARNING):
-        node._maybe_publish_overlay(err, 1)
+        node._maybe_publish_overlay(err, 1, box=a_box(stamp=1.0))
     assert caplog.text.count("没通过数值自检") == 2, caplog.text
 
 
@@ -3123,9 +3299,9 @@ def test_a_second_broken_probe_is_shouted_about_while_the_first_stays_broken(
                           warn=[])
 
     with caplog.at_level(logging.WARNING):
-        node._maybe_publish_overlay(err, 1)                 # A
+        node._maybe_publish_overlay(err, 1, box=a_box(stamp=1.0))                 # A
         assert caplog.text.count("没通过数值自检") == 1, caplog.text
-        node._maybe_publish_overlay(err, 1)                 # A 仍坏 + 新增 B
+        node._maybe_publish_overlay(err, 1, box=a_box(stamp=1.0))                 # A 仍坏 + 新增 B
     assert caplog.text.count("没通过数值自检") == 2, (
         f"原来那条仍坏时新增了一条探针，日志里却看不到 —— 键粗到把'多坏一条'"
         f"并掉了：{caplog.text}")
@@ -3163,7 +3339,7 @@ def test_the_overlay_self_check_warning_is_reminded_periodically(
     with caplog.at_level(logging.WARNING):
         for tick in range(1, 62):                # 60 个 tick = 两个提醒周期
             node._ticks = tick
-            node._maybe_publish_overlay(err, 1)
+            node._maybe_publish_overlay(err, 1, box=a_box(stamp=1.0))
     assert caplog.text.count("报同一个问题") == 2, (
         f"周期提醒没响（或响的次数不对）：{caplog.text.count('报同一个问题')} 条 —— "
         f"长期不过的自检会彻底安静")
@@ -3187,7 +3363,7 @@ def test_the_overlay_counters_are_visible_in_the_log_when_nothing_goes_out(
     with caplog.at_level(logging.INFO):
         for tick in range(1, 62):
             node._ticks = tick
-            node._maybe_publish_overlay(SimpleNamespace(), 1)     # 没有底图
+            node._maybe_publish_overlay(None, 1)     # 没有底图
     assert node._n_overlay_skip == 61, node._n_overlay_skip
     assert caplog.text.count("因无底图跳过") >= 2, (
         f"计数器没进日志 —— 发不出图时现场一片安静：{caplog.text}")
@@ -3635,6 +3811,7 @@ def test_the_overlay_labels_the_ref_edges_of_the_slot_in_this_frame(
     #   标签必须跟**快照**走 —— 用 `self._active_slot` 时这一条会红。
     assert node._activate_slot(2)[0] is True
     _feed(2.0, 2)
+    node._on_color(_fake_color_msg(canvas_w, canvas_h, stamp=2.0))
     publish_error = node._publish_error
 
     def _late_slot_switch(*args, **kwargs):
@@ -3654,6 +3831,7 @@ def test_the_overlay_labels_the_ref_edges_of_the_slot_in_this_frame(
     # 下一帧（快照也已经是 1 组）标签跟着回第 1 组
     monkeypatch.setattr(node, "_publish_error", publish_error)
     _feed(3.0, 3)
+    node._on_color(_fake_color_msg(canvas_w, canvas_h, stamp=3.0))
     assert node.update() == Status.RUNNING, node.feedback_message
     assert seen.get("labels") == ["y=0", "x=W"], (
         f"图上参考边的标签用的不是这一帧那一组：{seen} —— 指错边比不标更糟")

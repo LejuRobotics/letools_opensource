@@ -42,6 +42,7 @@ from .dsearch import D_from_frame
 from .preprocess import DEFAULT_CONF, DEFAULT_IMGSZ, DEFAULT_NMS_IOU, _to_input_tensor
 from .frame_geometry import _basis, order_quad, usable_edges
 from .geom import _corners_mm, _project_px
+from .stability import FULL_CONFIRM_FRAMES, PAIR_MARGIN, PoseHistory
 
 DEFAULT_POSE_MODEL_PATH = (Path(__file__).resolve().parent
                            / 'models' / 'pallet_pose.onnx')
@@ -333,7 +334,8 @@ def _edge_reliability(ln, i, kp_xy, kp_conf, w, h):
     }
 
 
-def _select_edge_pair(lines, kp_xy, kp_conf, w, h):
+def _select_edge_pair(lines, kp_xy, kp_conf, w, h, *, previous=None,
+                      hold_full=False, usable=None):
     """三边/两边可见时，按可靠性选**一对相邻边**作为位置量测。
 
     只接受 (0,1),(1,2),(2,3),(3,0)；两条对边会沿边线方向留下一个自由度
@@ -366,7 +368,7 @@ def _select_edge_pair(lines, kp_xy, kp_conf, w, h):
         return out
 
     eligible = [i for i in visible
-                if scores[i] is not None
+                if (usable is None or i in usable) and scores[i] is not None
                 and scores[i]['score'] >= EDGE_SCORE_MIN]
     cand = []
     for i, j in ((0, 1), (1, 2), (2, 3), (3, 0)):
@@ -375,6 +377,16 @@ def _select_edge_pair(lines, kp_xy, kp_conf, w, h):
     if cand:
         pair_score, i, j = max(cand, key=lambda t: t[0])
         if pair_score >= EDGE_PAIR_SCORE_MIN:
+            # 历史只用于选择本帧约束。原边缺失、低分或总分不足时立即放开。
+            for score, a, b in cand:
+                if (a, b) == previous and score >= EDGE_PAIR_SCORE_MIN:
+                    gap = round(pair_score - score, 4)
+                    if hold_full or ((i, j) != previous and gap <= PAIR_MARGIN):
+                        out['best_pair'] = [i, j]
+                        out['score_gap'] = gap
+                        out['held'] = 'full_confirm' if hold_full else 'pair_hysteresis'
+                        pair_score, i, j = score, a, b
+                    break
             out.update({
                 'pair': [int(i), int(j)],
                 'pair_score': round(pair_score, 4),
@@ -406,6 +418,8 @@ def _edge_select_reason(sel, applied=True):
         return 'selection_skipped_no_D'
     if sel.get('pair') is None:
         return sel.get('reason') or 'no_reliable_edge_pair'
+    if sel.get('held'):
+        return sel['held']
     dropped = sel.get('dropped') or []
     if dropped:
         parts = {s['edge']: s for s in sel.get('scores') or [] if s}
@@ -854,12 +868,13 @@ def detect_pallet_frame_pose(color: np.ndarray, depth: np.ndarray, k, *,
 
     可见边不足 4 条（partial）时：有 D（record 或本帧 `d_anchor`）才按
     `_select_edge_pair` 的可靠性分数**只保留一对相邻边**；第三条只做
-    `three_edge_diag` 一致性告警，不作为硬约束。真正的拒绝码只有：
+    `three_edge_diag` 一致性告警，不作为硬约束。选边与时序检查可能返回：
 
       * `opposite_pair_only`：最可靠的两条是对边（单独约束会偏几百 mm）；
       * `no_reliable_edge_pair`：没有达到分数下限的相邻边对；
       * `edge_pair_without_D`：只有 <=2 条可见边且没有已知 D（两条边无法
-        同时定 D 和位姿）。
+        同时定 D 和位姿）；
+      * `pose_motion_conflict`：解算位姿投影大跳且与共同关键点运动冲突。
 
     `edge_plane_check` 里的夹角/三边一致性只写诊断，**不拒绝**：call 0 已经
     提前记录了 base_link 下的法向和托盘 D，现场台面可能被箱子遮挡，不能再用
@@ -871,6 +886,7 @@ def detect_pallet_frame_pose(color: np.ndarray, depth: np.ndarray, k, *,
       * `kpt_conf`（默认 0.0，关键点置信度预过滤）；
       * `kconf`（默认 0.5，参与边拟合的最低关键点 conf）；
       * `line_res_px`（默认 12，边拟合逐次剔点的最大垂距）；
+      * `pose_history`：调用方提供的上一有效帧，仅固定 D 码放时使用；
       * `d_lock`（默认 `'depth'`，见模块头）；
       * `free_d`（默认 False）：**完全不用深度图定高度**，D 只由四条边 /
         关键点几何 + 已知尺寸自由解。call 0 观测托盘时用 —— 记录只要 base
@@ -946,11 +962,26 @@ def detect_pallet_frame_pose(color: np.ndarray, depth: np.ndarray, k, *,
             continue
 
     # ---- 四条边 + quad -------------------------------------------------------
-    lines = PD.fit_edges(det.kp_xy, det.kp_conf,
+    free_d = bool(opts.get('free_d', False))
+    record_fixed_d = None
+    if not free_d and opts.get('fixed_d_mm') is not None:
+        try:
+            fixed_d = float(opts['fixed_d_mm'])
+            if np.isfinite(fixed_d) and fixed_d > 0.0:
+                record_fixed_d = fixed_d
+        except (TypeError, ValueError):
+            pass
+    history: PoseHistory | None = (opts.get('pose_history')
+                                   if record_fixed_d is not None else None)
+    hint, fit_conf, excluded = det.kp_xy, det.kp_conf, []
+    if history is not None:
+        hint, fit_conf, excluded = history.filter_points(
+            det.kp_xy, det.kp_conf, kconf, w, h)
+    lines = PD.fit_edges(det.kp_xy, fit_conf,
                          kconf=kconf, line_res_px=line_res_px)
     quad = PD.intersect_edges(lines, size=(h, w))
     if quad is None:
-        quad = _quad_with_corner_fallback(lines, det.kp_xy)
+        quad = _quad_with_corner_fallback(lines, hint)
     if quad is None:
         return None, {'source': 'pose', 'reject': 'no_quad',
                       'n_candidates': len(dets), 'model': model_src,
@@ -979,23 +1010,14 @@ def detect_pallet_frame_pose(color: np.ndarray, depth: np.ndarray, k, *,
     # 否则用全量 stride=1 重算。601 帧实测 stride=2 只在 6 帧（`14-22-38`，
     # 峰占比 0.25~0.29）上翻到另一个峰（ΔD 约 256~262mm）；0.35 的闸门把这些帧
     # 挡回全量，其余帧的 |ΔD| 中位 0.0068mm / p90 0.022mm。
-    free_d = bool(opts.get('free_d', False))
     d_anchor, d_peak, d_src = None, None, 'fallback'
-    record_fixed_d = None
     depth_for_solve = depth
     if free_d:
         d_src = 'free_geom'
         depth_for_solve = None       # solve_frame 只在锁 D 时用 depth
     else:
-        fixed_d = opts.get('fixed_d_mm')
-        if fixed_d is not None:
-            try:
-                fixed_d = float(fixed_d)
-            except (TypeError, ValueError):
-                fixed_d = None
-            if fixed_d is not None and np.isfinite(fixed_d) and fixed_d > 0.0:
-                d_anchor, d_src = fixed_d, 'record'
-                record_fixed_d = fixed_d
+        if record_fixed_d is not None:
+            d_anchor, d_src = record_fixed_d, 'record'
         if d_anchor is None and depth is not None:
             _n = np.asarray(normal, float)
             n0 = _n / np.linalg.norm(_n)
@@ -1044,15 +1066,27 @@ def detect_pallet_frame_pose(color: np.ndarray, depth: np.ndarray, k, *,
     # 边作为位置量测。对边（不共享角）会沿边线方向留一个自由度（实测
     # right+left 偏 510mm、bottom+top 偏 2126mm），不能只靠它们。
     #
-    # 四条边完整时保持原行为（全部 use_pos），不做这套选择。
+    # 从局部恢复到四边时，连续确认期间仍用本帧合格的旧边对求解。
     visible_lines = [i for i in range(4) if lines_solve[i] is not None]
     d_gate = record_fixed_d if record_fixed_d is not None else d_anchor
     selected_pair = None
-    if len(visible_lines) <= 3:
-        sel = _select_edge_pair(lines, det.kp_xy, det.kp_conf, w, h)
+    previous = history.pair if history is not None else None
+    if excluded:
+        diag['excluded_kp'] = excluded
+    # 四条线能拟合，仍可能只有部分边在画内。此时按可用边重新竞争，
+    # 不累计四边确认帧数，也不能无限锁定旧边对。
+    all_lines = len(visible_lines) == 4
+    partial_view = all_lines and previous is not None and len(use_pos) < 4
+    if all_lines and previous and len(use_pos) == 4:
+        diag['full_count'] = history.full_count + 1
+    hold_full = 0 < diag.get('full_count', 0) < FULL_CONFIRM_FRAMES
+    sel = _select_edge_pair(lines, det.kp_xy, det.kp_conf, w, h,
+                            previous=previous, hold_full=hold_full,
+                            usable=use_pos if partial_view else None)
+    scores = sel['scores']
+    if not all_lines or partial_view or sel.get('held') == 'full_confirm':
         diag['edge_reliability'] = sel
         diag['visible_edges'] = sel['visible']
-        scores = sel['scores']
         dropped = list(sel['dropped'])
         if d_gate is not None:
             if sel['pair'] is None:
@@ -1089,9 +1123,6 @@ def detect_pallet_frame_pose(color: np.ndarray, depth: np.ndarray, k, *,
                 return None, _stage_diag(diag)
     else:
         diag['visible_edges'] = visible_lines
-        scores = [None if lines_solve[i] is None else
-                  _edge_reliability(lines[i], i, det.kp_xy, det.kp_conf, w, h)
-                  for i in range(4)]
         _put_edge_selection_diag(diag, det.kp_xy, det.kp_conf, scores,
                                  None, [], 'full_four_edges')
 
@@ -1184,7 +1215,7 @@ def detect_pallet_frame_pose(color: np.ndarray, depth: np.ndarray, k, *,
             frame, lines_solve, selected_pair, k, float(d_lock_use))
         if cand is not None:
             try:
-                kp0 = np.asarray(det.kp_xy, float).reshape(-1, 2)[0]
+                kp0 = np.asarray(hint, float).reshape(-1, 2)[0]
                 o = np.asarray(frame['origin'], float)
                 oc = np.asarray(cand['origin'], float)
                 d_old = float(np.linalg.norm(
@@ -1205,10 +1236,16 @@ def detect_pallet_frame_pose(color: np.ndarray, depth: np.ndarray, k, *,
     # 像点选正确的那一支，属于选解，不是拒绝。
     if partial:
         frame, _flip, _d0, _d_alt = _align_frame_origin_to_kp0(
-            frame, det.kp_xy, k)
+            frame, hint, k)
         diag['origin_kp_flip'] = bool(_flip)
         diag['origin_kp_dist_px'] = None if _d0 is None else round(_d0, 2)
         diag['origin_kp_alt_dist_px'] = None if _d_alt is None else round(_d_alt, 2)
+
+    if history is not None:
+        conflict = history.motion_conflict(frame, k, det.kp_xy, fit_conf, kconf, w, h)
+        if conflict:
+            diag.update(reject='pose_motion_conflict', **conflict)
+            return None, _stage_diag(diag)
 
     # 尺寸用本帧实际锚定的 D：固定 D（call 0 记录）就直接用，避免再走一次
     # `D_from_frame` 的几何反解；没有锚定值才从 frame 反解。

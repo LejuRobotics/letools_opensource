@@ -49,6 +49,7 @@
   | `pose_engine_path` | `''` | POSE 的 `.engine`；空 = 包内 `models/pallet_pose_fp32.engine` |
   | `pose_conf` | `0.25` | POSE 置信度阈值 |
   | `pose_kconf` | `0.5` | POSE 参与边拟合的最低关键点置信度 |
+  | `pose_stability` | 跟随 `gated` | 使用记录的 D 码放时，抑制局部跳点和选边抖动 |
   | `pose_pick` | `bottom_center` | POSE 多候选怎么挑：`bottom_center` / `conf` / `area` |
   | `sync_slop_s` | `0.05` | 两路时间戳允许的最大差 |
   | `depth_scale_mm` | `1.0` | 深度单位换算到 mm 的系数 |
@@ -184,6 +185,7 @@ from skills.atomic.perception.pallet_detect_v2.detect_pose import (  # noqa: E40
     _resolve_pose_session,
     detect_pallet_frame_pose,
 )
+from skills.atomic.perception.pallet_detect_v2.stability import PoseHistory  # noqa: E402
 from skills.atomic.perception.pallet_detect_v2.payload import (  # noqa: E402
     CHAIN,
     DEFAULT_TARGET_MM,
@@ -528,6 +530,9 @@ class PalletDetectionNode:
         self._record = None
         self._frame_record = None      # 本帧快照（normal/D 必须同源）
         self._ignore_record = False    # 观测模式：忽略记录，走 TF+深度
+        # 回调只更换标识。历史由检测线程写入，在途旧帧不能污染新一段。
+        self._pose_epoch = object()
+        self._pose_history = None
         self._apply_pallet_record()
         # ★ 伺服节点 call 0 实测出的尺寸通过 latched 话题发来；同一个运行里
         #   覆盖 target_mm，让参考边和检测器用同一个尺寸（2026-11-03）。
@@ -652,6 +657,7 @@ class PalletDetectionNode:
         # 服务才付这笔钱。
         # 默认 **false** = 一直算，旧的独立 roslaunch 跑法行为不变。
         self.gated = bool(rospy.get_param('~gated', False))
+        self.pose_stability = self._as_bool(rospy.get_param('~pose_stability', self.gated))
         self.detect_mode_topic = str(rospy.get_param(
             '~detect_mode_topic', '/pallet_servo_v2/detect_mode')).strip()
         self._gated_active = not self.gated
@@ -762,7 +768,8 @@ class PalletDetectionNode:
         self._worker = threading.Thread(target=self._worker_main, daemon=True)
         self._worker.start()
         rospy.loginfo(f'[pallet_detection_v2] 订阅 {self.info_topic} + {self.image_color} '
-                      f'+ {self.image_depth}  ->  发布 {self.out_topic}')
+                      f'+ {self.image_depth}  ->  发布 {self.out_topic} '
+                      f'pose_stability={self.pose_stability}')
         # 日志落在哪个文件必须打出来：现场"日志里没东西"第一件要排除的，
         # 就是**根本没写进你翻的那个文件**（回退路径 / 别的目录 / 别的 tag）。
         try:
@@ -798,6 +805,7 @@ class PalletDetectionNode:
         if new == tuple(self.target_mm):
             return
         self.target_mm = new
+        self._pose_epoch = object()
         self._ros['rospy'].loginfo(
             '[pallet_detection_v2] target_mm 改用伺服 call 0 实测尺寸：%s',
             list(new))
@@ -810,6 +818,7 @@ class PalletDetectionNode:
             return
         # 行为树重启后 epoch 会从 1 重新计数，常驻检测器每次收到通知都要重读。
         self._apply_pallet_record()
+        self._pose_epoch = object()
         # 记录有无只决定 D/法向从哪里来；不再有逐帧 D 校验。
         # 这里必须跟着 `_apply_pallet_record()` 的整条替换一起刷新。
         self._ros['rospy'].loginfo(
@@ -830,6 +839,7 @@ class PalletDetectionNode:
         if rot == self._normal_rot_deg:
             return
         self._normal_rot_deg = rot
+        self._pose_epoch = object()
         # 缓存的是"记录法向 → 相机系"的结果，旋转量变了必须作废。
         for rec in (self._record, self._frame_record):
             if isinstance(rec, dict):
@@ -1406,6 +1416,30 @@ class PalletDetectionNode:
                 opts['free_d'] = False
         return opts
 
+    def _detect_pose(self, color, depth, normal, stamp, epoch):
+        """只在有标定的码放阶段使用同一段、同一相机尺寸的连续成功帧。"""
+        previous = self._pose_history
+        self._pose_history = None
+        opts = self._pose_detect_opts(stamp)
+        stamp_s = self._last_frame_stamp
+        track = (self.pose_stability and self._detect_mode == 2
+                 and not opts.get('free_d') and 'fixed_d_mm' in opts and epoch is self._pose_epoch
+                 and stamp_s is not None and math.isfinite(stamp_s) and stamp_s > 0)
+        if track and previous is not None:
+            source, shape, history = previous
+            if source is epoch and shape == color.shape:
+                if history.continuous(stamp_s):
+                    opts['pose_history'] = history
+                elif stamp_s <= history.stamp_s:
+                    track = False  # 重复、乱序帧不能成为下一次比较的基准。
+        found, diag = detect_pallet_frame_pose(
+            color, depth, self.k, normal=normal, target_mm=self.target_mm,
+            long_side_parallel=self.long_side_parallel, opts=opts)
+        if track and found is not None and epoch is self._pose_epoch:
+            self._pose_history = (epoch, color.shape, PoseHistory.from_result(
+                stamp_s, found, diag, self.k))
+        return found, diag
+
     def _pose_summary_key(self, diag, status, normal_source):
         """逐帧摘要的**去重键**：只留在排查时真正会变的粗粒度状态。
 
@@ -1586,8 +1620,9 @@ class PalletDetectionNode:
             return
         active = mode in (2, 3)
         ignore_record = (mode == 3)
-        if (active != self._gated_active or ignore_record != self._ignore_record
-                or mode != self._detect_mode):
+        changed = (active != self._gated_active or ignore_record != self._ignore_record
+                   or mode != self._detect_mode)
+        if changed:
             self._ros['rospy'].loginfo(
                 '[pallet_detection_v2] 检测门控：%s（mode=%d，忽略记录=%s）',
                 '开 —— 开始出数' if active else '关 —— 待命，不出数',
@@ -1595,17 +1630,20 @@ class PalletDetectionNode:
         self._detect_mode = mode
         self._gated_active = active
         self._ignore_record = ignore_record
+        if changed:
+            self._pose_epoch = object()
 
     def _on_synced(self, color_msg, depth_msg):
         if self.k is None:                   # 还没拿到内参
             return
+        item = (color_msg, depth_msg, self._pose_epoch)
         try:
-            self.q.put_nowait((color_msg, depth_msg))
+            self.q.put_nowait(item)
         except Exception:                    # queue.Full
             self._n_dropped += 1
             try:                             # 丢最旧的、放最新的：保证输出尽量新鲜
                 self.q.get_nowait()
-                self.q.put_nowait((color_msg, depth_msg))
+                self.q.put_nowait(item)
             except Exception:                # noqa: BLE001
                 pass
 
@@ -1672,9 +1710,11 @@ class PalletDetectionNode:
         rospy = self._ros['rospy']
         while not rospy.is_shutdown():
             try:
-                color_msg, depth_msg = self.q.get(timeout=0.2)
+                color_msg, depth_msg, pose_epoch = self.q.get(timeout=0.2)
             except _queue.Empty:
                 continue
+            if self.pose_stability and pose_epoch is not self._pose_epoch:
+                continue  # 排队期间门控或标定已改变。
             self._n_processed += 1
             try:
                 self._last_frame_stamp = float(color_msg.header.stamp.to_sec())
@@ -1697,16 +1737,18 @@ class PalletDetectionNode:
                 color = _arr_to_bgr(color_msg)
                 depth = _arr_to_depth_mm(depth_msg, self.depth_scale)
             except Exception as exc:         # noqa: BLE001
+                self._pose_history = None
                 rospy.logwarn_throttle(5.0, f'[pallet_detection_v2] 输入转换失败：{exc}')
                 continue
 
             # ★ 本帧记录快照：normal 与 D 必须来自同一份记录。
-            #   记录被 call 0 整体替换时，这一帧继续用旧快照，下一帧换新的。
+            #   启用时序检查时，如果推理期间记录被替换，丢弃本帧。
             self._frame_record = self._record
             # 切段消息可能在求法向和求 D 之间到达，两者必须使用同一旋转。
             self._frame_normal_rot_deg = self._normal_rot_deg
             normal, src_or_why = self._normal_for_frame(color_msg, depth)
             if normal is None:
+                self._pose_history = None
                 # **法向缺失 = 不发布**。绝不回退到单位阵/竖直向下 ——
                 # 那样它不会崩、不会报错，只是换个 score 继续"如实拒绝"，
                 # 而"没有法向先验时检测会静默地算下去"是已知的坑（见 docstring）。
@@ -1723,11 +1765,8 @@ class PalletDetectionNode:
             self._last_normal_tilt_deg = self._normal_tilt_deg(normal)
 
             try:
-                found, diag = detect_pallet_frame_pose(
-                    color, depth, self.k, normal=normal,
-                    target_mm=self.target_mm,
-                    long_side_parallel=self.long_side_parallel,
-                    opts=self._pose_detect_opts(color_msg.header.stamp))
+                found, diag = self._detect_pose(
+                    color, depth, normal, color_msg.header.stamp, pose_epoch)
             except Exception as exc:         # noqa: BLE001
                 rospy.logwarn_throttle(5.0, f'[pallet_detection_v2] 检测异常：{exc}')
                 continue
@@ -1742,6 +1781,8 @@ class PalletDetectionNode:
                               f'待命，call /pallet_servo_v2/slot 之后才开始出数')
                 self._heartbeat(rospy, ms)
                 continue
+            if self.pose_stability and pose_epoch is not self._pose_epoch:
+                continue  # 推理期间切换了门控、标定或视角，丢弃旧帧。
             if not self._normal_checked:
                 self._normal_checked = True
                 extra = f'  {self._normal_fit_log}' if self._normal_fit_log else ''

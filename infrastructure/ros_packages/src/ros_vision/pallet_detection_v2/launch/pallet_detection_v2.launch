@@ -76,6 +76,8 @@
          ⚠️ 依赖 `std_msgs/Int32` 话题 `/pallet_servo_v2/detect_mode`（伺服节点发，
          latched）。检测器先起也没关系 —— 拿到当前值之前按"关"处理。 -->
     <arg name="gated"         default="false"/>
+    <!-- 有标定的伺服阶段默认随门控启用。pose_stability:=false 可回退逐帧检测。 -->
+    <arg name="pose_stability" default="$(arg gated)"/>
 
     <!-- D 闸门已移除（2026-11-10）：位姿只用 call 0 记录的 D；
          没有记录时由 POSE 关键点几何自由解，不再用当前帧深度锚 D。 -->
@@ -118,6 +120,7 @@
         <param name="pallet_normal_rot_topic" value="/pallet_servo_v2/pallet_normal_rot_deg"/>
         <param name="heartbeat_s"        value="$(arg heartbeat_s)"/>
         <param name="gated"              value="$(arg gated)"/>
+        <param name="pose_stability"     value="$(arg pose_stability)" type="bool"/>
 
         <!-- 本项目矩阵都太小，OpenBLAS 多线程是纯开销，实测差 1.6x -->
         <env name="OMP_NUM_THREADS" value="1"/>

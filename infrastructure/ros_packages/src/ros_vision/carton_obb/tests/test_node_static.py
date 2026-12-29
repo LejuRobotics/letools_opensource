@@ -167,7 +167,7 @@ def test_repo_root_is_found_by_feature_not_by_depth():
 
 
 def test_only_one_output_topic():
-    """★ **只发一条话题**（`/box/detection`）。
+    """★ 只发一条控制用检测话题，V2 可独立开启精修诊断。
 
     从前还发一路 `/box/yolo_box`（`PolygonStamped`，给叠加图画灰框），2026-10-15 删了。
     它发的是四角的**轴对齐包围盒**，而黑板上的 `BoxObservation.u1/v1/v2/v2` 本来就是
@@ -177,8 +177,14 @@ def test_only_one_output_topic():
     src = _src()
     code = '\n'.join(_code_lines())
     check('不再有 box_out 参数', 'box_out' not in code, '又出现了 box_out')
-    check('不再建第二个 Publisher（只发一条话题）',
-          code.count('rospy.Publisher(') == 1,
+    # 原 OBB 和单帧拟合结果无法从滑窗均值恢复。额外话题必须受精修和诊断双开关约束。
+    check('仅允许一个检测发布器和一个可选的顶面诊断发布器',
+          code.count('rospy.Publisher(') == 2
+          and code.count('rospy.Publisher(self.out_topic, BoxDetection') == 1
+          and "if self.refine_top:\n            self._init_top_diagnostics()" in code
+          and "if _as_bool(rospy.get_param('~top_debug', False)):" in code
+          and "self.out_topic.rstrip('/') + '/top_debug'" in code
+          and 'self._top_debug_pub = rospy.Publisher(topic, String,' in code,
           f'Publisher 有 {code.count("rospy.Publisher(")} 个')
     # ⚠️ 用 **AST** 判 import，不用文本匹配：本文件的 docstring 与节点里都写着
     # "从前发 /box/yolo_box（PolygonStamped）"这类说明，文本匹配会把
@@ -241,7 +247,7 @@ def main() -> int:
     test_heartbeat_exists_and_covers_every_path()
     print('== 拒绝原因进日志 ==')
     test_reject_reason_reaches_the_log()
-    print('== 只发一条话题（/box/yolo_box 已删） ==')
+    print('== 单路检测输出及可选精修诊断（/box/yolo_box 已删） ==')
     test_only_one_output_topic()
     print('== 统一日志接线（顺序 + 回退） ==')
     test_unified_logging_wired_after_init_node()

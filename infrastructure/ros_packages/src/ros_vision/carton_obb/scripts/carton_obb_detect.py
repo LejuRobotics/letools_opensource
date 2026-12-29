@@ -8,18 +8,20 @@
                               纯函数、零状态、**不 import ROS / ultralytics** ← 算法核心
     carton_obb_detect.py      本文件：只做搬运（订阅 / 推理 / 出队 / 填消息 / 发布）
 
-⚠️ **时间窗在搬运层，不在算法层**：OBB 已经是端到端输出，没有「有状态的算法」
-    可分层。但窗本身有用 —— 它把输出从 30Hz 降到 10Hz，并压掉单帧抖动。
-    语义：`window` 个**处理槽**、每 `process_every` 帧处理一次、各帧四角**逐点平均**。
+    skills/perception/carton_detect/held_stability.py
+                              可选的手持箱关联和跳变检查，先检查再进入四角滑窗。
+    skills/perception/carton_detect/top_refinement.py
+                              V2 手持箱用配准深度拟合顶面和透视四边，失败保留原框。
+    时间窗保留最近 `window` 个处理槽，每 `process_every` 帧处理一次。
 
 订阅（两路都要时间戳接近，用 `ApproximateTimeSynchronizer` 对齐）：
   * `~image_color`  sensor_msgs/Image          彩色图（默认 `/camera/color/image_raw`）
-  * `~image_depth`  sensor_msgs/Image          对齐后的深度图，16UC1 单位 mm；用于选箱打分与深度下沿修正（默认关，需显式开启）
-  * `~camera_info`  sensor_msgs/CameraInfo     内参。OBB 推理本身**不需要**内参，
-    但下游 / 叠加图要用于反投影，且换相机时要能对上，所以照订。
+  * `~image_depth`  sensor_msgs/Image          配准深度图，16UC1 单位 mm；用于选箱、下沿修正和可选的顶面精修
+  * `~camera_info`  sensor_msgs/CameraInfo     彩色相机内参，供顶面反投影使用。
 
 发布：
   * `/box/detection`   box_detection_msgs/BoxDetection   ← 伺服那条链吃这个
+  * `<detection_out>/top_debug`  std_msgs/String  可选，仅供 V2 同戳叠图和诊断
 
 ⚠️ **从前还发一路 `/box/yolo_box`（`PolygonStamped`），2026-10-15 删了。**
 它只被 `node_pallet_servo` 的 `box_uv_in` 拿去除叠加图上画个灰框，不参与任何计算；
@@ -32,7 +34,7 @@
   | 名字 | 默认 | 说明 |
   |---|---|---|
   | `image_color` | `/camera/color/image_raw` | 彩色话题 |
-  | `image_depth` | `/camera/depth/image_raw` | 深度话题，**用于选箱打分与可选的深度下沿修正** |
+  | `image_depth` | `/camera/depth/image_raw` | 已配准到彩色的深度话题 |
   | `camera_info` | `/camera/color/camera_info` | 内参话题 |
   | `detection_out` | `/box/detection` | 四角输出 |
   | `model_path` | `<算法包>/models/carton_obb.onnx` | ONNX 权重（留空 = 用默认值） |
@@ -64,8 +66,14 @@
   | `infer_service` | `/carton_obb/infer` | 公共服务名（`box_detection_msgs/InferCartonObb`） |
   | `infer_probe_s` | `2.0` | 启动时等服务的秒数 |
   | `shared_fail_limit` | `3` | 共享服务连续失败几次后切回本地 ONNX（不自动切回） |
-  | `select_mode` | `score` | `held` = 直接取 `class_id==held_class` 的框（取置信度最高），码垛侧用；`score` = 原来的下方中心+面积+深度打分 |
+  | `select_mode` | `score` | `held` 仅在手持类内打分，`score` 对全量候选打分 |
   | `held_class` | `0` | `select_mode=held` 时要选的类别（两类模型 0=held，1=neighbor） |
+  | `held_stability` | `false` | 仅 held 模式。按采集时间关联，漏检或拒绝时发 valid=false |
+  | `depth_refine_top` | `false` | 仅启用 held_stability 时生效。使用同光学系、相差不超过 20ms 的深度，托盘档可辅以推理同帧的彩色图 |
+  | `top_size_mm` | `[]` | 固定箱型可传 [长, 宽] 毫米，优先于托盘档动态尺寸。留空时按阶段接收 `<detection_out>/top_size_mm` |
+  | `top_debug` | `false` | 启用顶面精修时，额外发布原框、精修候选及质量信息 |
+  | `top_failure_limit` | `0` | 每进程最多保存多少个失败 RGB-D 样本，0 关闭 |
+  | `top_failure_interval_s` | `1.0` | 失败采样的最短间隔（秒） |
 
 **选箱判据**（2026-10-13 改，见 `obb_decoder.candidate_score`）：
 **到画面下方中心的距离**（权重 0.5）+ 面积（0.2）+ 中心深度（0.3）。
@@ -83,12 +91,13 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import queue
 import sys
 import threading
 import time
-from collections import OrderedDict, deque
+from collections import Counter, OrderedDict, deque
 from pathlib import Path
 
 import numpy as np
@@ -153,9 +162,12 @@ from skills.atomic.perception.carton_detect import (        # noqa: E402
     DEFAULT_SCORE_W_AREA, DEFAULT_SCORE_W_DCENTER, DEFAULT_SCORE_W_DEPTH,
     DEFAULT_Z_FAR_MM, DEFAULT_Z_NEAR_MM,
     angle_deg_from_corners, decode_obb, dets_from_rotated_rects,
-    nms_rotated, pick_best, score_candidates, select_held,
+    nms_rotated, score_candidates,
     refine_bottom_by_depth, sample_depth_mm, to_input_tensor,
 )
+from skills.perception.carton_detect.held_stability import HeldBoxTracker, plausible_refinement
+from skills.perception.carton_detect.top_capture import TopFailureCapture
+from skills.perception.carton_detect.top_refinement import refine_top_by_depth
 
 
 # ⚠️ 默认权重路径**由算法包给出**（`carton_detect.DEFAULT_MODEL_PATH` →
@@ -286,6 +298,10 @@ class CornerWindow:
     def n_slots(self) -> int:
         return len(self._slots)
 
+    def reset(self) -> None:
+        self._slots.clear()
+        self._n_seen = 0
+
     def push(self, corners_uv, confidence=None):
         """喂一帧的四角。**非处理槽返回 None**。返回 payload 或 None。"""
         self._n_seen += 1
@@ -321,11 +337,7 @@ class CartonObbNode:
         self.publish_empty = _as_bool(rospy.get_param('~publish_empty', False))
         self.max_rate = float(rospy.get_param('~max_rate_hz', 0.0))
 
-        # 选箱模式（2 类模型）：
-        #   held  = 直接取 class_id == ~held_class 的框，取置信度最高的一个；
-        #           码垛侧用这个，不再走下面的三项打分。
-        #   score = 原来的「下方中心距离 + 面积 + 深度」打分；代码保留，单类
-        #           模型或需要回退时用。
+        # held 先过滤类别再打分，score 对所有候选打分。只有 V2 码垛启用时序关联。
         self.select_mode = str(
             rospy.get_param('~select_mode', 'score')).strip().lower()
         if self.select_mode not in ('held', 'score'):
@@ -333,6 +345,20 @@ class CartonObbNode:
                           '按 score 处理', self.select_mode)
             self.select_mode = 'score'
         self.held_class = int(rospy.get_param('~held_class', 0))
+        track = self.select_mode == 'held' and _as_bool(rospy.get_param('~held_stability', False))
+        self._tracker = HeldBoxTracker() if track else None
+        self._held_counts = Counter()
+        self.refine_top = track and _as_bool(rospy.get_param('~depth_refine_top', False))
+        self.top_size_mm = rospy.get_param('~top_size_mm', []) or None
+        self._top_last = {}
+        self._top_colors = deque(maxlen=12)
+        self._pending_size = None
+        self._stage_size = None
+        self._size_floor = 0.
+        self._window_top = False
+        self._gate_lock = threading.Lock()
+        self._generation = 0
+        self._gate_stamp = 0.0
 
         # 选箱参数（见 obb_decoder.candidate_score）
         self.d_near = float(rospy.get_param('~d_near_px', DEFAULT_D_NEAR_PX))
@@ -396,7 +422,7 @@ class CartonObbNode:
         self._n_dup_frames = 0
         self._select_backend()
 
-        # 深度单独订阅（不同步进时间窗 —— 它只参与打分）。按 stamp 留一小段历史：
+        # 深度单独订阅，参与打分与下沿修正。按 stamp 留一小段历史：
         # 用公共服务时推理帧是**服务端**那一帧，可能比本节点队列里的晚几十毫秒，
         # 精确配对靠这张表（见 `_depth_for`）。本地后端两路同组同步，stamp 恒等。
         self._depth = None
@@ -406,6 +432,7 @@ class CartonObbNode:
         self._depth_exact_hits = 0
         self._depth_fallbacks = 0
         rospy.Subscriber(self.image_depth, Image, self._on_depth, queue_size=1)
+        self.k = None
         # ⚠️ **必须接住返回值**：`_on_camera_info` 里要靠它 `unregister()` 把订阅摘掉。
         # 从前这里是裸调用、且 `_on_camera_info` 里那句 `self.__dict__['_info_sub']`
         # 取的是**从来没赋过的键**，必抛 KeyError 又被 `except: pass` 吞掉 ——
@@ -415,6 +442,10 @@ class CartonObbNode:
                                           self._on_camera_info, queue_size=1)
 
         self.pub = rospy.Publisher(self.out_topic, BoxDetection, queue_size=5)
+        self._top_debug_pub = None
+        self._top_capture = None
+        if self.refine_top:
+            self._init_top_diagnostics()
 
         # **队列长度 1**：宁可丢旧帧也不要排队 —— 排队的后果是输出的是几百毫秒前
         # 那一帧的结果，伺服拿去会晚。
@@ -424,9 +455,6 @@ class CartonObbNode:
         self._n_pub = 0
         self._last_warn = 0.0
         self._last_pub = 0.0
-        # 心跳用（见 `_heartbeat`）。`self.k` 在收到第一帧 camera_info 之后才有，
-        # 它是"内参只打一次"那个守卫的判据。
-        self.k = None
         self._n_processed = 0
         self._last_good_ms = None
         self._last_reject = None
@@ -450,12 +478,21 @@ class CartonObbNode:
         self._detect_mode = 0 if self.gated else 2
         if self.gated:
             from std_msgs.msg import Int32
+            if self.refine_top and self.top_size_mm is None:
+                from geometry_msgs.msg import Vector3Stamped
+                self._size_sub = rospy.Subscriber(
+                    self.out_topic.rstrip('/') + '/top_size_mm', Vector3Stamped,
+                    self._on_top_size, queue_size=1)
             self._mode_sub = rospy.Subscriber(
                 self.detect_mode_topic, Int32, self._on_detect_mode,
                 queue_size=1)
 
+        color_input = Subscriber(self.image_color, Image)
+        if self.refine_top and self._mode == 'shared':
+            # 推理源图可能尚未在本地配到深度，直接复用同步器的彩色订阅。
+            color_input.registerCallback(self._on_top_color)
         self.sync = ApproximateTimeSynchronizer(
-            [Subscriber(self.image_color, Image), Subscriber(self.image_depth, Image)],
+            [color_input, Subscriber(self.image_depth, Image)],
             queue_size=5, slop=self.sync_slop)
         self.sync.registerCallback(self._on_synced)
 
@@ -470,8 +507,8 @@ class CartonObbNode:
             pass                                     # 回退路径下没有它，不是错误
         rospy.loginfo('[carton_obb] 订阅 %s + %s -> 发布 %s',
                       self.image_color, self.image_depth, self.out_topic)
-        rospy.loginfo('[carton_obb] 选箱：离画面下方中心越近分越高（w=%g，刻度 %g~%gpx）'
-                      '+ 面积(w=%g) + 深度(w=%g)', self.w_dcenter, self.d_near,
+        rospy.loginfo('[carton_obb] 选箱=%s held_stability=%s 下方中心（w=%g，刻度 %g~%gpx）'
+                      '+ 面积(w=%g) + 深度(w=%g)', self.select_mode, track, self.w_dcenter, self.d_near,
                       self.d_far, self.w_area, self.w_depth)
         # 一行打全**会改变输出节奏**的几个量：时间窗与降频决定"10Hz 是怎么来的"，
         # imgsz/conf/nms_iou/nms_iomin 决定"为什么这个框没被选上"。现场对
@@ -488,6 +525,34 @@ class CartonObbNode:
                           'jump=%gmm min_shrink=%gpx',
                           self.refine_step, self.refine_band,
                           self.refine_jump, self.refine_min_shrink)
+        if self.refine_top:
+            rospy.loginfo('[carton_obb] 手持箱顶面精修已启用 top_size_mm=%s '
+                          'partial=pallet top_debug=%s failure_capture=%s rgb=pallet_exact '
+                          'recovery=plane_size',
+                          self.top_size_mm, self._top_debug_pub is not None,
+                          self._top_capture is not None)
+
+    def _init_top_diagnostics(self) -> None:
+        """可选的诊断不改变 BoxDetection，也不依赖诊断订阅方的处理速度。"""
+        if _as_bool(rospy.get_param('~top_debug', False)):
+            try:
+                from std_msgs.msg import String
+                topic = self.out_topic.rstrip('/') + '/top_debug'
+                self._top_debug_pub = rospy.Publisher(topic, String, queue_size=2)
+            except Exception as exc:
+                rospy.logwarn('[carton_obb] 顶面诊断话题不可用 %s', exc)
+        try:
+            limit = int(rospy.get_param('~top_failure_limit', 0))
+            if limit <= 0:
+                return
+            interval = float(rospy.get_param('~top_failure_interval_s', 1.))
+            folder = _REPO_ROOT / 'log' / 'carton_top_failures' / time.strftime('%Y%m%d_%H%M%S')
+            self._top_capture = TopFailureCapture(folder, _arr_to_bgr, limit=limit,
+                                                   interval_s=interval)
+            rospy.on_shutdown(self._top_capture.close)
+            rospy.loginfo('[carton_obb] 顶面失败采样 %s 上限 %d 间隔 %gs', folder, limit, interval)
+        except Exception as exc:
+            rospy.logwarn('[carton_obb] 无法开启顶面失败采样 %s', exc)
 
     # ------------------------------------------------------------ 推理后端
     def _select_backend(self) -> None:
@@ -546,7 +611,7 @@ class CartonObbNode:
                       ort.__version__, self._sess.get_providers()[0], self.model_path)
 
     def _infer_shared(self):
-        """调公共服务 → `(dets, ms, stamp, (h, w))`。失败抛异常，由调用方处置。
+        """调公共服务 → `(dets, ms, source_header, (h, w))`。失败抛异常，由调用方处置。
 
         ⚠️ `nms_iou=1.0` 是**故意的**：让服务端不要 NMS。服务端只有 IoU 一条
         判据，而本地 `nms_rotated` 还有 IoMin（管小框套大框），且栅格化口径不同。
@@ -564,27 +629,28 @@ class CartonObbNode:
             resp.center_x, resp.center_y, resp.width, resp.height,
             resp.angle_deg, resp.scores, classes=resp.classes,
             orig_shape=(h, w), conf_thr=self.conf)
-        return dets, ms, resp.source_header.stamp, (h, w)
+        return dets, ms, resp.source_header, (h, w)
 
     # ------------------------------------------------------------ 深度配对
     def _depth_for(self, stamp):
-        """取与**实际推理帧**同 stamp 的深度图；没有同一帧就退回最新一帧。
-
-        ⚠️ 用公共服务时，推理帧是**服务端缓存的最新帧**，不是本节点队列里那一帧
-        —— 两路都可能差几十毫秒。深度只用于**选箱打分**（不参与四角），所以这里
-        只在同一 stamp 存在时精确配对，否则退回最新一帧并留一个诊断计数。
-        本地推理时两路本来就来自同一个同步组，stamp 恒等，行为与从前一致。
-        """
+        """返回 (深度图, 光学系, 采集时间)。手持箱仅用本阶段且在同步容差内的帧。"""
+        ts = float(stamp.to_sec()) if hasattr(stamp, 'to_sec') else stamp
         with self._depth_lock:
-            exact = self._depth_by_stamp.get(float(stamp.to_sec())
-                                             if hasattr(stamp, 'to_sec') else stamp)
+            exact = self._depth_by_stamp.get(ts)
             latest = self._depth
+            if self._tracker is not None and exact is None:
+                nearest = min((t for t in self._depth_by_stamp if t >= self._gate_stamp),
+                              key=lambda t: abs(t - ts), default=None)
+                if nearest is None or abs(nearest - ts) > self.sync_slop:
+                    self._held_counts['no_sync_depth'] += 1
+                    return None, '', 0.
+                latest = self._depth_by_stamp[nearest]
         if exact is not None:
             self._depth_exact_hits += 1
             return exact
-        if self._depth is not None:
+        if latest is not None:
             self._depth_fallbacks += 1
-        return latest
+        return latest if latest is not None else (None, '', 0.)
 
     def _shared_failed(self) -> None:
         """共享服务失败：连续 `~shared_fail_limit` 次就切回本地 ONNX。
@@ -605,7 +671,9 @@ class CartonObbNode:
                          '（本节点不再恢复共享模式，要恢复请重启）',
                          self.infer_service, self._shared_fail)
         self._service = None
-        self._mode = 'local'                       # 不再尝试服务（返回 early 的判据）
+        with self._gate_lock:
+            self._mode = 'local'                   # 不再尝试服务（返回 early 的判据）
+            self._top_colors.clear()
         try:
             self._load_local()
         except Exception as exc:                   # noqa: BLE001
@@ -618,7 +686,7 @@ class CartonObbNode:
 
     # ------------------------------------------------------------------ 输入
     def _on_camera_info(self, msg):
-        """内参：OBB 推理**不需要**，但换相机时希望启动日志里能对上。**只记一次。**
+        """记录顶面反投影所需的彩色相机内参。只记一次。
 
         ⚠️ 守卫不能省。没有 `if self.k is not None: return` 的话，这行会**以相机
         频率反复打印**（内参不变，等于纯噪声），把日志里真正要看的拒绝原因、
@@ -627,9 +695,13 @@ class CartonObbNode:
         if self.k is not None:                     # 已经记过，不再打印
             return
         K = list(msg.K)
+        self._camera_shape = (msg.height, msg.width)
+        self._camera_frame = msg.header.frame_id
+        self._distortion = list(msg.D)
+        self._distortion_model = msg.distortion_model
         self.k = K
-        rospy.loginfo('[carton_obb] 内参 fx=%.2f fy=%.2f cx=%.2f cy=%.2f '
-                      '（OBB 推理不用它，仅留痕）', K[0], K[4], K[2], K[5])
+        rospy.loginfo('[carton_obb] 内参 fx=%.2f fy=%.2f cx=%.2f cy=%.2f frame=%s',
+                      K[0], K[4], K[2], K[5], self._camera_frame)
         try:
             self._info_sub.unregister()            # 内参不变，收一帧就够
         except Exception:                          # noqa: BLE001
@@ -643,11 +715,55 @@ class CartonObbNode:
             return
         stamp = msg.header.stamp.to_sec()
         with self._depth_lock:
-            self._depth = d
+            self._depth = (d, msg.header.frame_id, stamp)
             if stamp > 0.0:
-                self._depth_by_stamp[stamp] = d
+                self._depth_by_stamp[stamp] = self._depth
                 while len(self._depth_by_stamp) > self._depth_hist:
                     self._depth_by_stamp.popitem(last=False)
+
+    def _on_top_color(self, msg: Image) -> None:
+        """只留托盘档的消息引用，解码放到工作线程。"""
+        with self._gate_lock:
+            if self._mode == 'shared' and self._detect_mode == 2 and msg.header.stamp:
+                self._top_colors.append(msg)
+
+    def _top_bgr_for(self, header: Header, shape: tuple) -> np.ndarray | None:
+        """按共享服务的源帧精确匹配 ROS 时间戳，不借用相邻帧。"""
+        with self._gate_lock:
+            color = next((msg for msg in reversed(self._top_colors)
+                          if msg.header.stamp == header.stamp
+                          and msg.header.frame_id == header.frame_id
+                          and (msg.height, msg.width) == shape), None)
+        if color is None:
+            return None
+        try:
+            return _arr_to_bgr(color)
+        except Exception as exc:
+            rospy.logwarn_throttle(5., '[carton_obb] 顶面彩色图解码失败，仅用深度：%s', exc)
+            return None
+
+    def _on_top_size(self, msg) -> None:
+        """尺寸与门控分属两路，容许到达顺序相反。只接收本次开门附近的尺寸。"""
+        stamp = msg.header.stamp.to_sec()
+        size = (float(msg.vector.x), float(msg.vector.y))
+        clear = size == (0., 0.)
+        if not np.isfinite(stamp) or not (clear or all(np.isfinite(v) and v > 0 for v in size)):
+            return
+        with self._gate_lock:
+            if stamp <= self._size_floor or abs(rospy.Time.now().to_sec() - stamp) > 1.:
+                return
+            self._size_floor = stamp
+            if clear:
+                self._stage_size = self._pending_size = None
+            elif self._detect_mode == 0:
+                self._pending_size = (stamp, size)
+            elif self._detect_mode == 2:
+                # 关闭和重开若在 ROS 队列中合并，不能跨箱混用上一阶段的滑窗。
+                if self._stage_size is not None or stamp > self._gate_stamp + 1.:
+                    self._generation += 1
+                    self._gate_stamp = stamp
+                    self._top_colors.clear()
+                self._stage_size = size
 
     def _on_detect_mode(self, msg):
         """伺服节点广播的检测门控（2026-10-18）。
@@ -660,16 +776,30 @@ class CartonObbNode:
         except (TypeError, ValueError):
             return
         active = mode >= 1
-        if active != self._gated_active or mode != self._detect_mode:
-            rospy.loginfo('[carton_obb] 检测门控：%s（mode=%d）',
-                          '开 —— 开始出数' if active else '关 —— 待命，不出数',
-                          mode)
-        self._detect_mode = mode
-        self._gated_active = active
+        with self._gate_lock:
+            if mode == self._detect_mode:
+                return  # 同档每秒重发的心跳不应打断跟踪
+            self._detect_mode = mode
+            self._top_colors.clear()
+            self._gated_active = active
+            if self._tracker is not None:
+                self._gate_stamp = rospy.Time.now().to_sec()
+                self._generation += 1
+                self._stage_size = None
+                if mode != 2:
+                    self._size_floor = max(self._size_floor, self._gate_stamp)
+                elif self._pending_size and abs(self._gate_stamp - self._pending_size[0]) <= 1.:
+                    self._stage_size = self._pending_size[1]
+                self._pending_size = None
+        rospy.loginfo('[carton_obb] 检测门控：%s（mode=%d）',
+                      '开 —— 开始出数' if active else '关 —— 待命，不出数', mode)
 
     def _on_synced(self, color_msg, depth_msg):
+        if self._top_capture is not None and self._gated_active:
+            header = color_msg.header
+            self._top_capture.remember_color(header.stamp.to_sec(), header.frame_id, color_msg)
         try:
-            item = (color_msg, depth_msg)
+            item = (color_msg, depth_msg, self._generation)
             self.q.put_nowait(item)
         except queue.Full:
             self._n_dropped += 1
@@ -683,7 +813,7 @@ class CartonObbNode:
     def _run(self):
         while not rospy.is_shutdown():
             try:
-                color_msg, _depth_msg = self.q.get(timeout=0.2)
+                color_msg, _depth_msg, generation = self.q.get(timeout=0.2)
             except queue.Empty:
                 # ⚠️ 「相机停了 / 上游一个包都没来」走的就是这条路。**这里也要打
                 # 心跳** —— 否则"什么都没收到"在日志上是一片空白，与"工作线程死了"
@@ -707,21 +837,21 @@ class CartonObbNode:
             t0 = time.perf_counter()
             self._n_processed += 1
             src_header = color_msg.header
+            img = None
             try:
                 if self._mode == 'shared':
                     # 服务端用的是**它自己**缓存的最新帧，不是我们这一帧 ——
                     # 所以发布时必须用响应里的 `source_header`（与真实推理帧一致），
                     # 深度也按它的 stamp 去历史里找。
-                    dets, infer_ms, src_stamp, (h, w) = self._infer_shared()
+                    dets, infer_ms, src_header, (h, w) = self._infer_shared()
                     # 服务端帧率可能低于本节点的处理节奏：同一帧不重复进时间窗
                     # （重复帧会把平均值往同一帧上加权，等于缩小窗口）。
-                    stamp_s = float(src_stamp.to_sec())
-                    if stamp_s > 0.0 and stamp_s == self._last_src_stamp:
+                    stamp_s = float(src_header.stamp.to_sec())
+                    if self._tracker is None and stamp_s > 0.0 and stamp_s == self._last_src_stamp:
                         self._n_dup_frames += 1
                         self._heartbeat()
                         continue
                     self._last_src_stamp = stamp_s
-                    src_header = Header(stamp=src_stamp, frame_id=color_msg.header.frame_id)
                     self._shared_fail = 0
                 else:
                     self._load_local()      # 上一步加载失败过的话在这里再试一次
@@ -736,7 +866,14 @@ class CartonObbNode:
                 rospy.logwarn_throttle(5.0, '[carton_obb] 推理失败（%s）：%s',
                                        self._mode, exc)
                 self._last_reject = f'infer_failed:{exc}'
+                backend = self._mode
                 self._shared_failed()
+                if self._tracker is not None:
+                    # 服务失败时没有可信的源时间戳，不能拿触发帧冒充空检测。
+                    self.win.reset()
+                    self._tracker.clear_pending()
+                    if self._mode != backend:
+                        self._tracker = HeldBoxTracker()
                 self._heartbeat()
                 continue
             if warm:
@@ -748,11 +885,30 @@ class CartonObbNode:
                 self._heartbeat()
                 continue
 
+            # 入队、推理、发包之间均可能切档。只有工作线程写跟踪历史和滑窗。
+            if self._tracker is not None:
+                stamp_s = src_header.stamp.to_sec()
+                if generation != self._generation or stamp_s < self._gate_stamp:
+                    self._held_counts['old_gate'] += 1
+                    self._heartbeat()
+                    continue
+                state = self._tracker.begin(stamp_s, (h, w), generation)
+                if state == 'skip':
+                    self._n_dup_frames += 1
+                    self._heartbeat()
+                    continue
+                if state == 'reset':
+                    self.win.reset()
+                    self._held_counts['reset'] += 1
+
             # 两类模型：held 与 neighbor 必须分别保留，不能被对方压掉。
             dets = nms_rotated(dets, self.nms_iou, (h, w), iomin_thr=self.nms_iomin,
                                class_aware=True)
 
-            depth = self._depth_for(src_header.stamp)
+            depth, depth_frame, depth_stamp = self._depth_for(src_header.stamp)
+            if self._tracker is not None and depth is not None and depth.shape != (h, w):
+                self._held_counts['depth_shape'] += 1
+                depth = None
             best = None
             best_score = None
             best_parts = None
@@ -770,6 +926,11 @@ class CartonObbNode:
                                         d_near=self.d_near, d_far=self.d_far,
                                         z_near=self.z_near, z_far=self.z_far)
                 best, best_score, best_parts = max(cand, key=lambda t: t[1])
+                if self._tracker is not None:
+                    selected = self._tracker.select(cand)
+                    if selected is not None and selected is not best:
+                        self._held_counts['associated'] += 1
+                    best, best_parts = selected, None
 
             if best is None:
                 self._n_empty += 1
@@ -777,7 +938,11 @@ class CartonObbNode:
                 # `n_after_nms=0` 是网络一个框都没出（模型/输入的问题），
                 # `>0` 则是出了框但没有 held 类 / 被选箱或深度过滤掉了，
                 # 两条完全不同的排查路线，而这个数本来就在手上。
-                if self.select_mode == 'held':
+                if self._tracker is not None:
+                    self._tracker.clear_pending()
+                    self._reject_held(src_header, generation,
+                                      'held_degenerate' if pool else 'no_held_class')
+                elif self.select_mode == 'held':
                     self._last_reject = (
                         f'no_held_class,n_after_nms={len(dets)}')
                     rospy.loginfo_throttle(
@@ -789,7 +954,7 @@ class CartonObbNode:
                     rospy.loginfo_throttle(
                         5.0, '[carton_obb] 本帧没检到箱子（累计 %d 帧，'
                              'NMS 后候选 %d 个）', self._n_empty, len(dets))
-                if self.publish_empty:
+                if self._tracker is None and self.publish_empty:
                     self._publish_empty(src_header)
                 self._heartbeat()
                 continue
@@ -798,12 +963,20 @@ class CartonObbNode:
             # 现场问题：手持箱相对相机静止，但模型下边会跳到下方背景上。
             # 用框内箱体与下方背景的深度跳变把下边收回去；找不到跳变就不动。
             # 必须在时间窗 push 之前改，窗口才会用修正后的四角。
+            model_quad = best['corners_uv']
             if self.refine_bottom:
                 nc, rinfo = refine_bottom_by_depth(
                     depth, best['corners_uv'], step=self.refine_step,
                     band_px=self.refine_band, jump_mm=self.refine_jump,
                     min_shrink_px=self.refine_min_shrink,
                     z_near=self.z_near, z_far=self.z_far)
+                if (nc is not None and self._tracker is not None
+                        and not plausible_refinement(model_quad, nc)):
+                    self._held_counts['depth_guard'] += 1
+                    rospy.loginfo_throttle(
+                        2.0, '[carton_obb] 放弃异常深度修正 stamp=%.6f 下沿 %.1f -> %.1fpx',
+                        stamp_s, float(model_quad[:2, 1].mean()), float(nc[:2, 1].mean()))
+                    nc = None  # 放弃异常修正，原始模型框仍须通过帧间检查
                 if nc is not None:
                     best['corners_uv'] = nc
                     best['box_uv'] = [float(nc[:, 0].min()), float(nc[:, 1].min()),
@@ -814,18 +987,59 @@ class CartonObbNode:
                         rinfo['h_before'], rinfo['h_after'],
                         rinfo['y_new'], rinfo['reason'])
 
+            use_top = False
+            inspect_top = self.refine_top and self._detect_mode in (1, 2)
+            if self._tracker is not None:
+                baseline = best['corners_uv']
+                top = None
+                if inspect_top:
+                    top = self._refine_held_top(baseline, depth, depth_frame, depth_stamp,
+                                                src_header, bgr=img)
+                use_top, reason = self._tracker.check_with_top(
+                    model_quad, baseline, top, guard_switch=inspect_top and self._detect_mode == 2)
+                # 两种来源的右边中点可能相差十余像素。断开滑窗并通知伺服清除连续
+                # 收敛计数。若已因拒绝帧清窗，则直接从本帧新来源重新开始。
+                if (not reason and inspect_top and self._detect_mode == 2
+                        and self.win.n_slots and self._window_top != use_top):
+                    reason = 'held_source_changed'
+                if inspect_top and generation == self._generation:
+                    self._top_last['tracking'] = reason or (
+                        'accepted' if use_top else 'pending' if top is not None else 'fallback')
+                    self._report_top(model_quad, baseline, top, depth, depth_frame, depth_stamp,
+                                     src_header, generation)
+                if reason:
+                    self._reject_held(src_header, generation, reason)
+                    self._heartbeat()
+                    continue
+                if use_top:
+                    best['corners_uv'] = top
+                    best['box_uv'] = [*top.min(axis=0), *top.max(axis=0)]
+                elif top is not None:
+                    self._held_counts['top_pending'] += 1
+                self._window_top = use_top
             out = self.win.push(best['corners_uv'], best['confidence'])
             if out is None:
                 self._heartbeat()
                 continue                           # 不是处理槽
             ms = (time.perf_counter() - t0) * 1000.0
-            self._last_good_ms = ms
-            self._last_reject = None
-            # ⚠️ `dets` 是 **NMS 之后、选箱之前**的完整候选列表，`best` 就是其中
-            #    一条（`max(cand, ...)` 返回的对象**就是** `dets` 里那个，`is` 同一）。
+            # `best` 仍是 NMS 候选中的同一对象，关联时不删除或重排邻箱。
             #    一起发出去，下游的邻居伺服要靠它找上/侧邻居的框（见
             #    `box_detection_msgs/BoxDetection.msg` 的 `candidates_uv` 段）。
-            self._publish(out, best, dets, ms, src_header)
+            with self._gate_lock:
+                current = generation == self._generation
+                if current:
+                    if use_top:
+                        self._held_counts['top_accepted'] += 1
+                        self._held_counts['top_accepted_' + self._top_last['mode']] += 1
+                    elif inspect_top:
+                        self._held_counts['top_published_baseline'] += 1
+                    self._last_good_ms = ms
+                    self._last_reject = None
+                    self._publish(out, best, dets, ms, src_header)
+            if not current:
+                self._held_counts['old_gate'] += 1
+                self._heartbeat()
+                continue
             if ms > self.queue_warn_ms and time.time() - self._last_warn > 5.0:
                 self._last_warn = time.time()
                 rospy.logwarn('[carton_obb] 本帧 %.0fms，超过 %.0fms（丢帧 %d）',
@@ -847,6 +1061,89 @@ class CartonObbNode:
                     -1.0 if best_parts['depth'] is None else best_parts['depth'],
                     len(dets), self._n_pub)
             self._heartbeat()
+
+    def _refine_held_top(self, baseline: np.ndarray, depth, frame: str, stamp: float,
+                         header: Header, bgr: np.ndarray | None = None):
+        """生成精修候选，原框保留给关联和跳变检查。"""
+        t0 = time.perf_counter()
+        dt = stamp - header.stamp.to_sec()
+        quad = None
+        rgb_matched = False
+        with self._gate_lock:
+            allow_partial = self._detect_mode == 2
+            size = self.top_size_mm or (self._stage_size if allow_partial else None)
+        if depth is None:
+            info = {'reason': 'no_depth'}
+        elif not np.isfinite(dt) or abs(dt) > .020:
+            info = {'reason': 'depth_skew'}
+        elif self.k is None or self._camera_shape != depth.shape:
+            info = {'reason': 'no_intrinsics'}
+        elif not frame or frame != header.frame_id or frame != self._camera_frame:
+            info = {'reason': 'unaligned'}
+        elif self._distortion_model not in ('', 'plumb_bob', 'rational_polynomial'):
+            info = {'reason': 'bad_distortion'}
+        else:
+            if allow_partial:
+                if bgr is None:
+                    bgr = self._top_bgr_for(header, depth.shape)
+                rgb_matched = bgr is not None and bgr.shape == depth.shape + (3,)
+                self._held_counts['top_rgb_hit' if rgb_matched else 'top_rgb_miss'] += 1
+            try:
+                quad, info = refine_top_by_depth(
+                    depth, baseline, self.k, distortion=self._distortion,
+                    z_near=self.z_near, z_far=self.z_far, expected_size_mm=size,
+                    allow_partial=allow_partial, bgr=bgr if rgb_matched else None)
+            except Exception as exc:
+                rospy.logwarn_throttle(5., '[carton_obb] 顶面精修异常，保留原框：%s', exc)
+                info = {'reason': 'error'}
+        if quad is not None and info.get('bottom_anchored'):
+            self._held_counts['top_anchored'] += 1
+        if info.get('rgb_applied'):
+            self._held_counts['top_rgb_applied'] += 1
+        for edge in info.get('missing_edges', ()):
+            self._held_counts['top_missing_' + edge] += 1
+        self._held_counts['top_' + info['reason']] += 1
+        info.setdefault('mode', 'fallback')
+        self._top_last = dict(info, stamp=header.stamp.to_sec(), rgb_matched=rgb_matched,
+                              expected_size_mm=size,
+                              depth_dt_ms=round(dt * 1000, 2) if depth is not None else None,
+                              ms=round((time.perf_counter() - t0) * 1000, 2))
+        return quad
+
+    def _report_top(self, raw, baseline, top, depth, depth_frame, depth_stamp,
+                    header: Header, generation: int) -> None:
+        """诊断按推理源图像的时间戳关联。只传小型元数据，图像解码和写盘在后台。"""
+        try:
+            capture = (self._top_capture is not None and depth is not None and self.k is not None
+                       and self._top_last['tracking'] not in ('accepted', 'pending')
+                       and self._camera_shape == depth.shape and self._camera_frame == depth_frame)
+            publish = self._top_debug_pub is not None and self._top_debug_pub.get_num_connections()
+            if not capture and not publish:
+                return
+            data = dict(self._top_last, generation=generation, frame_id=header.frame_id,
+                        raw_uv=raw.tolist(), baseline_uv=baseline.tolist(),
+                        refined_uv=None if top is None else top.tolist())
+            if capture:
+                sample = dict(data, K=self.k, D=self._distortion, distortion_model=self._distortion_model,
+                              depth_stamp=depth_stamp, depth_frame=depth_frame,
+                              z_near=self.z_near, z_far=self.z_far,
+                              allow_partial=self._detect_mode == 2)
+                if self._top_capture.submit(depth, sample):
+                    self._held_counts['top_capture_queued'] += 1
+            if publish:
+                self._top_debug_pub.publish(json.dumps(data, allow_nan=False, separators=(',', ':')))
+        except Exception as exc:
+            rospy.logwarn_throttle(5., '[carton_obb] 顶面诊断失败 %s', exc)
+
+    def _reject_held(self, header: Header, generation: int, reason: str) -> None:
+        """不跨拒绝帧平均，显式通知事件伺服中断连续收敛计数。"""
+        self.win.reset()
+        self._last_reject = reason
+        self._held_counts[reason] += 1
+        with self._gate_lock:
+            # mode=3 只做托盘标定，通常手上没有箱子，沿用标定时的空帧发布设置。
+            if generation == self._generation and (self._detect_mode != 3 or self.publish_empty):
+                self._publish_empty(header, reason)
 
     def _heartbeat(self):
         """**周期心跳** —— 每 `~heartbeat_s` 秒一行，**无论成功、没检到、还是没数据**。
@@ -886,9 +1183,11 @@ class CartonObbNode:
         # 现场对比"为什么这帧慢了"第一件事就是确认走的是哪条路。
         rospy.loginfo(
             '[carton_obb] proc=%d pub=%d empty=%d drop=%d  最近一帧 %.0fms  '
-            '最近一次发布 %s 前%s 后端=%s',
+            '最近一次发布 %s 前%s 后端=%s%s',
             self._n_processed, self._n_pub, self._n_empty, self._n_dropped,
-            last_ms, stale, gate, self._mode)
+            last_ms, stale, gate, self._mode,
+            (f' held={dict(self._held_counts)}' if self._tracker is not None else '')
+            + (f' top_last={self._top_last}' if self._top_last else ''))
         if self._last_reject:
             rospy.loginfo('[carton_obb]   最近一次拒绝：%s', self._last_reject)
 
@@ -928,7 +1227,7 @@ class CartonObbNode:
         self._last_pub = time.monotonic()
         self._n_pub += 1
 
-    def _publish_empty(self, header) -> None:
+    def _publish_empty(self, header, reason: str = 'no_detection') -> None:
         """发一帧 `valid=false`。`header` 是**实际参与推理那一帧**的 header。"""
         m = BoxDetection()
         m.header = Header(stamp=header.stamp, frame_id=header.frame_id)
@@ -937,7 +1236,7 @@ class CartonObbNode:
         m.source = ''
         m.spread_px = -1.0
         m.box_uv = [Point32(0.0, 0.0, 0.0)] * 2
-        m.rejects = 'no_detection'
+        m.rejects = reason
         # 空帧没有候选：**空数组**（不是 `None`）。下游按 `len(candidates_uv) / 4`
         # 判候选数，空数组与"生产者没填这个字段"在老消费方那边是同一件事。
         m.candidates_uv = []

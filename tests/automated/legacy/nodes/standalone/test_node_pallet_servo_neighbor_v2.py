@@ -43,6 +43,7 @@ from tests.automated.legacy.nodes.standalone.test_node_pallet_servo_v2 import (
     PALLET_W_MM,
     _FakePublisher,
     _FakeServoPub,
+    _fake_color_msg,
     _fake_ros_modules,
     _fake_servo_msgs,
     make_node,
@@ -828,6 +829,7 @@ def test_a_neighbor_frame_does_not_reuse_the_last_pallet_pose(tmp_path,
     _fake_ros_modules(monkeypatch)
     _fake_servo_msgs(monkeypatch)
     cands, box = _candidate_scene(held_key=3)
+    box.stamp = 1.0
     writer = _writer("latest_pallet_v2", "latest_pallet_v2_version",
                      "latest_pallet_v2_stamp", "latest_box_obs_v2",
                      "latest_box_obs_v2_version", "latest_box_candidates_v2",
@@ -857,7 +859,7 @@ def test_a_neighbor_frame_does_not_reuse_the_last_pallet_pose(tmp_path,
 
     monkeypatch.setattr(render_mod, "render_neighbor_overlay", _capture)
     node._overlay_pub = _FakePublisher()
-    node._last_color = np.full((400, 600, 3), 30, np.uint8)
+    node._on_color(_fake_color_msg(600, 400, fill=30, stamp=box.stamp))
     # 假装上一帧托盘路线留下过一个"看着很正经"的位姿
     node._last_T_cam_pallet = np.eye(4)
 
@@ -885,6 +887,7 @@ def test_neighbor_hud_drops_pallet_only_fields(tmp_path, monkeypatch):
     _fake_ros_modules(monkeypatch)
     _fake_servo_msgs(monkeypatch)
     cands, box = _candidate_scene(held_key=3)
+    box.stamp = 1.0
     writer = _writer("latest_pallet_v2", "latest_pallet_v2_version",
                      "latest_pallet_v2_stamp", "latest_box_obs_v2",
                      "latest_box_obs_v2_version", "latest_box_candidates_v2",
@@ -910,7 +913,7 @@ def test_neighbor_hud_drops_pallet_only_fields(tmp_path, monkeypatch):
 
     monkeypatch.setattr(render_mod, "render_neighbor_overlay", _capture)
     node._overlay_pub = _FakePublisher()
-    node._last_color = np.full((400, 600, 3), 30, np.uint8)
+    node._on_color(_fake_color_msg(600, 400, fill=30, stamp=box.stamp))
 
     assert node.update() == Status.RUNNING
     assert seen, "render 没被调到 —— 这条用例就没测到东西"

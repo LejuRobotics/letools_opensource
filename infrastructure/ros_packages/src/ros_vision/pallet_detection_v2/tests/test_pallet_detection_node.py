@@ -1188,8 +1188,62 @@ def test_detect_mode_3_observes_without_record():
           fake._ignore_record is False, repr(fake._ignore_record))
 
 
-def test_record_epoch_reloads_whole_record_and_refreshes_d_gate(tmp_path):
-    """epoch 到达后重读整条记录；记录无效时 D 闸门必须重新生效。"""
+def test_pose_history_lifetime(monkeypatch):
+    """只有同一段、相邻的成功码放帧能使用历史，切段时隔离队列中的旧图。"""
+    from queue import Queue
+    from types import SimpleNamespace
+
+    node = object.__new__(pdn.PalletDetectionNode)
+    node.k, node.q = S.K, Queue()
+    node._pose_history, node._pose_epoch = None, object()
+    node.pose_stability, node._gated_active = True, True
+    node._detect_mode, node._ignore_record = 2, False
+    node.target_mm, node.long_side_parallel = (1000., 1200.), False
+    node._ros = {'rospy': SimpleNamespace(loginfo=lambda *args: None)}
+    options = {'fixed_d_mm': 1200.}
+    node._pose_detect_opts = lambda stamp: dict(options)
+    color = np.zeros((480, 640, 3), np.uint8)
+    used = []
+    result = S.make_truth()
+
+    def detect(*args, **kw):
+        used.append(kw['opts'].get('pose_history'))
+        return result, dict(keypoints_uv=np.zeros((12, 2)), keypoints_conf=np.ones(12),
+                            selected_edges=[3, 0])
+
+    monkeypatch.setattr(pdn, 'detect_pallet_frame_pose', detect)
+
+    def run(stamp):
+        node._last_frame_stamp = stamp
+        node._detect_pose(color, None, None, stamp, node._pose_epoch)
+        return used[-1]
+
+    assert run(1.) is None
+    node._on_detect_mode(SimpleNamespace(data=2))
+    assert run(1.1).pair == (3, 0)
+    assert run(1.1) is None and node._pose_history is None
+    assert run(1.2) is None
+    assert run(1.) is None and node._pose_history is None
+    assert run(1.3) is None and run(2.) is None
+    node._on_synced(color, None)
+    node._on_detect_mode(SimpleNamespace(data=3))
+    assert node.q.get_nowait()[2] is not node._pose_epoch
+    assert run(2.1) is None and node._pose_history is None
+    node._on_detect_mode(SimpleNamespace(data=2))
+    assert run(2.2) is None
+    result = None
+    assert run(2.3) is not None and node._pose_history is None
+    result = S.make_truth()
+    assert run(2.4) is None
+    options.clear()
+    assert run(2.5) is None and node._pose_history is None
+    options['fixed_d_mm'] = 1200.
+    node.pose_stability = False
+    assert run(2.6) is None and node._pose_history is None
+
+
+def test_record_epoch_reloads_whole_record_after_publisher_restart(tmp_path):
+    """行为树重启后再次发送 epoch=1，常驻检测器也要使用新标定。"""
     import json
     from types import SimpleNamespace
 
@@ -1208,26 +1262,33 @@ def test_record_epoch_reloads_whole_record_and_refreshes_d_gate(tmp_path):
                                 'D_mm': 900.0}), encoding='utf-8')
     fake = SimpleNamespace(
         pallet_record_path=str(path), target_mm=(1200.0, 1000.0),
-        _record=None, _record_state=False, _last_record_epoch=None,
+        _record=None, _record_state=False,
         _ros={'rospy': _R()})
     fake._apply_pallet_record = lambda: (
         pdn.PalletDetectionNode._apply_pallet_record(fake))
     pdn.PalletDetectionNode._on_record_epoch(fake, SimpleNamespace(data=1))
-    check("epoch=1 后记录整条生效", fake._record is not None, repr(fake._record))
-    check("尺寸也同步更新", tuple(fake.target_mm) == (1200.0, 1000.0),
-          str(fake.target_mm))
+    assert fake._record['D_mm'] == 900.0
+    assert fake.target_mm == (1000.0, 1200.0)
+    fake._record['cam'] = object()
+    before = fake._pose_epoch
 
-    # 新记录缺 normal：整条作废，闸门恢复。
+    # 第二轮托盘尺寸和通知值都不变，空托标定结果已更新。
+    path.write_text(json.dumps({'pallet_size_mm': [1000.0, 1200.0],
+                                'normal': [0.0, 0.0, -1.0],
+                                'D_mm': 910.0, 'plane_z_mm': -910.0}), encoding='utf-8')
+    pdn.PalletDetectionNode._on_record_epoch(fake, SimpleNamespace(data=1))
+    assert fake._pose_epoch is not before
+    assert fake._record['D_mm'] == 910.0
+    assert fake._record['plane_z_mm'] == -910.0
+    np.testing.assert_allclose(fake._record['normal'], [0.0, 0.0, -1.0])
+    assert fake._record['cam'] is None
+
+    # 新记录缺 normal 时清空旧标定。
     path.write_text(json.dumps({'pallet_size_mm': [1000.0, 1200.0],
                                 'D_mm': 900.0}), encoding='utf-8')
     pdn.PalletDetectionNode._on_record_epoch(fake, SimpleNamespace(data=2))
-    check("坏记录整条作废（不半新半旧）", fake._record is None, repr(fake._record))
-
-    # 重复 epoch 不重复重读（读坏文件也不能无限刷日志）。
-    fake._record = {'normal': [0.0, 0.0, 1.0], 'D_mm': 1.0,
-                    'base_frame': 'base_link', 'cam': None}
-    pdn.PalletDetectionNode._on_record_epoch(fake, SimpleNamespace(data=2))
-    check("同一 epoch 不重复重读", fake._record is not None, repr(fake._record))
+    assert fake._record is None
+    assert not fake._record_state
 
 
 def test_detector_prefers_recorded_pallet_size(tmp_path=None):

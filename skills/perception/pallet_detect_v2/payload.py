@@ -156,6 +156,14 @@ def format_diag(diag: dict, normal_source: str | None = None,
                          f",{fix['dtheta_deg']:+.2f}deg")
             parts.append(f"fix_edges={len(fix.get('edges_used') or [])}"
                          f"/n={int(fix.get('n_pts') or 0)}")
+    if diag.get('excluded_kp'):
+        parts.append('excluded_kp=' + '/'.join(map(str, diag['excluded_kp'])))
+    selection = diag.get('edge_reliability') or {}
+    if selection.get('held'):
+        parts.append(f"edge_hold={selection['held']}")
+        _add('score_gap', selection.get('score_gap'))
+        if diag.get('full_count'):
+            parts.append(f"full_count={diag['full_count']}")
     parts.append(f'normal_source={_normal_source_tag(diag, normal_source)}')
     if normal is not None:
         n = np.asarray(normal, float)
@@ -181,7 +189,14 @@ def format_rejects(diag: dict) -> str:
     if not code:
         return ''
     bits = [f'reject={code}']
-    if code == 'D_out_of_tol':
+    if code == 'pose_motion_conflict' and all(diag.get(field) is not None for field in (
+            'step_px', 'step_limit_px', 'peak_px', 'peak_limit_px', 'conflict_points',
+            'common_points', 'error_limit_px')):
+        bits.append(f"step={diag['step_px']:.1f}px>{diag['step_limit_px']:.1f}px")
+        bits.append(f"peak={diag['peak_px']:.1f}px>{diag['peak_limit_px']:.1f}px")
+        bits.append(f"conflict={diag['conflict_points']}/{diag['common_points']}"
+                    f" (>=3 and >1/3, error>{diag['error_limit_px']:.1f}px)")
+    elif code == 'D_out_of_tol':
         # 四个量都要写：实际 D、参考 D、偏差、容差。只写"超限"排查不了 ——
         # 到底是 D 算歪了，还是参考值给错了，看这四个数一眼就分得开。
         d, ref = diag.get('D_mm'), diag.get('D_ref_mm')
