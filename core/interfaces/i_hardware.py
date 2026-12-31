@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from ..domain.camera import ColorFrameBuffer
 from ..domain.chassis_options import MoveToTargetOptions
@@ -111,6 +111,51 @@ class IHardware(LegacyHardware):
         成功时 ``data['task_id']`` 为任务 ID。
         """
         return Result.fail("当前 Hardware Adapter 不支持底盘原生导航")
+
+    def get_chassis_battery(self) -> Result:
+        """非阻塞读取底盘电量，尚无新鲜数据时返回 BATTERY_PENDING。
+
+        成功时 data['percentage'] 为 0 到 100 的百分数，data['received_at']
+        为接收这帧反馈时的本机 time.monotonic() 秒数。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持底盘电量查询")
+
+    def prepare_chassis_charge(self, *, wait_for_undock: bool = False) -> Result:
+        """在切换控制权前检查回充服务和反馈。
+
+        wait_for_undock=True 时还需支持自动退桩监测。确认开始充电后可直接
+        调用 check_chassis_undock，整个回充过程由 close_chassis_charge 统一清理。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持底盘回充预检")
+
+    def charge_chassis(self, *, cancelled: Optional[Callable[[], bool]] = None) -> Result:
+        """提交一次自主回充。写入前复核取消信号，成功仅表示底盘受理。"""
+        return Result.fail("当前 Hardware Adapter 不支持底盘自动回充")
+
+    def check_chassis_charge(self) -> Result:
+        """查询本次回充进度，data['charging'] 为 True 表示已确认开始充电。"""
+        return Result.fail("当前 Hardware Adapter 不支持底盘充电查询")
+
+    def close_chassis_charge(self) -> Result:
+        """释放本次回充的反馈资源，保持充电和底盘控制模式。"""
+        return Result.fail("当前 Hardware Adapter 不支持底盘回充清理")
+
+    def start_chassis_undock_monitor(self) -> Result:
+        """独立启动只读监测，与回充会话互斥。成功后须调用 close_chassis_undock_monitor。"""
+        return Result.fail("当前 Hardware Adapter 不支持自动退桩监测")
+
+    def check_chassis_undock(self) -> Result:
+        """读取本次充电后的自动退桩进度。等待有效反馈时返回 UNDOCK_PENDING。
+
+        data 包含 percentage、received_at、undock_started_at 和 undocked。
+        嘉腾还返回首次满电时间 full_at。时间均为本机单调时钟秒数，
+        未观察到满电或退桩时，对应时间为 None。
+        """
+        return Result.fail("当前 Hardware Adapter 不支持自动退桩监测")
+
+    def close_chassis_undock_monitor(self) -> Result:
+        """仅释放独立启动的只读订阅，不改变充电、运动或控制模式。"""
+        return Result.fail("当前 Hardware Adapter 不支持自动退桩监测")
 
     def start_chassis_velocity(
         self, vx: float, vy: float, wz: float, duration_sec: float, rate_hz: float = 100.0

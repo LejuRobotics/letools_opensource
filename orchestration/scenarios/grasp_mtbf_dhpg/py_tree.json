@@ -242,6 +242,18 @@
             },
             "childs": [],
             "childBoard": []
+          },
+          {
+            "name": "ChargeChassis",
+            "label": "charge_chassis",
+            "params": {
+              "enable": {"source": "READ_BOARD", "data_type": "bool", "board_key": "charge_config.enable"},
+              "dock_timeout": {"source": "READ_BOARD", "data_type": "float", "board_key": "charge_config.dock_timeout"},
+              "undock_timeout": {"source": "READ_BOARD", "data_type": "float", "board_key": "charge_config.undock_timeout"},
+              "chassis_battery_low": {"source": "READ_BOARD", "data_type": "float", "board_key": "charge_config.low_battery_pct"}
+            },
+            "childs": [],
+            "childBoard": []
           }
         ]
       }

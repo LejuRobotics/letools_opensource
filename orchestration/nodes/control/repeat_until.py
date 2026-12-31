@@ -42,6 +42,13 @@ class RepeatUntil(py_trees.decorators.Decorator):
         self.blackboard = self.attach_blackboard_client(name=f"{name}_condition")
         self.blackboard.register_key(key=condition_key, access=Access.READ)
 
+    def condition_met(self) -> bool:
+        """读取当前退出条件，供本轮尚未开始的可选动作判断是否跳过。"""
+        try:
+            return self._condition_value() == self.expected_value
+        except KeyError:
+            return False
+
     def tick(self):
         if self.status != Status.RUNNING:
             self.iterations = 0
@@ -51,9 +58,7 @@ class RepeatUntil(py_trees.decorators.Decorator):
         )
         if self.check_before_iteration and starting_iteration:
             try:
-                condition_met = self._condition_value() == self.expected_value
-            except KeyError:
-                condition_met = False
+                condition_met = self.condition_met()
             except Exception as exc:
                 self.feedback_message = f"读取循环条件失败: {exc}"
                 self.stop(Status.FAILURE)
@@ -73,17 +78,11 @@ class RepeatUntil(py_trees.decorators.Decorator):
             self.iterations += 1
 
         try:
-            condition_value = self._condition_value()
-        except KeyError:
-            condition_value = _MISSING
+            condition_met = self.condition_met()
         except Exception as exc:
             self.feedback_message = f"读取循环条件失败: {exc}"
             return Status.FAILURE
 
-        condition_met = (
-            condition_value is not _MISSING
-            and condition_value == self.expected_value
-        )
         if condition_met and self.wait_for_child_completion:
             if self.decorated.status == Status.FAILURE:
                 self.feedback_message = "子流程失败"
@@ -126,6 +125,3 @@ class RepeatUntil(py_trees.decorators.Decorator):
 
     def _path_label(self):
         return f".{self.condition_path}" if self.condition_path else ""
-
-
-_MISSING = object()

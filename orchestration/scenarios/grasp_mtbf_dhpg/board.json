@@ -19,10 +19,22 @@
     },
     {
       "key": "mtbf_stop_requested",
-      "remark": "true请求在当前完整抓放轮结束后停止；首轮前为true则不执行动作",
+      "remark": "请求在当前完整抓放轮结束后停止。跳过未发起的回充，已发起则等待退桩停稳。首轮前为 true 则不执行动作。",
       "type": "bool",
       "value": false
     },
+    {
+      "key": "charge_config",
+      "remark": "enable 独立控制放箱复位后的电量检查和回充。电量低于 low_battery_pct 时回充，确认自动退桩完成后继续。dock_timeout 和 undock_timeout 分别限制回桩和退桩的秒数。",
+      "type": "json",
+      "value": {
+        "enable": true,
+        "low_battery_pct": 30.0,
+        "dock_timeout": 300.0,
+        "undock_timeout": 300.0
+      }
+    },
+    {"key": "chassis_status", "remark": "本轮回充阶段，UNKNOWN、NOT_REQUIRED、DOCKING、CHARGING、UNDOCKING、UNDOCKED 或 FAILED。", "type": "string", "value": "UNKNOWN"},
     {
       "key": "navigation_config",
       "remark": "地图导航点 x/y 为米，theta 为度。角速度和到达角度阈值分别为弧度/秒和弧度。",

@@ -1,6 +1,5 @@
 """提交底盘导航任务并等待到达。"""
 
-import math
 import time
 from dataclasses import dataclass, replace
 from threading import Lock
@@ -10,17 +9,8 @@ from core.domain.chassis_options import MoveToTargetOptions
 from core.domain.result import Result
 from core.domain.skill_params import SkillParams
 from core.interfaces.i_hardware import IHardware
+from skills.motion._chassis_navigation import ensure_navigation_mode, finite_number, stop_navigation
 from skills.skill_base import SkillBase
-
-
-def _finite_number(value: Optional[float]) -> Optional[float]:
-    if isinstance(value, bool):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return number if math.isfinite(number) else None
 
 
 @dataclass
@@ -70,11 +60,11 @@ class MoveChassisSkill(SkillBase):
             return Result.fail("参数必须为 MoveChassisParams")
         if params.mode not in ("relative", "map"):
             return Result.fail("mode 必须为 relative 或 map")
-        x, y, theta = map(_finite_number, (params.x, params.y, params.theta))
+        x, y, theta = map(finite_number, (params.x, params.y, params.theta))
         if x is None or y is None or theta is None:
             return Result.fail("x、y、theta 必须为有限数")
-        timeout = _finite_number(params.timeout)
-        poll_interval = _finite_number(params.poll_interval)
+        timeout = finite_number(params.timeout)
+        poll_interval = finite_number(params.poll_interval)
         if timeout is None or timeout <= 0 or poll_interval is None or poll_interval <= 0:
             return Result.fail("timeout 和 poll_interval 必须为正的有限数")
         if params.options is not None and not isinstance(params.options, MoveToTargetOptions):
@@ -101,7 +91,7 @@ class MoveChassisSkill(SkillBase):
             return Result.fail("底盘导航技能未成功初始化")
 
         try:
-            control = self._ensure_navigation_mode(params.auto_switch_navigation)
+            control = ensure_navigation_mode(self.hardware, params.auto_switch_navigation)
             if not control.success:
                 return self._fail(control)
             submitted = self.hardware.move_chassis(
@@ -176,22 +166,6 @@ class MoveChassisSkill(SkillBase):
                 return self._stop_result
             return Result.ok("底盘导航技能已结束")
 
-    def _ensure_navigation_mode(self, auto_switch: bool) -> Result:
-        state = self.hardware.get_chassis_control_mode()
-        if not state.success:
-            return state
-        mode = state.data.get("mode") if isinstance(state.data, dict) else None
-        if type(mode) is not int or mode not in (0, 1):
-            return Result.fail("底盘返回了未知的控制模式", data=state.data)
-        if mode == 0:
-            return state
-        if not auto_switch:
-            return Result.fail("底盘当前为外部控制模式，请切换底盘导航或启用 auto_switch_navigation")
-        result = self.hardware.set_chassis_control_mode(mode=0)
-        if result.success and isinstance(result.data, dict) and result.data.get("mode") == 1:
-            return Result.fail("底盘控制模式仍为外部控制", data=result.data)
-        return result
-
     def _fail(self, failure: Result) -> Result:
         self._result = failure
         if not self._task_id:
@@ -199,16 +173,7 @@ class MoveChassisSkill(SkillBase):
         data = failure.data if isinstance(failure.data, dict) else {}
         message = failure.message or "底盘导航失败"
         if self._navigation is not None and self._navigation.stop_on_terminate:
-            try:
-                stopped = self.hardware.set_chassis_control_mode(mode=1)
-            except Exception as exc:
-                stopped = Result.fail(str(exc))
-            if stopped.success:
-                self._stop_result = Result.ok("已切换到外部控制以停止在途导航", data=stopped.data)
-            else:
-                self._stop_result = Result.fail(
-                    f"停止底盘导航失败: {stopped.message}", error_code=stopped.error_code, data=stopped.data
-                )
+            self._stop_result = stop_navigation(self.hardware)
             message = f"{message}，{self._stop_result.message}"
         self._result = Result.fail(
             message, error_code=failure.error_code, data={**data, "task_id": self._task_id, "arrived": False}
